@@ -1,8 +1,9 @@
-// 最後更新：2026-12-31 03:23（台北時間）
+// 最後更新：2027-01-02 07:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：AI 幫忙匯入的規則包可以換回原本那一份
+// 修改摘要：記得這一集上次帶去上架工作台的編號
 import { create } from "zustand";
 import { CHAPTER_TITLE_MAX, EMPTY_META, GENERIC_PACK, parsePack, sanitizeChapterTitles, sanitizeMeta, sanitizeOutput, sanitizeShownotes, type Meta, type Output, type Pack, type Shownotes } from "../analysis/shownotes";
+import { sanitizeStudio, type StudioRef } from "../analysis/studioBack";
 import { useProject } from "./project";
 
 export interface PublishState {
@@ -14,6 +15,8 @@ export interface PublishState {
   output: Output | null;
   /** 在上架台改過的章節標題（章節編號 → 標題）。只改上架用的名字，不動剪輯台的章節。 */
   chapterTitles: Record<string, string>;
+  /** 帶去過網頁版的上架工作台：那邊改的名字靠這個帶回來。 */
+  studio?: StudioRef;
 }
 
 const NO_TITLES: Record<string, string> = {};
@@ -63,6 +66,7 @@ interface PublishStore {
   setOutput: (mediaId: string, output: Output | null) => void;
   /** 空字串 = 改回剪輯台原本的名字。 */
   setChapterTitle: (mediaId: string, id: string, title: string) => void;
+  setStudio: (mediaId: string, studio: StudioRef) => void;
   /** 載入專案用：不標記 dirty。 */
   load: (mediaId: string, raw: unknown) => void;
   /** 匯入規則包；不是規則包回給人看的原因。 */
@@ -93,6 +97,7 @@ export const usePublish = create<PublishStore>((set) => {
         else delete chapterTitles[id];
         return { ...s, chapterTitles };
       }),
+    setStudio: (mediaId, studio) => touch(mediaId, (s) => ({ ...s, studio })),
     edit: (mediaId, { picked, ...text }) => touch(mediaId, (s) => ({ ...s, picked: picked ?? s.picked, result: s.result ? { ...s.result, ...text } : s.result })),
     load: (mediaId, raw) =>
       set((s) => {
@@ -102,7 +107,8 @@ export const usePublish = create<PublishStore>((set) => {
         else {
           const result = sanitizeShownotes(r.result);
           const picked = typeof r.picked === "number" && result && r.picked >= 0 && r.picked < result.titles.length ? Math.trunc(r.picked) : 0;
-          next[mediaId] = { meta: sanitizeMeta(r.meta), result, picked, output: sanitizeOutput(r.output), chapterTitles: sanitizeChapterTitles(r.chapterTitles) };
+          const studio = sanitizeStudio(r.studio);
+          next[mediaId] = { meta: sanitizeMeta(r.meta), result, picked, output: sanitizeOutput(r.output), chapterTitles: sanitizeChapterTitles(r.chapterTitles), ...(studio ? { studio } : {}) };
         }
         return { byMedia: next };
       }),
@@ -147,6 +153,6 @@ export const publishOf = (mediaId: string): PublishState => usePublish.getState(
 /** 存檔用：什麼都沒填、也沒寫過的不存。 */
 export function storedPublish(mediaId: string): PublishState | null {
   const s = usePublish.getState().byMedia[mediaId];
-  return s && (s.result || s.output || Object.keys(s.chapterTitles).length || Object.values(s.meta).some((v) => v.trim())) ? s : null;
+  return s && (s.result || s.output || s.studio || Object.keys(s.chapterTitles).length || Object.values(s.meta).some((v) => v.trim())) ? s : null;
 }
 export const packOrGeneric = (): Pack => usePublish.getState().pack ?? GENERIC_PACK;

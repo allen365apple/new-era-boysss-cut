@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:21（台北時間）
+// 最後更新：2027-01-02 07:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：掛上看硬碟剩多少的模組（disk）；登記新手教學的示範錄音指令
+// 修改摘要：登記「問上架工作台改了哪些名字」的指令
 mod agent;
 mod agy;
 mod ai_setup;
@@ -224,6 +224,7 @@ pub fn run() {
             studio_link::studio_link_local,
             studio_link::studio_link_disconnect,
             studio_link::studio_link_handoff,
+            studio_link::studio_link_back,
         ])
         .build(ctx)
         .expect("error while running tauri application")

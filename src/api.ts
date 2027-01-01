@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:20（台北時間）
+// 最後更新：2027-01-02 07:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拆聲道可以接著之前拆好的那一份往後寫；內建配樂的指令
+// 修改摘要：加上問上架工作台改了哪些名字
 import { invoke } from "@tauri-apps/api/core";
 import type { Heard as HeardTone } from "./sound/spec";
 import type { RenderFxRegion, RenderRangeFx } from "./analysis/fx/regions";
@@ -654,6 +654,8 @@ export const api = {
   studioLinkConnect: (code: string) => invoke<StudioLink>("studio_link_connect", { code }),
   /** 按「上架」：把這一集帶過去，回傳要打開的網址。 */
   studioLinkHandoff: (episode: StudioEpisode) => invoke<string>("studio_link_handoff", { episode }),
+  /** 帶過去的那一集，人在工作台改了哪些名字。沒連著、問不到是 null；舊的主程式沒有這個指令，會丟錯。 */
+  studioLinkBack: (id: string) => invoke<unknown>("studio_link_back", { id }),
   studioLinkDisconnect: () => invoke<StudioLink>("studio_link_disconnect"),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   openExternal: (url: string) => invoke<void>("open_external", { url }),

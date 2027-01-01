@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:28（台北時間）
+// 最後更新：2027-01-02 07:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加：離線時被叫醒就馬上重試、等待歸零；第一次報到不等模型清單
+// 修改摘要：加測問工作台改了哪些名字
 use super::*;
 use axum::extract::State as Ax;
 use axum::http::{HeaderMap, StatusCode};
@@ -632,6 +632,30 @@ async fn hands_an_episode_over_and_says_where_to_look() {
     let api = Api::new(base.clone(), "ec_x".into()).unwrap();
     assert_eq!(hand_over(&api, &json!({ "srt": "字幕" })).await, Ok(format!("{base}?from=abc_DEF-123")));
     assert_eq!(seen.lock()[0]["srt"], "字幕");
+}
+
+#[tokio::test]
+async fn asks_what_was_changed_there() {
+    let app = Router::new().route(
+        "/api/connector/back",
+        post(|Json(b): Json<Value>| async move {
+            if b["id"] == "abc_DEF-123" {
+                (StatusCode::OK, Json(json!({ "episode_no": { "was": "70", "now": "71" }, "chapters": [] })))
+            } else {
+                (StatusCode::NOT_FOUND, Json(json!({ "error": "找不到這一集。" })))
+            }
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = Url::parse(&format!("http://{}/", l.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await });
+    let api = Api::new(base, "ec_x".into()).unwrap();
+    assert_eq!(changed_there(&api, "abc_DEF-123").await.unwrap()["episode_no"]["now"], "71");
+    assert_eq!(changed_there(&api, "gone-gone").await, None, "那邊沒有這一集");
+    assert_eq!(changed_there(&api, "../../x").await, None, "奇怪的編號不送");
+    // 舊的工作台沒有這個網址
+    let (old, _) = site_that_says(StatusCode::OK, json!({})).await;
+    assert_eq!(changed_there(&Api::new(old, "ec_x".into()).unwrap(), "abc_DEF-123").await, None);
 }
 
 #[tokio::test]

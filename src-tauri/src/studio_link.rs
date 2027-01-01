@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:28（台北時間）
+// 最後更新：2027-01-02 07:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：工作台叫起來或交稿成功就馬上重新報到，不等離線重試；第一次報到不等 Gemini 的模型清單
+// 修改摘要：問工作台那邊改了哪些集數、章節名字（只問，不叫起來）
 //! 連接網頁版的上架工作台。
 //!
 //! 工作台自己沒有 AI。使用者在網頁上按了「產文案」，題目由這裡領回來，
@@ -425,11 +425,23 @@ impl Api {
     }
 }
 
+fn plain_id(s: &str) -> bool {
+    (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// 帶過去的那一集，人在工作台改了哪些名字。問不到、那邊沒有這一集、舊的工作台都是 None：只是順便問，不用說。
+async fn changed_there(api: &Api, id: &str) -> Option<Value> {
+    if !plain_id(id) {
+        return None;
+    }
+    api.post("back", &json!({ "id": id })).await.ok()
+}
+
 /// 主人按「上架」：把這一集交給工作台保管，回傳要打開的網址。工作台只給同一個人看。
 async fn hand_over(api: &Api, episode: &Value) -> Result<String, NetError> {
     let said = api.post("handoff", episode).await?;
     // 編號會放進網址，只收單純的字元
-    let id = said.get("id").and_then(|v| v.as_str()).filter(|s| (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
+    let id = said.get("id").and_then(|v| v.as_str()).filter(|s| plain_id(s));
     let id = id.ok_or_else(|| NetError::Refused("工作台回的內容不對".into()))?;
     api.awake.notify_one();
     let mut url = api.base.clone();
@@ -1824,6 +1836,13 @@ pub async fn studio_link_handoff(app: AppHandle, link: State<'_, Link>, episode:
         NetError::Revoked => AppError::Agent("工作台那邊解除了連接，到設定重新連接".into()),
         NetError::Refused(said) => AppError::Agent(said),
     })
+}
+
+/// 切回剪輯台時順便問。沒連著就不問，也不會為了問把工作台叫起來。
+#[tauri::command]
+pub async fn studio_link_back(link: State<'_, Link>, id: String) -> AppResult<Option<Value>> {
+    let Some(api) = link.api() else { return Ok(None) };
+    Ok(changed_there(&api, &id).await)
 }
 
 /// 中斷：做到一半的也停，憑證丟掉，順便跟工作台說一聲（說不到也算中斷了）。

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:15（台北時間）
+// 最後更新：2027-01-02 07:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：這台電腦自己的工作台：沒連過也直接帶過去，等的時候有一行字
+// 修改摘要：加測帶過去之後記下編號
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
@@ -9,12 +9,14 @@ const h = vi.hoisted(() => ({
   send: vi.fn(),
   error: vi.fn(),
   range: vi.fn(),
+  keep: vi.fn(),
 }));
 vi.mock("../pipeline/shownotes", () => ({ handoffOf: () => h.hand }));
 vi.mock("../pipeline/subtitles", () => ({ srtOf: (_: string, r: unknown) => (h.range(r), h.srt) }));
 vi.mock("../store/project", () => ({ useProject: { getState: () => ({ media: [{ id: "m", name: "EP12 夜班.wav" }] }) } }));
 vi.mock("../store/shownotes", () => ({
-  publishOf: () => ({ meta: { episodeNo: "", guests: "某來賓", sponsor: "", links: "", notes: "" }, output: { range: { from: 1, to: 2 } }, chapterTitles: { b: "改過的名字" } }),
+  publishOf: () => ({ meta: { episodeNo: "", guests: "某來賓", sponsor: "", links: "", notes: "" }, output: { range: { from: 1, to: 2 } }, chapterTitles: { b: "改過的名字" }, studio: { id: "old-old-1", marks: [], took: { no: "9" } } }),
+  usePublish: { getState: () => ({ setStudio: h.keep }) },
 }));
 vi.mock("../ui", () => ({ toast: { error: h.error } }));
 vi.mock("./env", () => ({ isWeb: () => true }));
@@ -56,6 +58,8 @@ describe("按「上架」", () => {
     expect(await sendToStudio("m")).toEqual({ done: true });
     expect(tab.location.href).toBe("https://studio.example.com/?from=abc");
     expect(tab.opener).toBeNull();
+    // 記下編號和每一章是哪一段；換過的紀錄留著
+    expect(h.keep).toHaveBeenCalledWith("m", { id: "abc", marks: [{ id: "a", ms: 0 }, { id: "b", ms: 30_001 }], took: { no: "9" } });
   });
 
   it("沒連接、被解除：不送也不開分頁", async () => {

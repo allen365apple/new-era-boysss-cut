@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:52（台北時間）
+// 最後更新：2027-01-02 07:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：配樂的字：旁邊已經有音樂時問要不要換掉
+// 修改摘要：加上「照上架工作台更新了」三句
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -2985,6 +2985,9 @@ const en: Catalog = {
   "這不是工作台的連接碼": "This isn't a connection code",
   "在網頁版的上架工作台按「連接剪輯台」，把那一行貼過來。之後你在網頁上按的 AI 工作，就用這台電腦的 Claude 或 ChatGPT 訂閱做。在這裡按「上架」，會把這一集的字幕、章節和填過的資料帶過去。": "On the publishing site, choose “連接剪輯台” and paste the line here. AI work you start on that site will then run on this computer with your own Claude or ChatGPT subscription. Choosing Publish here sends this episode's subtitles, chapters and the details you filled in.",
   "沒有帶到工作台，先用剪輯台裡的上架台：{why}": "Couldn't send it to the publishing site, so using the editor's own publishing page: {why}",
+  "集數照上架工作台改成 {no} 了": "The episode number is now {no}, as set on the publishing site",
+  "集數和 {n} 個章節名字照上架工作台更新了": "Updated the episode number and {n} chapter names from the publishing site",
+  "{n} 個章節名字照上架工作台更新了": "Updated {n} chapter names from the publishing site",
   "上面選的 AI 還沒登入，登入後會自動開始": "The AI selected above isn't signed in. Work starts once it is",
   "這裡只能用 Claude 或 ChatGPT 的訂閱，請在上面換一個": "Only Claude or ChatGPT subscriptions work here. Pick one above",
   "剪輯台正在忙，忙完再接工作": "The editor is busy. It will take work when it's done",

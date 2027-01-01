@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 07:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：按上架時，接上的那一段還沒辨識就先講一次
+// 修改摘要：打開一集時，也把在上架工作台改的名字帶回來
 import { api, errMessage } from "../api";
 import { ScanText } from "lucide-react";
 import { missingWords } from "../analysis/preflight";
@@ -41,6 +41,7 @@ import { isWeb } from "../web/env";
 import { useJournal } from "../journal/store";
 import { earlierProject, isDraftPath } from "../web/session";
 import { openPublishPage } from "../web/publish";
+import { askStudio } from "../web/studioBack";
 import { sendToStudio } from "../web/studioHandoff";
 import { useChat } from "../store/chat";
 import { useNoisePrint } from "../store/noisePrint";
@@ -382,6 +383,7 @@ async function readProject(path: string): Promise<void> {
   // 不然下一次自動儲存會把檔案裡的剪輯清空
   const id = useProject.getState().activeMediaId;
   if (id) await restoreAnalysis(id);
+  void askStudio(); // 在工作台改完，隔天才回來剪
 }
 
 /** 回到某個舊版本。現在的樣子後端會先留一份，換錯了還能換回來。 */

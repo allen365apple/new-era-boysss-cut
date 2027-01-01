@@ -1,6 +1,7 @@
-// 最後更新：2027-01-02 04:46（台北時間）
+// 最後更新：2027-01-02 07:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：掛上新手教學；第一次打開時跳出歡迎畫面
+// 修改摘要：切回來時，把在上架工作台改的名字帶回來
+import { askStudio } from "./web/studioBack";
 import { lookAtLink } from "./web/studioLink";
 import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -80,7 +81,7 @@ function Editor() {
 
   // 工作台可能是在別的地方裝好或解除的：切回來時再看一次
   useEffect(() => {
-    const back = () => void (document.visibilityState === "visible" && lookAtLink());
+    const back = () => void (document.visibilityState === "visible" && askStudio());
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, []);
