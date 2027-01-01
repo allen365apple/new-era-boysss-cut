@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 04:13（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：窄的時候「自動調整」和比較鈕換行排，字不會直著掉下來
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import { Ear, RotateCcw, WandSparkles } from "lucide-react";
 import EffectPanel from "../../effects/panel/EffectPanel";
 import { useT } from "../../i18n";
@@ -129,7 +129,7 @@ function Panel({ mediaId }: { mediaId: string }) {
         )}
       </div>
       {broken && (
-        <p className="px-3 pb-2 text-xs text-danger" title={broken}>
+        <p className="px-3 pb-2 text-xs text-danger-ink" title={broken}>
           {t("聲音處理載不進來，請重新整理頁面")}
         </p>
       )}

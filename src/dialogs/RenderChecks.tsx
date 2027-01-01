@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：多一條還沒逐字稿的提醒；只輸出字幕時也看得到
+// 修改摘要：剪接處的雜音講平常聽不出來；錯誤訊息讀得清楚
 import { useEffect, useRef, useState } from "react";
 import { Check, Headphones, MoveRight, Play, Square, TriangleAlert } from "lucide-react";
 import { cleared, firstSpots, type PreflightFinding, type Spot } from "../analysis/preflight";
@@ -72,7 +72,7 @@ export default function RenderChecks({ findings, checked, clips, outMs, fix, onC
   const stop = findings.find((f) => f.blocker);
   if (stop)
     return (
-      <div role="alert" title={t(stop.detail)} className="flex items-center gap-2 rounded-md border border-danger/40 px-3 py-2 text-danger">
+      <div role="alert" title={t(stop.detail)} className="flex items-center gap-2 rounded-md border border-danger/40 px-3 py-2 text-danger-ink">
         <Icon icon={TriangleAlert} size={14} />
         {t(stop.title)}
       </div>
@@ -143,7 +143,7 @@ export default function RenderChecks({ findings, checked, clips, outMs, fix, onC
               <div className={`flex min-w-0 flex-wrap items-center gap-x-0.5 ${all ? "max-h-32 overflow-auto" : ""}`}>
                 {shown.map((s) => chip(f.id, s))}
                 {f.id === "no-words" && <span className="px-1.5 text-fg/55">{t("字幕不會有這段")}</span>}
-                {f.id === "qc-dc" && <span className="px-1.5 text-fg/45">{t("聽不出來")}</span>}
+                {f.id === "qc-dc" && <span className="px-1.5 text-fg/55">{t("平常聽不出來")}</span>}
                 {more > 0 && (
                   <button type="button" title={t("現在列的是最明顯的 {n} 處", { n: shown.length })} onClick={() => setOpen([...open, f.id])} className="h-6 rounded px-1.5 text-fg/55 hover:bg-fg/10 hover:text-fg">
                     {t("還有 {n} 處", { n: more })}

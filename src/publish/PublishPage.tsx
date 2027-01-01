@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:37（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：左邊的章節和描述欄同一套；改左邊的名字，描述欄跟著改
+// 修改摘要：幾點寫的用 24 小時制，不會被切成「午. 1:07」
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, BookMarked, Copy, FileAudio, FolderOpen, ListTree, Quote, ScrollText, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { PublishIcon } from "../ui/actionIcons";
@@ -119,7 +119,7 @@ function Actions({ mediaId }: { mediaId: string }) {
   const result = usePublish((s) => s.byMedia[mediaId]?.result) ?? null;
   const running = usePublish((s) => !!s.running[mediaId]);
   const job = useJobs((s) => s.jobs.find((j) => j.kind === "shownotes" && j.mediaId === mediaId && j.status === "running")?.id);
-  const at = result?.madeAt ? new Date(result.madeAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  const at = result?.madeAt ? new Date(result.madeAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
   return (
     <>
       <span className="hidden min-w-0 truncate text-xs text-fg/45 md:inline" data-testid="publish-by">

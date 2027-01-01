@@ -1,8 +1,9 @@
-// 最後更新：2027-01-02 06:07（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接在前面時，配樂的位置已經算好，不再重算一次
+// 修改摘要：接好的提示也跟著 ⌘Z 收掉
 // 做法：主要錄音的代號不變，只把底下的檔案換成接好的那一份。逐字稿、剪輯、章節、復原紀錄、對話都認代號，
 // 所以都留著；復原就是把檔案換回原本那一份。接好的檔放在錄音旁邊，原本的檔都不動。
+import { undoToast } from "../commands/undoToast";
 import { listen } from "@tauri-apps/api/event";
 import { api, errMessage, type MediaProbe, type MediaProgress, type StemPick, type StemsProgress } from "../api";
 import { parseAnalysis, type LocalAnalysis } from "../analysis/peaks";
@@ -460,12 +461,9 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
 
 /** 說一聲接好了，按一下就退回去。之後又做了別的事，那顆就不能亂退。 */
 function sayJoined(text: string): void {
-  const top = () => {
-    const { past } = useEdits.getState();
-    return past[past.length - 1];
-  };
-  const mine = top();
-  toast.undo(text, () => (top() === mine ? useEdits.getState().undo() : toast.info(t("後面還有別的修改，請用「復原」一步一步退回"))));
+  const { past } = useEdits.getState();
+  const mine = past[past.length - 1];
+  if (mine) undoToast(text, mine);
 }
 
 /** 已經在專案裡的，或還沒加進來的檔（好幾個要是同一台錄音機的多聲道檔，照順序）。 */

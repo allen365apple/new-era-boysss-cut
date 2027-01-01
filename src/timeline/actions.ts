@@ -1,8 +1,9 @@
-// 最後更新：2027-01-02 04:50（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：放進時間軸的步驟可以有自己的名字（放回主要錄音）
+// 修改摘要：第一次加交叉淡化會說明；旁邊沒有接點時講怎麼做
 // 在時間軸上做的每一件事：剪、切、修、搬、貼、音量、接點、標記。
 // 直接操作 store，滑鼠、快捷鍵、選單、逐字稿、章節共用。鎖住的軌道動不了時講一聲。
+import { explainXfadeOnce } from "./xfadeHint";
 import { baseOf, coverage, cutWordIds, wordCut, wordRestore, type Cut, type CutRange } from "../analysis/cuts";
 import type { JoinPlan } from "../analysis/join";
 import { joinsNear, ownXfade, sameThrough, xfadeFit } from "../engine/mix";
@@ -481,7 +482,7 @@ const NEAR_JOIN_MS = 2000;
  * 加上交叉淡化（0.2 秒，放不下就縮；檔案的頭尾沒有多的聲音可以借，就讓後面那段往前疊）。不指定就加在播放線旁邊的接點，每條軌同一個位置的一起加；
  * 已經加過的不動。沒有加到任何一個回 false。
  */
-export function addXfade(at?: readonly string[]): boolean {
+export function addXfade(at?: readonly string[], byHand = true): boolean {
   const id = active();
   if (!id) return false;
   const tl = timelineOf(id);
@@ -501,6 +502,7 @@ export function addXfade(at?: readonly string[]): boolean {
   const done = next !== tl && change("加上交叉淡化", (x) => (x === tl ? next : x), lapped, tracksWith(tl, ids));
   // 加得上去但聽不出來，不講的話會以為壞了
   if (done && same) toast.info(t("加好了。這裡只是切開、沒剪掉東西，聽起來會一樣"));
+  else if (done && byHand) explainXfadeOnce();
   return done;
 }
 
@@ -536,7 +538,7 @@ export function addXfadeWithToast(): void {
   const picked = sel().seam;
   if (picked) return void (addXfadeAt(picked) || toast.info(whyNoXfade(picked)));
   const near = joinsNear(timelineOf(id), usePlayback.getState().outMs, NEAR_JOIN_MS, sourceMs);
-  if (!near.length) toast.info(t("播放線旁邊沒有剪接點"));
+  if (!near.length) toast.info(t("播放線旁邊沒有剪接點。把播放線移到兩段中間再按，或把這個圖示拖到兩段中間"));
   else addXfade(near);
 }
 

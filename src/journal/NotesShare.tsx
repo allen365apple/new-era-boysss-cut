@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:24（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：傳好之後用白話說傳了什麼、放在哪裡
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import { Check, Loader2, RotateCw } from "lucide-react";
 import { api } from "../api";
 import { useT } from "../i18n";
@@ -64,7 +64,7 @@ export function NotesResult({ notes, path, text }: { notes: CutNotes; path: stri
           ) : (
             sent && (
               <>
-                <span className="text-danger">{t("沒有傳成：{why}", { why: t(OUTCOME_TEXT[sent]) })}</span>
+                <span className="text-danger-ink">{t("沒有傳成：{why}", { why: t(OUTCOME_TEXT[sent]) })}</span>
                 {sent !== "public" && sent !== "off" && (
                   <Button variant="ghost" icon={RotateCw} onClick={() => void send(text)} data-testid="notes-again">
                     {t("再傳一次")}

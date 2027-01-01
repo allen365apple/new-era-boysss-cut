@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接上的那一段還沒逐字稿，輸出前提醒字幕會少掉它
+// 修改摘要：「波形偏一邊」改成聽得懂的話
 // 輸出前的檢查：按下輸出之前就看得出來的事。只有整集是空的才擋，其他都是「可以先聽一下」，不處理也能輸出。
 import type { CutRange } from "./cuts";
 import type { QcFinding } from "./audioQc";
@@ -112,7 +112,7 @@ export function preflight(d: Derived, qc: readonly QcFinding[] | null, range: Cu
   if (bare) found.unshift({ id: "no-words", title: bare.title, vars: bare.vars, detail: "字幕不會有這段，上架的文案也不會寫到。", spots: bare.runs.map((r) => ({ ms: r.startMs, size: r.endMs - r.startMs })) });
   if (d.tl.tracks[0].muted) found.unshift({ id: "muted", title: "主要錄音現在是靜音的", detail: "輸出的聲音不會有人聲。不是故意的話，先按時間軸左邊的喇叭打開。", spots: [] });
   // 只有這一種聽不出來，所以沒有位置
-  if (qc?.some((f) => f.kind === "dc_offset")) found.push({ id: "qc-dc", title: "波形偏一邊", detail: "錄音設備造成的，聽不出來，只是剪接的地方比較容易有「啪」一聲。修了比較保險。", spots: [] });
+  if (qc?.some((f) => f.kind === "dc_offset")) found.push({ id: "qc-dc", title: "剪接處可能有「啪」一聲", detail: "錄音設備造成的。平常說話聽不出來，剪過的地方比較容易有。按「一鍵修」就好，聲音不會變。", spots: [] });
   return found;
 }
 

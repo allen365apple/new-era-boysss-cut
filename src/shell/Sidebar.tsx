@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:20（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接錄音的按鈕寫出做到幾 %
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeftToLine, ArrowRightToLine, AudioLines, Check, ListX, Mic, Music, Play, Plus, ScanText, Trash, TriangleAlert, X } from "lucide-react";
@@ -260,7 +260,7 @@ export default function Sidebar() {
                       )}
                     </div>
                   )}
-                  {j.error && <div className="mt-1 break-all text-[11px] text-danger">{j.error}</div>}
+                  {j.error && <div className="mt-1 break-all text-[11px] text-danger-ink">{j.error}</div>}
                 </div>
               );
             })}

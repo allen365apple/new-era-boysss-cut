@@ -1,6 +1,6 @@
-// 最後更新：2026-12-28 23:13（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：選 AI 的選單：每一家、每個模型前面都有標誌
+// 最後更新：2027-01-02 06:51（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：錯誤訊息的紅字讀得清楚
 // 選 AI：工具列的小選單與設定畫面共用這一份。
 //
 // 左邊選哪一家、中間選模型、右邊選推理強度。前三家用各自的訂閱（本機裝的官方程式），
@@ -176,7 +176,7 @@ function Connect({ vendor, state }: { vendor: (typeof SUBSCRIPTIONS)[number]; st
             <Button variant="primary" disabled={!!setup} onClick={() => void connectAi(vendor.id)}>
               {state === "missing" ? t("安裝並登入 {name}", { name: vendor.name }) : t("登入 {name}", { name: vendor.name })}
             </Button>
-            {error && <span className="max-w-full break-words text-xs text-danger">{error}</span>}
+            {error && <span className="max-w-full break-words text-xs text-danger-ink">{error}</span>}
           </>
         )}
       </div>

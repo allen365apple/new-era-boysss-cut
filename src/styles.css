@@ -1,6 +1,6 @@
-/* 最後更新：2027-01-02 05:42（台北時間） */
+/* 最後更新：2027-01-02 06:51（台北時間） */
 /* 誰幫忙的：Claude Code（Claude Opus 5.6） */
-/* 修改摘要：教學卡片的按鈕不斷行 */
+/* 修改摘要：加上錯誤訊息的字色 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -44,6 +44,7 @@
   --c-success: 76 195 138;
   --c-warning: 217 164 65;
   --c-danger: 229 100 90;
+  --c-danger-ink: 232 148 141;    /* 錯誤訊息的字 */
   --c-info: 127 169 189;
 
   /* ---- 候選類型色（時間軸區域 / 決策列 / 字 chip）：各自認得出來就好，不搶波形 ---- */
@@ -82,6 +83,7 @@
   --c-success: 20 113 10;
   --c-warning: 132 110 21;
   --c-danger: 203 58 42;
+  --c-danger-ink: 169 53 40;
   --c-info: 3 106 150;
 
   --c-kind-filler: 158 128 0;

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：還沒逐字稿的那一段可以從輸出視窗去辨識
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderOpen, TriangleAlert, Volume1, Volume2 } from "lucide-react";
 import { api, errMessage, type RenderProgress } from "../api";
@@ -398,7 +398,7 @@ export default function RenderDialog({
         <div role="alert" className="flex gap-2 rounded-md border border-danger/40 px-3 py-2" data-testid="render-failed">
           <Icon icon={TriangleAlert} size={14} className="mt-[3px] shrink-0 text-danger" />
           <div className="min-w-0 space-y-0.5">
-            <div className="font-medium text-danger">{t("沒有輸出成功")}</div>
+            <div className="font-medium text-danger-ink">{t("沒有輸出成功")}</div>
             <div className="text-fg/85">{t(failHelp(failed))}</div>
             <div className="select-text break-words text-xs text-fg/45">{failed}</div>
           </div>

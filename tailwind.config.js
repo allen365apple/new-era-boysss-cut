@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 13:49（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加回 AI 助手的顏色，給機器人圖示用
+// 修改摘要：加上錯誤訊息的字色
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
@@ -25,6 +25,7 @@ export default {
         success: "rgb(var(--c-success) / <alpha-value>)",
         warning: "rgb(var(--c-warning) / <alpha-value>)",
         danger: "rgb(var(--c-danger) / <alpha-value>)",
+        "danger-ink": "rgb(var(--c-danger-ink) / <alpha-value>)", // 錯誤訊息的字；圖示、按鈕照舊用 danger
         info: "rgb(var(--c-info) / <alpha-value>)",
         // ---- 候選類型色（時間軸區域 / 決策列 / 字 chip 共用）----
         "kind-filler": "rgb(var(--c-kind-filler) / <alpha-value>)",
