@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:26（台北時間）
+// 最後更新：2027-01-02 06:52（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：再按一次同一顆不會弄丟音樂；放開頭配樂時講一聲前面還有試音、旁邊本來就有音樂
+// 修改摘要：旁邊已經有音樂時按「開頭」，先問要不要換掉，不會變成兩首
 import { bestSpot, breakSpots, isSetup, openingSpots, placeCue, spotHere, type CuePart, type CueSpot } from "../analysis/cueSpots";
 import { errMessage } from "../api";
 import { rowsNow } from "../assistant/chapterList";
@@ -17,8 +17,9 @@ import { useTranscript } from "../store/transcript";
 import { derivedOf, editTimeline, sourceMs, timelineOf } from "../tracks/current";
 import { cueOf, removeCue, type CueMusic } from "../tracks/cues";
 import { derive, type Derived } from "../tracks/derive";
-import { endOf, gainOf, type CueKind, type Timeline } from "../tracks/model";
-import { toast } from "../ui";
+import { endOf, gainOf, lenOf, type Clip, type CueKind, type Timeline } from "../tracks/model";
+import { removeClips } from "../tracks/ops";
+import { toast, uiConfirm } from "../ui";
 
 const active = () => useProject.getState().activeMediaId;
 const trackLabel = () => t("配樂");
@@ -49,14 +50,25 @@ export function spotName(s: CueSpot): string {
 /** 比這短的是音效，不算已經有音樂。 */
 const SONG_MS = 8000;
 const BESIDE_MS = 15_000;
+/** 比這長的是整集墊底的音樂，跟開頭配樂不衝突。 */
+const BED_MS = 120_000;
+/** 要放開頭配樂的地方旁邊已經有的音樂（人自己拖進來的）；沒有回 null。 */
+export function musicBeside(base: Timeline, spot: CueSpot): { id: string; name: string; locked: boolean } | null {
+  const near = (c: Clip) => !c.cue && !c.muted && lenOf(c) >= SONG_MS && lenOf(c) <= BED_MS && c.startMs < spot.atMs + BESIDE_MS && endOf(c) > spot.atMs - BESIDE_MS;
+  for (const x of base.tracks) {
+    const c = x.kind === "audio" && !x.muted ? x.clips.find(near) : undefined;
+    if (c) return { id: c.id, name: useProject.getState().media.find((m) => m.id === c.mediaId)?.name ?? c.name ?? t("音樂"), locked: !!x.locked };
+  }
+  return null;
+}
+
 /** 放開頭配樂的時候順便講一聲的事：照放，但不講會以為放錯。base 是還沒放的時間軸。 */
 export function cueNotes(mediaId: string, kind: CueKind, base: Timeline, spot: CueSpot): string[] {
   if (kind !== "opening") return [];
-  const media = useProject.getState().media;
-  const had = base.tracks.flatMap((x) => (x.kind !== "audio" || x.muted ? [] : x.clips)).find((c) => !c.cue && !c.muted && c.outMs - c.inMs >= SONG_MS && c.startMs < spot.atMs + BESIDE_MS && endOf(c) > spot.atMs - BESIDE_MS);
+  const had = musicBeside(base, spot);
   const first = partsOf(mediaId, derived(mediaId, base))[0];
   return [
-    ...(had ? [t("旁邊本來就有「{name}」，現在有兩段音樂，不要的那段刪掉", { name: media.find((m) => m.id === had.mediaId)?.name ?? had.name ?? t("音樂") })] : []),
+    ...(had ? [t("旁邊本來就有「{name}」，現在有兩段音樂，不要的那段刪掉", { name: had.name })] : []),
     ...(first && first.startMs < 2000 && isSetup(first.title) ? [t("最前面的「{name}」還沒剪掉，剪掉之後配樂就在最前面", { name: first.title })] : []),
   ];
 }
@@ -187,9 +199,15 @@ function whyHere(mediaId: string): void {
   else if (rowsNow(mediaId, derivedOf(mediaId)).filter((r) => r.part).length < 2) toast.info(t("還沒分章節，先挑停頓比較久的地方。點時間軸可以換地方"));
 }
 
+const besideBest = (mediaId: string) => {
+  const tl = timelineOf(mediaId);
+  const spots = spotsOf(mediaId, "opening", tl, usePlayback.getState().outMs);
+  return musicBeside(tl, spots[bestSpot(spots)]);
+};
+
 /**
  * 按一下：開頭直接放在精華後面（沒有精華就最前面）；中場先給看放在哪一個交界，左右可以換，確定了才放。
- * 已經放過的是換位置。
+ * 已經放過的是換位置；旁邊已經有自己拖進來的音樂，先問要不要換掉，不換就不放。
  */
 export async function addCue(kind: CueKind): Promise<void> {
   const mediaId = active();
@@ -199,10 +217,16 @@ export async function addCue(kind: CueKind): Promise<void> {
   const { now } = useCuePlace.getState();
   if (now?.kind === kind && now.mediaId === mediaId) return look(now);
   cancelPlace();
+  const old = kind === "opening" ? besideBest(mediaId) : null;
+  if (old?.locked) return void toast.info(t("這裡已經有「{name}」了，那一軌鎖住了，先解鎖才能換", { name: old.name }));
+  if (old && !(await uiConfirm(t("這裡已經有「{name}」了，要換成開頭配樂嗎？", { name: old.name }), { title: t("開頭配樂"), confirmText: t("換掉") }))) return;
+  // 問的時候換到別的錄音，或已經從別的地方放好了
+  if (active() !== mediaId || cueNow(kind)) return;
   await withBusy(kind, async () => {
     const got = await loadMusic(mediaId, kind);
     if (!got) return;
-    const from = timelineOf(mediaId);
+    // 換掉和放上去是同一筆，按一次復原就全部回來
+    const from = old ? removeClips(timelineOf(mediaId), [old.id]) : timelineOf(mediaId);
     const spots = spotsOf(mediaId, kind, from, usePlayback.getState().outMs);
     const i = bestSpot(spots);
     if (kind === "break") whyHere(mediaId);

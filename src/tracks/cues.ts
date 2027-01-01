@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:07（台北時間）
+// 最後更新：2027-01-02 06:52（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接上錄音時只認一份配樂，位置不重算
+// 修改摘要：接起來的錄音各有一首開頭配樂：兩首都跟著自己的接點、留著空白
 // 純函式：舊的時間軸進、新的出，不碰 store。位置從哪裡來見 analysis/cueSpots.ts。
 import { clipId, endOf, findClip, lenOf, mainOf, type Clip, type Cue, type CueFade, type CueKind, type Timeline, type Track } from "./model";
 import * as ops from "./ops";
@@ -12,11 +12,13 @@ const OPEN_HUSH_MS = 1500;
 export const BREAK_LEAD_MS = 1500;
 const BREAK_FADE_MS = 600;
 
-/** 這首配樂現在在時間軸的哪裡；沒有放回 null。 */
+/** 這首配樂現在在時間軸的哪裡；沒有放回 null。接上的錄音帶來的那幾首不算，見 extras。 */
 export function cueOf(tl: Timeline, kind: CueKind): { track: Track; clip: Clip; cue: Cue } | null {
-  for (const track of tl.tracks.slice(1)) for (const clip of track.clips) if (clip.cue?.kind === kind) return { track, clip, cue: clip.cue };
+  for (const track of tl.tracks.slice(1)) for (const clip of track.clips) if (clip.cue?.kind === kind && !clip.cue.extra) return { track, clip, cue: clip.cue };
   return null;
 }
+/** 接上的錄音自己帶來的開頭配樂。 */
+const extras = (tl: Timeline): { track: Track; clip: Clip; cue: Cue }[] => tl.tracks.slice(1).flatMap((track) => track.clips.flatMap((clip) => (clip.cue?.extra ? [{ track, clip, cue: clip.cue }] : [])));
 const KINDS: readonly CueKind[] = ["opening", "break"];
 
 const mapMain = (tl: Timeline, fn: (c: Clip) => Clip): Timeline => ({ ...tl, tracks: tl.tracks.map((t, i) => (i ? t : { ...t, clips: t.clips.map(fn) })) });
@@ -137,7 +139,7 @@ export function cutAt(tl: Timeline, ms: number): { tl: Timeline; ms: number } {
 export function removeCue(tl: Timeline, kind: CueKind): Timeline {
   const was = cueOf(tl, kind);
   if (!was || was.track.locked) return tl;
-  return keepCues(tl, { ...tl, tracks: tl.tracks.map((t) => (t.id === was.track.id ? { ...t, clips: t.clips.filter((c) => c.id !== was.clip.id) } : t)) });
+  return keep(tl, { ...tl, tracks: tl.tracks.map((t) => (t.id === was.track.id ? { ...t, clips: t.clips.filter((c) => c.id !== was.clip.id) } : t)) });
 }
 
 // ---- 之後再剪、再搬，配樂跟著接點 ----
@@ -148,17 +150,30 @@ function settle(tl: Timeline): Timeline {
   return next === tl ? tl : ops.follow(tl, next);
 }
 
-/** 一種配樂只認一份：切成兩半的認前半，複製出來的那一份、搬進主軌的都只是普通片段。 */
+/**
+ * 「開頭」「中場」兩顆鈕各管一份：切成兩半的認前半，複製出來的那一份、搬進主軌的都只是普通片段。
+ * 接上的錄音自己帶來的開頭配樂例外（跟著別的接點）：留著它的空白，不然下次剪接就會蓋到人聲。
+ */
 export function single(before: Timeline, after: Timeline): Timeline {
   let tl = after;
   const plain = ({ cue: _cue, ...c }: Clip): Clip => c;
   for (const kind of KINDS) {
     const all = tl.tracks.slice(1).flatMap((t) => t.clips.filter((c) => c.cue?.kind === kind));
-    if (all.length > 1) {
-      const was = cueOf(before, kind)?.clip.id;
-      const keep = (all.find((c) => c.id === was) ?? all[0]).id;
-      tl = { ...tl, tracks: tl.tracks.map((t) => (t.clips.some((c) => c.cue?.kind === kind && c.id !== keep) ? { ...t, clips: t.clips.map((c) => (c.cue?.kind === kind && c.id !== keep ? plain(c) : c)) } : t)) };
+    if (all.length < 2) continue;
+    const was = cueOf(before, kind)?.clip.id;
+    const mine = all.find((c) => c.id === was) ?? all.find((c) => !c.cue!.extra);
+    const known = new Set([...extras(before).map((x) => x.clip.id), ...(mine ? [mine.id] : [])]);
+    const taken = new Set(all.flatMap((c) => (known.has(c.id) && c.cue!.next ? [c.cue!.next] : [])));
+    const to = new Map<string, Clip>();
+    for (const c of all) {
+      const { next, gapMs, extra } = c.cue!;
+      if (known.has(c.id)) continue;
+      if (kind === "opening" && next && gapMs && !taken.has(next)) {
+        taken.add(next);
+        if (!extra) to.set(c.id, { ...c, cue: { ...c.cue!, extra: true } });
+      } else to.set(c.id, plain(c));
     }
+    if (to.size) tl = { ...tl, tracks: tl.tracks.map((t, n) => (n && t.clips.some((c) => to.has(c.id)) ? { ...t, clips: t.clips.map((c) => to.get(c.id) ?? c) } : t)) };
   }
   return mainOf(tl).clips.some((c) => c.cue) ? mapMain(tl, (c) => (c.cue ? plain(c) : c)) : tl;
 }
@@ -236,7 +251,8 @@ function keepOpening(before: Timeline, after: Timeline, was: { clip: Clip; cue: 
   if (still && !grown && now.clip.startMs === was.clip.startMs) return after;
   const k = still ? a.findIndex((c) => c.id === now.cue.next) : seamAfter(a, b, now.cue.next);
   const right = b[k];
-  if (!right) return still ? after : settle(mapCue(after, now.clip.id, (c) => (({ next: _n, gapMs: _g, ...cue }) => ({ ...c, cue }))(c.cue!)));
+  // 後面沒有錄音了：不用再讓空白。「開頭」那顆鈕管的還認得，接上的錄音帶來的就當普通的配樂
+  if (!right) return still ? after : settle(mapCue(after, now.clip.id, ({ cue, ...c }) => (cue!.extra ? c : { ...c, cue: (({ next: _n, gapMs: _g, ...rest }) => rest)(cue!) })));
   if (still && !grown) {
     // 人自己拖了配樂：記住新的相對位置。拖到完全離開那塊空白，就當成普通的配樂，空白收掉
     const edge = k > 0 ? endOf(b[k - 1]) : 0;
@@ -275,13 +291,25 @@ function keepBreak(before: Timeline, after: Timeline, was: { clip: Clip; cue: Cu
   return ops.tidy(moveTo(after, now.clip.id, startMs, now.cue, !!now.track.locked));
 }
 
-/**
- * 每一次改時間軸之後都過一次（store/edits.ts 的 commit）：前後段剪掉、補回、整章搬走，配樂都還在原本那個接點上；
- * 配樂被拿掉，讓出的空白和補的淡化跟著收掉。剛放進去、換了位置的那一次不動它。
- */
-export function keepCues(before: Timeline, after: Timeline): Timeline {
-  if (before === after || !KINDS.some((k) => cueOf(before, k) || cueOf(after, k)) ) return after;
+/** 一首挪開了主軌，先算好的另一首就離開了它的接點：全部照各自的接點再對一次。 */
+function align(tl: Timeline): Timeline {
+  const at = new Map(mainOf(tl).clips.map((c) => [c.id, c.startMs]));
+  const list = tl.tracks.slice(1).flatMap((t) => (t.locked ? [] : t.clips.filter((c) => c.cue?.gapMs && c.cue.next && at.has(c.cue.next))));
+  if (list.length < 2) return tl;
+  const next = list.reduce((x, c) => {
+    const to = Math.max(0, at.get(c.cue!.next!)! - c.cue!.leadMs);
+    return to === c.startMs ? x : moveTo(x, c.id, to, c.cue!, false);
+  }, tl);
+  return next === tl ? tl : ops.tidy(next);
+}
+
+function keep(before: Timeline, after: Timeline): Timeline {
+  if (before === after || ![before, after].some((x) => x.tracks.some((t) => t.clips.some((c) => c.cue)))) return after;
   let tl = single(before, after);
+  for (const was of extras(before)) {
+    const now = extras(tl).find((x) => x.clip.id === was.clip.id);
+    tl = now ? keepOpening(before, tl, was, now) : forget(before, tl, was);
+  }
   for (const kind of KINDS) {
     const was = cueOf(before, kind);
     if (!was) continue;
@@ -289,5 +317,16 @@ export function keepCues(before: Timeline, after: Timeline): Timeline {
     if (!now) tl = forget(before, tl, was);
     else if (now.clip.id === was.clip.id) tl = kind === "opening" ? keepOpening(before, tl, was, now) : keepBreak(before, tl, was, now);
   }
-  return tl;
+  return sameMain(before, tl) ? tl : align(tl);
+}
+
+/**
+ * 每一次改時間軸之後都過一次（store/edits.ts 的 commit）：前後段剪掉、補回、整章搬走，配樂都還在原本那個接點上；
+ * 配樂被拿掉，讓出的空白和補的淡化跟著收掉。剛放進去、換了位置的那一次不動它。
+ */
+export function keepCues(before: Timeline, after: Timeline): Timeline {
+  const tl = keep(before, after);
+  // 「開頭」那顆鈕管的那一首拿掉了，還有別首：換它管最前面的那一首
+  const left = cueOf(tl, "opening") ? [] : extras(tl).sort((a, b) => a.clip.startMs - b.clip.startMs);
+  return left.length ? mapCue(tl, left[0].clip.id, (c) => (({ extra: _e, ...cue }) => ({ ...c, cue }))(c.cue!)) : tl;
 }

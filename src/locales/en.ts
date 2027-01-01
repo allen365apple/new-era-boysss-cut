@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:42（台北時間）
+// 最後更新：2027-01-02 06:52（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：教學卡的「跳過」改成按鈕的說法
+// 修改摘要：配樂的字：旁邊已經有音樂時問要不要換掉
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3317,6 +3317,8 @@ const en: Catalog = {
   "幫我調好": "Fix it for me",
   "有人說話時，配樂會自動變小聲": "Music now lowers itself when someone speaks",
   "旁邊本來就有「{name}」，現在有兩段音樂，不要的那段刪掉": "“{name}” is already here, so there are now two pieces of music. Delete the one you don't want",
+  "這裡已經有「{name}」了，要換成開頭配樂嗎？": "“{name}” is already here. Replace it with the opening music?",
+  "這裡已經有「{name}」了，那一軌鎖住了，先解鎖才能換": "“{name}” is already here, but its track is locked. Unlock it first to replace it",
   "最前面的「{name}」還沒剪掉，剪掉之後配樂就在最前面": "“{name}” is still at the start. Cut it and the music will come first",
   "開頭": "Opening",
   "中場": "Break",
