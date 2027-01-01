@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 06:52（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：開頭配樂要讓出的空白，自動接合時也會留著
+// 修改摘要：每一首開頭配樂要的空白都留著（接起來的錄音可能各有一首）
 // 時間軸能做的事，一律是「舊的進、新的出」：不碰 store、不改原本的物件，沒有變化就回同一個物件。
 // 鎖住的軌道在這一層就動不了，介面只負責講原因。
 import type { CutRange } from "../analysis/cuts";
@@ -10,21 +10,19 @@ import { audioFrom, dress, welcome, zoneOf, type Zone } from "./zones";
 
 const byStart = (a: Clip, b: Clip) => a.startMs - b.startMs || a.inMs - b.inMs;
 
-/** 主軌哪一段前面要替開頭配樂留空白。 */
-interface Pad {
-  id: string;
-  ms: number;
-}
-function padOf(tl: Timeline): Pad | undefined {
-  for (const t of tl.tracks.slice(1)) for (const { cue } of t.clips) if (cue?.next && cue.gapMs) return { id: cue.next, ms: cue.gapMs };
-  return undefined;
+/** 主軌哪幾段前面要替開頭配樂留空白、留多少。接起來的錄音可能各有一首。 */
+type Pads = ReadonlyMap<string, number>;
+function padsOf(tl: Timeline): Pads {
+  const out = new Map<string, number>();
+  for (const t of tl.tracks.slice(1)) for (const { cue } of t.clips) if (cue?.next && cue.gapMs) out.set(cue.next, Math.max(out.get(cue.next) ?? 0, cue.gapMs));
+  return out;
 }
 
 /**
  * 從頭排一次：同一時間最多兩段，重疊不會超過任何一段的長度（超過的往後讓，不剪掉聲音）。
  * join：前後靠攏，沒有空白（只有開頭配樂要的那一塊留著）；原本就重疊的留著重疊的長度。
  */
-function layout(clips: Clip[], join: boolean, pad?: Pad): Clip[] {
+function layout(clips: Clip[], join: boolean, pads?: Pads): Clip[] {
   const out: Clip[] = [];
   let lapBefore = 0;
   clips.forEach((c, i) => {
@@ -36,8 +34,9 @@ function layout(clips: Clip[], join: boolean, pad?: Pad): Clip[] {
       startMs = join ? endOf(p) - lap : Math.max(c.startMs, endOf(p) - lap);
       lapBefore = Math.max(0, endOf(p) - startMs);
     }
-    if (join && pad?.id === c.id) {
-      startMs = (i ? endOf(out[i - 1]) : 0) + pad.ms;
+    const pad = join ? pads?.get(c.id) : undefined;
+    if (pad) {
+      startMs = (i ? endOf(out[i - 1]) : 0) + pad;
       lapBefore = 0;
     }
     out.push(startMs === c.startMs ? c : { ...c, startMs });
@@ -54,17 +53,17 @@ function clampFades(c: Clip): Clip {
   return { ...c, fadeInMs: Math.floor(a * k), fadeOutMs: Math.floor(b * k) };
 }
 
-function tidyTrack(t: Track, join: boolean, pad?: Pad): Track {
+function tidyTrack(t: Track, join: boolean, pads?: Pads): Track {
   let clips = t.clips.filter((c) => lenOf(c) >= Math.min(MIN_CLIP_MS, 10)).map(clampFades);
   if (clips.some((c, i) => i > 0 && byStart(clips[i - 1], c) > 0)) clips.sort(byStart);
-  clips = layout(clips, join, pad);
+  clips = layout(clips, join, pads);
   return clips.length === t.clips.length && clips.every((c, i) => c === t.clips[i]) ? t : { ...t, clips };
 }
 
 /** 每次改完都過一次：順序、最短長度、重疊、淡化、主軌相連。 */
 export function tidy(tl: Timeline): Timeline {
-  const pad = padOf(tl);
-  const tracks = tl.tracks.map((t) => tidyTrack(t, tl.autoJoin && t.kind === "main", pad));
+  const pads = padsOf(tl);
+  const tracks = tl.tracks.map((t) => tidyTrack(t, tl.autoJoin && t.kind === "main", pads));
   return tracks.every((t, i) => t === tl.tracks[i]) ? tl : { ...tl, tracks };
 }
 

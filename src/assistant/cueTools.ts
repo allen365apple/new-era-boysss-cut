@@ -1,19 +1,19 @@
-// 最後更新：2027-01-02 05:26（台北時間）
+// 最後更新：2027-01-02 06:52（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：使用者正在挑位置時請 AI 放，音樂不會被收掉；旁邊本來就有音樂、還留著試音時 AI 會講
+// 修改摘要：旁邊已經有音樂時，AI 先問使用者要不要換掉
 import { bestSpot, spotHere, type CueSpot } from "../analysis/cueSpots";
 import { t as tr } from "../i18n";
 import { cueName, loadMusic } from "../pipeline/showMusic";
 import { usePlayback } from "../store/playback";
 import { useTranscript } from "../store/transcript";
-import { cancelPlace, commitCue, cueNotes, cueNow, musicOf, showCue, spotName, spotsOf } from "../timeline/cueActions";
+import { cancelPlace, commitCue, cueNotes, cueNow, musicBeside, musicOf, showCue, spotName, spotsOf } from "../timeline/cueActions";
 import { derivedOf, editTimeline, sourceMs } from "../tracks/current";
 import { removeCue } from "../tracks/cues";
 import { derive } from "../tracks/derive";
 import { endOf, mainOf, type CueKind } from "../tracks/model";
-import { remap } from "../tracks/ops";
+import { remap, removeClips } from "../tracks/ops";
 import { spotOf } from "./editTools";
-import { among, clock, editsSince, given, LINE, lengthLine, needMain, NUM, open, pastNow, ToolError, type Args, type ToolOut, type ToolSpec } from "./kit";
+import { among, bool, clock, editsSince, given, LINE, lengthLine, needMain, NUM, open, pastNow, ToolError, type Args, type ToolOut, type ToolSpec } from "./kit";
 
 const KINDS = ["opening", "break"] as const;
 const ACTIONS = ["add", "move", "remove", "list"] as const;
@@ -84,10 +84,10 @@ function put(mediaId: string, kind: CueKind, base: Parameters<typeof commitCue>[
 export const CUE_TOOL: ToolSpec = {
   name: "show_music",
   description:
-    "節目固定的兩段配樂：kind 給 opening（開頭配樂，放在精華和正片中間，沒有精華就最前面，後面自動往後讓）或 break（中場配樂，放在中段換話題的地方，墊在講話下面）。action：add 放上去（預設）、move 換位置、remove 拿掉、list 看可以放哪些地方。位置不給就自動挑最適合的；要指定就給 at（start 或 m:ss）、before_sentence、before_chapter 或 after_chapter。音樂、音量、淡化、避開講到一半的字都會自己處理，不用另外調。使用者說「加開頭音樂」「加中場音樂」「大哉問前面放音樂」用這個，不要用 add_audio。分完章節之後可以順口問一句要不要加，但他沒說要就不要放。",
+    "節目固定的兩段配樂：kind 給 opening（開頭配樂，放在精華和正片中間，沒有精華就最前面，後面自動往後讓）或 break（中場配樂，放在中段換話題的地方，墊在講話下面）。action：add 放上去（預設）、move 換位置、remove 拿掉、list 看可以放哪些地方。位置不給就自動挑最適合的；要指定就給 at（start 或 m:ss）、before_sentence、before_chapter 或 after_chapter。旁邊已經有別的音樂會先擋下來，問過使用者再給 replace（true 換掉、false 兩段都留）。音樂、音量、淡化、避開講到一半的字都會自己處理，不用另外調。使用者說「加開頭音樂」「加中場音樂」「大哉問前面放音樂」用這個，不要用 add_audio。分完章節之後可以順口問一句要不要加，但他沒說要就不要放。",
   inputSchema: {
     type: "object",
-    properties: { kind: { type: "string", enum: KINDS }, action: { type: "string", enum: ACTIONS }, at: { type: "string" }, before_sentence: LINE, before_chapter: NUM, after_chapter: NUM },
+    properties: { kind: { type: "string", enum: KINDS }, action: { type: "string", enum: ACTIONS }, at: { type: "string" }, before_sentence: LINE, before_chapter: NUM, after_chapter: NUM, replace: { type: "boolean" } },
     required: ["kind"],
     additionalProperties: false,
   },
@@ -101,10 +101,16 @@ export const CUE_TOOL: ToolSpec = {
     let out = quick(mediaId, args);
     if (!out) {
       const { kind } = read(args);
-      plan(mediaId, kind, args); // 位置有問題先講，不要等音樂準備好才說
+      const first = plan(mediaId, kind, args); // 位置有問題先講，不要等音樂準備好才說
+      const old = kind === "opening" ? musicBeside(first.base, first.spot) : null;
+      const swap = bool(args.replace);
+      if (old && swap === undefined) throw new ToolError(`那裡已經有「${old.name}」了，直接放會變成兩段音樂。先問使用者要不要換掉：要換就帶 replace: true，兩段都要就帶 replace: false。`);
+      if (old?.locked && swap) throw new ToolError(`「${old.name}」那一軌鎖住了，請使用者先解鎖。`);
       const got = await loadMusic(mediaId, kind, false);
       if (!got) throw new ToolError("這個版本的主程式沒有附音樂。請使用者按時間軸上面的「開頭」或「中場」自己選一首。");
-      const { base, spot } = plan(mediaId, kind, args);
+      const { base: now, spot } = plan(mediaId, kind, args);
+      // 只拿掉音效軌上的那一段，主軌沒動，挑好的位置還是同一個
+      const base = old && swap ? removeClips(now, [old.id]) : now;
       const from = pastNow();
       out = put(mediaId, kind, base, spot, got.music);
       return { ...out, made: editsSince(from) };

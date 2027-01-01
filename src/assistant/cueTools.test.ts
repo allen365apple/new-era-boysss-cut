@@ -1,9 +1,9 @@
-// 最後更新：2027-01-02 05:26（台北時間）
+// 最後更新：2027-01-02 06:52（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加上「正在挑位置時又按一次、又請 AI 放」，音樂要留在專案裡；旁邊本來就有音樂會講（節目內容是編的）
+// 修改摘要：旁邊已經有音樂：按鈕和 AI 都先問要不要換掉（節目內容是編的）
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const built = vi.hoisted(() => ({ ok: true, measuring: null as null | (() => void) }));
+const built = vi.hoisted(() => ({ ok: true, yes: true, asked: 0, measuring: null as null | (() => void) }));
 vi.mock("../api", () => ({
   errMessage: String,
   api: {
@@ -14,7 +14,7 @@ vi.mock("../api", () => ({
   },
 }));
 vi.mock("../pipeline/waveform", () => ({ ensureLocalAnalysis: async () => ({}) }));
-vi.mock("../ui", () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), undo: vi.fn() }, uiConfirm: async () => true, pickOpenFiles: async () => [], pickOpenFile: async () => null, pickSaveFile: vi.fn(), useUi: { getState: () => ({ pushToast: vi.fn() }) } }));
+vi.mock("../ui", () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), undo: vi.fn() }, uiConfirm: async () => (built.asked++, built.yes), pickOpenFiles: async () => [], pickOpenFile: async () => null, pickSaveFile: vi.fn(), useUi: { getState: () => ({ pushToast: vi.fn() }) } }));
 vi.mock("../engine/player", () => ({ heardMs: () => 0, seek: vi.fn(), seekSrc: vi.fn(), pause: vi.fn(), playRange: vi.fn() }));
 
 import { useEdits } from "../store/edits";
@@ -32,12 +32,15 @@ const at = (kind: "opening" | "break") => cueOf(timelineOf(M), kind)?.clip.start
 const main = () => timelineOf(M).tracks[0].clips.map((c) => c.startMs);
 
 /** 放著的配樂在專案裡找得到音檔；找不到就沒聲音。 */
-const heard = () => useProject.getState().media.some((m) => m.id === cueOf(timelineOf(M), "break")?.clip.mediaId);
+const heardOf = (kind: "opening" | "break") => useProject.getState().media.some((m) => m.id === cueOf(timelineOf(M), kind)?.clip.mediaId);
+const heard = () => heardOf("break");
 
 describe("請 AI 放節目的配樂", () => {
   beforeEach(() => {
     cancelPlace();
     built.ok = true;
+    built.yes = true;
+    built.asked = 0;
     built.measuring = null;
     const words = Array.from({ length: 60 }, (_, i) => ({ id: i, segId: 0, startMs: i * 5000, endMs: i * 5000 + 4000, text: "字", norm: "字", prob: 1 }));
     useTranscript.setState({ byMedia: { [M]: { words, segments: [], vad: [], language: "zh", model: "", sentences: words.map((w) => ({ id: w.id, wordIds: [w.id], startMs: w.startMs, endMs: w.endMs, endsWithQuestion: false })), durationMs: 300_000 } }, local: {} });
@@ -98,12 +101,46 @@ describe("請 AI 放節目的配樂", () => {
     expect([at("break"), heard(), useCuePlace.getState().now]).toEqual([168_500, true, null]);
   });
 
-  it("旁邊本來就有音樂：照放，但講一聲；沒有就不講", async () => {
-    expect((await go({ kind: "opening" })).text).not.toContain("兩段音樂");
-    useEdits.getState().undo();
+  const withBgm = (track: object = {}, outMs = 20_000) => {
     const s = useEdits.getState().timelines[M];
-    useEdits.setState({ timelines: { [M]: { ...s, tracks: [...s.tracks, { id: "bgm", kind: "audio", clips: [{ id: "x", mediaId: "old", inMs: 0, outMs: 20_000, startMs: 20_000, name: "片頭音樂" }] }] } } as never });
-    expect((await go({ kind: "opening" })).text).toContain("旁邊本來就有「片頭音樂」");
+    useEdits.setState({ timelines: { [M]: { ...s, tracks: [...s.tracks, { id: "bgm", kind: "audio", clips: [{ id: "x", mediaId: "old", inMs: 0, outMs, startMs: 20_000, name: "片頭音樂" }], ...track }] } } as never });
+  };
+  const songs = () => timelineOf(M).tracks.slice(1).flatMap((t) => t.clips.map((c) => c.name));
+
+  it("旁邊已經有音樂，按「開頭」先問：換掉是一筆復原；不換就什麼都不動", async () => {
+    withBgm();
+    built.yes = false;
+    await addCue("opening");
+    expect([built.asked, songs(), useEdits.getState().past.length, useProject.getState().media.length]).toEqual([1, ["片頭音樂"], 0, 1]);
+    built.yes = true;
+    await addCue("opening");
+    expect([built.asked, songs(), at("opening"), heardOf("opening"), useEdits.getState().past.length]).toEqual([2, ["開頭配樂"], 19_050, true, 1]);
+    useEdits.getState().undo();
+    expect([songs(), main()]).toEqual([["片頭音樂"], [0, 20_000]]);
+  });
+
+  it("旁邊沒有音樂、只有整集墊底的長音樂：不問；那一軌鎖著：不放", async () => {
+    await addCue("opening");
+    expect([built.asked, songs()]).toEqual([0, ["開頭配樂"]]);
+    useEdits.getState().undo();
+    withBgm({}, 250_000);
+    await addCue("opening");
+    expect([built.asked, songs().length]).toEqual([0, 2]);
+    useEdits.getState().undo();
+    withBgm({ id: "locked", locked: true });
+    await addCue("opening");
+    expect([built.asked, at("opening")]).toEqual([0, undefined]);
+  });
+
+  it("請 AI 放、旁邊已經有音樂：先擋下來去問；要換、兩段都要都照做", async () => {
+    withBgm();
+    await expect(go({ kind: "opening" })).rejects.toThrow(/已經有「片頭音樂」.*replace: true/);
+    expect(songs()).toEqual(["片頭音樂"]);
+    expect((await go({ kind: "opening", replace: true })).made).toHaveLength(1);
+    expect(songs()).toEqual(["開頭配樂"]);
+    useEdits.getState().undo();
+    expect((await go({ kind: "opening", replace: false })).text).toContain("兩段音樂");
+    expect(songs().sort()).toEqual(["片頭音樂", "開頭配樂"].sort());
   });
 
   it("挑一挑取消：為了這次加的音樂收掉", async () => {

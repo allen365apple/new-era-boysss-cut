@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 06:52（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：專案檔裡的配樂接點也讀回來
+// 修改摘要：接起來的錄音可以各有一首開頭配樂，重開專案還在
 // 專案檔裡 `analysis` 那一段的防禦性解析。
 //
 // 專案檔會在機器之間複製、被手改、被不同版本寫過。壞掉的時間進了 store，會變成 NaN 一路傳到
@@ -137,7 +137,7 @@ export function sanitizeTimeline(v: unknown, r: SanitizeReport): Timeline | unde
       const f = rec(v);
       return f && str(f.id) && fin(f.ms) && f.ms > 0 ? { [key]: { id: f.id, ms: Math.round(f.ms) } } : {};
     };
-    const gap = str(q.next) && fin(q.gapMs) && q.gapMs >= 0 ? { next: q.next, gapMs: Math.round(q.gapMs) } : {};
+    const gap = str(q.next) && fin(q.gapMs) && q.gapMs >= 0 ? { next: q.next, gapMs: Math.round(q.gapMs), ...(q.kind === "opening" && q.extra === true ? { extra: true as const } : {}) } : {};
     return { cue: { kind: q.kind, leadMs: Math.round(q.leadMs), ...gap, ...fade(q.out, "out"), ...fade(q.in, "in") } };
   };
   const clip = (x: unknown): Clip | null => {
