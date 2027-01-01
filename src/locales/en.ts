@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 07:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新手看得懂的剪接處說明、第一次交叉淡化的說明
+// 修改摘要：教學裡提到的按鈕名稱改成跟畫面上一樣
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3243,7 +3243,7 @@ const en: Catalog = {
   "下面那些都不用動，它聽完整集會幫你調。": "Leave the rest. It listens through and sets everything.",
   "雜音變少、每個人差不多大聲。": "Less noise, and everyone at a similar level.",
   "調好了": "All set",
-  "按「處理前」「處理後」，比比看差在哪。": "Switch Before and After to hear the difference.",
+  "按「處理前」「處理後」，比比看差在哪。": "Switch Before and Processed to hear the difference.",
   "剪好了，按輸出": "Done? Press Export",
   "聲音和字幕會一起存好。": "Audio and subtitles are saved together.",
   "等一下就好。": "Just a moment.",
@@ -3350,7 +3350,7 @@ const en: Catalog = {
   "還沒有逐字稿，沒辦法自動挑。點時間軸選要放哪裡": "No transcript yet, so a spot can't be picked for you. Click the timeline to choose one",
   "還沒分章節，先挑停頓比較久的地方。點時間軸可以換地方": "No chapters yet, so it starts at a longer pause. Click the timeline to move it",
   "這裡": "here",
-  "按 {k} 播放，邊聽邊換「處理前」「處理後」。": "Press {k} to play, then switch between Before and After.",
+  "按 {k} 播放，邊聽邊換「處理前」「處理後」。": "Press {k} to play, then switch between Before and Processed.",
   "開錄前的試音，按剪刀剪掉": "Cut the sound check with the scissors",
   "整章不要的都這樣剪。剪錯按 {k} 就回來。": "Same for any chapter you don't want. Cut the wrong one? {k} brings it back.",
   "整章不要，就按它的剪刀": "Don't want a chapter? Use its scissors",

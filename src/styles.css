@@ -1,6 +1,6 @@
-/* 最後更新：2027-01-02 06:51（台北時間） */
+/* 最後更新：2027-01-02 07:01（台北時間） */
 /* 誰幫忙的：Claude Code（Claude Opus 5.6） */
-/* 修改摘要：加上錯誤訊息的字色 */
+/* 修改摘要：教學卡片的標題折行不再斷在字中間 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -494,6 +494,9 @@ svg.lucide {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.45;
+  /* 折成兩行時兩行差不多長；日文照詞語斷，不會剩一個字掉到下一行 */
+  text-wrap: balance;
+  word-break: auto-phrase;
 }
 .guide-title > svg { flex: none; margin-top: 2px; }
 .guide-text {
@@ -502,6 +505,7 @@ svg.lucide {
   line-height: 1.6;
   color: rgb(var(--c-fg) / 0.74);
   white-space: pre-line;
+  word-break: auto-phrase;
 }
 .guide kbd {
   display: inline-block;
