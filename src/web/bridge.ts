@@ -1,6 +1,6 @@
-// 最後更新：2026-12-29 20:42（台北時間）
+// 最後更新：2027-01-02 06:54（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：剛打開的頁面先請正在用的那一頁存好，才接手
+// 修改摘要：主程式換過版重開後，還開著的舊頁面會提示更新
 
 // 瀏覽器版的 Tauri 替身：`@tauri-apps/api` 的 invoke / listen / convertFileSrc 與 dialog 外掛
 // 全部都走 `window.__TAURI_INTERNALS__`，所以在這裡補上這個物件，其他程式碼一行都不用改。
@@ -129,6 +129,8 @@ export function installWebBridge(): void {
         // 後端重開過：助手的工具清單只存在它的記憶體裡，要重新登記
         const again = boot !== null && boot !== b;
         if (again && toolDefs) void call("mcp_set_tools", toolDefs).catch(() => {});
+        // 主程式換過版（不是在這一頁按更新的）：這一頁還是舊的，跳「有新版本，點此更新」
+        if (again) void isNewer().then((yes) => yes && useWebLink.setState({ updated: true }));
         boot = b;
         useWebLink.setState((x) => ({ state: "ok", linked: true, boots: x.boots + (again ? 1 : 0) }));
         holdLive(true);
