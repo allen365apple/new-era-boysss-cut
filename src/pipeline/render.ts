@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 14:21（台北時間）
+// 最後更新：2027-01-02 07:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：輸出也照小聲拉大後半段的曲線
+// 修改摘要：輸出失敗時工作列寫出原因，不再是 [object Object]
 // 輸出：時間軸 → 混音清單 → Rust（混音、聲音處理、響度、編碼）；進度與完成由事件回報。
 import { listen } from "@tauri-apps/api/event";
 import type { CutRange } from "../analysis/cuts";
@@ -9,7 +9,7 @@ import { rateKbps, type BitDepth, type Rate, type RenderFormat } from "../analys
 import { fxRegionsToOut, type FxRegion } from "../analysis/fx/regions";
 import { TRUE_PEAK_DBTP } from "../analysis/loudness/compliance";
 import { levelCurve, levelPlan, type UnitGain } from "../analysis/loudness/plan";
-import { api, type RenderDone, type RenderPlan, type RenderProgress } from "../api";
+import { api, errMessage, type RenderDone, type RenderPlan, type RenderProgress } from "../api";
 import { mixInputOf, sampleMain } from "../engine/input";
 import { fileSafe } from "../project/format";
 import { FRAMES_PER_MS, mixOf, sliceMix } from "../engine/mix";
@@ -172,7 +172,7 @@ export async function runRender(mediaId: string, opts: RenderOptions, onProgress
   } catch (e) {
     unProg();
     unDone();
-    jobs.upsert({ id: jobId, status: "error", step: t("失敗"), error: String(e), endedAt: Date.now() });
+    jobs.upsert({ id: jobId, status: "error", step: t("失敗"), error: errMessage(e), endedAt: Date.now() });
     throw e;
   }
   const r = await done;

@@ -1,8 +1,9 @@
-// 最後更新：2026-12-31 05:18（台北時間）
+// 最後更新：2027-01-02 07:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：要人按的指令也列得出來，按了講在哪裡、帶過去，不再只有紅叉
+// 修改摘要：AI 幫忙按的指令失敗時，提示寫得出原因
 // 補齊「人做得到、AI 做不到」的事：一段的名字、單一章節的名字顏色範圍，以及選單上其他的指令。
 import type { CutRange } from "../analysis/cuts";
+import { errMessage } from "../api";
 import { menuPaths } from "../commands/menuModel";
 import { command, allCommands } from "../commands/registry";
 import type { Command } from "../commands/types";
@@ -175,7 +176,7 @@ function menuCommand(mediaId: string, args: Args): ToolOut {
   const before = pastNow();
   const was = c.checked?.();
   const out = STARTS[id] ? claim(STARTS[id], c.run) : c.run();
-  if (out instanceof Promise) out.catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+  if (out instanceof Promise) out.catch((e: unknown) => toast.error(errMessage(e)));
   const later = out instanceof Promise;
   const edit = pastNow() !== before;
   const now = c.checked?.();
