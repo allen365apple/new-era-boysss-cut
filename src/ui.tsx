@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:50（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增「挑一條路」的視窗（uiPick）：好幾個選項，最可能的排第一
+// 修改摘要：提示可以自己盯著那件事還在不在，不在就收掉；錯誤訊息的紅字讀得清楚
 import { noteTrouble } from "./report/log";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -55,6 +55,8 @@ export interface Toast {
   id: number;
   kind: "success" | "error" | "info";
   text: string;
+  /** 不見的時候（時間到、按掉、被收掉都算）。 */
+  onGone?: () => void;
   /** 右側一顆按鈕（例如「復原」）；按了就關掉這則。 */
   action?: { label: string; onClick: () => void };
 }
@@ -110,7 +112,7 @@ interface UiStore {
   pickReq: PickReq | null;
   confirmReq: ConfirmReq | null;
   promptReq: PromptReq | null;
-  pushToast: (kind: Toast["kind"], text: string, opts?: { action?: Toast["action"]; ttlMs?: number }) => void;
+  pushToast: (kind: Toast["kind"], text: string, opts?: { action?: Toast["action"]; ttlMs?: number; onGone?: () => void }) => number;
   dismissToast: (id: number) => void;
   requestConfirm: (req: ConfirmReq) => void;
   resolveConfirm: (ok: boolean) => void;
@@ -139,11 +141,17 @@ export const useUi = create<UiStore>((set, get) => ({
   pushToast: (kind, text, opts) => {
     const id = toastSeq++;
     if (kind === "error") noteTrouble(text);
-    set((s) => ({ toasts: [...s.toasts, { id, kind, text, action: opts?.action }] }));
+    set((s) => ({ toasts: [...s.toasts, { id, kind, text, action: opts?.action, onGone: opts?.onGone }] }));
     const ttl = opts?.ttlMs ?? (kind === "error" ? 6000 : 3200);
     setTimeout(() => get().dismissToast(id), ttl);
+    return id;
   },
-  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((n) => n.id !== id) })),
+  dismissToast: (id) => {
+    const gone = get().toasts.find((n) => n.id === id);
+    if (!gone) return;
+    set((s) => ({ toasts: s.toasts.filter((n) => n.id !== id) }));
+    gone.onGone?.();
+  },
   // 若已有待回應的請求，先以「取消」結束它（resolve），避免其 Promise 永遠懸而不決。
   requestConfirm: (req) => {
     const prev = get().confirmReq;
@@ -172,8 +180,15 @@ export const toast = {
   error: (text: string) => useUi.getState().pushToast("error", text),
   /** 可以多給一顆按鈕，有按鈕的留久一點。 */
   info: (text: string, action?: Toast["action"]) => useUi.getState().pushToast("info", text, action && { action, ttlMs: 7000 }),
-  /** 做完一件事 + 一顆「復原」。小白不知道 Ctrl+Z，做錯了要按得到。 */
-  undo: (text: string, onUndo: () => void) => useUi.getState().pushToast("success", text, { action: { label: t("復原"), onClick: onUndo }, ttlMs: 7000 }),
+  /**
+   * 做完一件事 + 一顆「復原」。小白不知道 Ctrl+Z，做錯了要按得到。
+   * watch：盯著這件事還在不在，不在了就叫 close 收掉；回傳怎麼停止盯。
+   */
+  undo: (text: string, onUndo: () => void, watch?: (close: () => void) => () => void) => {
+    let stop = () => {};
+    const id = useUi.getState().pushToast("success", text, { action: { label: t("復原"), onClick: onUndo }, ttlMs: 7000, onGone: () => stop() });
+    if (watch) stop = watch(() => useUi.getState().dismissToast(id));
+  },
 };
 
 /** 以 Promise 取代瀏覽器 confirm()，配合 <UiHost /> 的樣式化對話框。 */
@@ -288,7 +303,7 @@ export function UiHost() {
     k === "success"
       ? "border-fg/15 bg-elevated text-fg"
       : k === "error"
-      ? "border-danger/50 bg-elevated text-danger"
+      ? "border-danger/50 bg-elevated text-danger-ink"
       : "border-fg/15 bg-elevated text-fg/80";
 
   return (

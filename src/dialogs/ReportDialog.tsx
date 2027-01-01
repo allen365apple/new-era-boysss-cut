@@ -1,6 +1,6 @@
-// 最後更新：2026-12-29 20:31（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：回報問題的視窗，看過整份內容再送出，開成公開的 GitHub issue
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import { useState } from "react";
 import { Bug, Check, Copy, ExternalLink, Send } from "lucide-react";
 import { api } from "../api";
@@ -71,7 +71,7 @@ export default function ReportDialog({ onClose }: { onClose: () => void }) {
       footer={
         <>
           {why && (
-            <span className="mr-auto text-xs text-danger" role="alert" data-testid="report-why">
+            <span className="mr-auto text-xs text-danger-ink" role="alert" data-testid="report-why">
               {t("沒有送出：{why}", { why })}
             </span>
           )}

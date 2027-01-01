@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 08:04（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：章節可以按住上下拖，放開就搬到那裡，跟「搬到…」同一段程式
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ListOrdered, MessagesSquare, Paintbrush, Pencil, Play, RefreshCw, Scissors, WandSparkles } from "lucide-react";
 import { coverage, type Cut, type CutRange } from "../analysis/cuts";
@@ -322,7 +322,7 @@ export default function ChaptersPanel() {
             compact
             className="flex-1"
             icon={noAi ? Bot : ListOrdered}
-            title={busy ? t("AI 正在讀逐字稿") : noAi ? t("分析章節要先接上 AI") : job?.status === "error" ? <span className="break-words text-danger">{job.error}</span> : t("還沒有章節")}
+            title={busy ? t("AI 正在讀逐字稿") : noAi ? t("分析章節要先接上 AI") : job?.status === "error" ? <span className="break-words text-danger-ink">{job.error}</span> : t("還沒有章節")}
             hint={busy ? t("一集大約一分鐘，推理越強越久") : undefined}
             action={
               busy ? undefined : noAi ? (

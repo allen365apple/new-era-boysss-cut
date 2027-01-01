@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 07:00（台北時間）
+// 最後更新：2027-01-02 07:06（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加上「照上架工作台更新了」三句
+// 修改摘要：合併工作台改名帶回、新手說明與教學按鈕名稱的翻譯
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -2709,7 +2709,6 @@ const en: Catalog = {
   "這裡已經有淡入或淡出，先拉掉才能加交叉淡化": "There's already a fade here. Remove it before adding a crossfade",
   "接點旁邊的片段太短，或中間只剪掉一點點，放不下交叉淡化": "The clips here are too short, or too little was removed, to fit a crossfade",
   "先點一下接點再按這顆，或直接把它拖到接點上": "Click an edit point, then press this — or drag it onto an edit point",
-  "播放線旁邊沒有剪接點": "No edit point near the playhead",
   "小聲拉大": "Lift quiet parts",
   "原本差 {a} dB，調完約差 {b} dB": "Was {a} dB, now about {b} dB",
   "原本差 {a} dB": "Was {a} dB",
@@ -2887,8 +2886,6 @@ const en: Catalog = {
   "剪完之後還有 4 秒以上沒有聲音。刻意留的就不用管。": "Still silent for 4 seconds or more after the cut. Ignore it if you left it on purpose.",
   "說話時配樂沒變小聲": "Music stays loud under speech",
   "配樂會一直維持原本的大小。聽起來會蓋過說話的話，打開那一軌左邊的「有人說話時自動變小聲」。": "The music keeps its own volume. If it covers the voices, turn on “Lower when someone speaks” to the left of that track.",
-  "波形偏一邊": "Waveform off-centre",
-  "錄音設備造成的，聽不出來，只是剪接的地方比較容易有「啪」一聲。修了比較保險。": "Caused by the recording gear. You can't hear it, but edits are more likely to click. Fixing it is the safe choice.",
   "連續 {n} 毫秒頂到最大": "At maximum for {n} ms",
   "突然變大 {db} dB": "Suddenly {db} dB louder",
   "突然變小 {db} dB": "Suddenly {db} dB quieter",
@@ -2909,7 +2906,6 @@ const en: Catalog = {
   "關掉視窗，播放線停在 {at}。改好再按輸出": "Closes this window with the playhead at {at}. Export again when you're done",
   "{n} 處": { one: "{n} spot", other: "{n} spots" },
   "現在列的是最明顯的 {n} 處": "Showing the {n} most noticeable",
-  "聽不出來": "Not audible",
   "只輸出標起來的這一段": "Only the marked part is exported",
   "原本 {len}，剪了 {n} 刀": { one: "Was {len}, {n} cut", other: "Was {len}, {n} cuts" },
   "原本 {len}": "Was {len}",
@@ -3250,7 +3246,7 @@ const en: Catalog = {
   "下面那些都不用動，它聽完整集會幫你調。": "Leave the rest. It listens through and sets everything.",
   "雜音變少、每個人差不多大聲。": "Less noise, and everyone at a similar level.",
   "調好了": "All set",
-  "按「處理前」「處理後」，比比看差在哪。": "Switch Before and After to hear the difference.",
+  "按「處理前」「處理後」，比比看差在哪。": "Switch Before and Processed to hear the difference.",
   "剪好了，按輸出": "Done? Press Export",
   "聲音和字幕會一起存好。": "Audio and subtitles are saved together.",
   "等一下就好。": "Just a moment.",
@@ -3359,7 +3355,7 @@ const en: Catalog = {
   "還沒有逐字稿，沒辦法自動挑。點時間軸選要放哪裡": "No transcript yet, so a spot can't be picked for you. Click the timeline to choose one",
   "還沒分章節，先挑停頓比較久的地方。點時間軸可以換地方": "No chapters yet, so it starts at a longer pause. Click the timeline to move it",
   "這裡": "here",
-  "按 {k} 播放，邊聽邊換「處理前」「處理後」。": "Press {k} to play, then switch between Before and After.",
+  "按 {k} 播放，邊聽邊換「處理前」「處理後」。": "Press {k} to play, then switch between Before and Processed.",
   "開錄前的試音，按剪刀剪掉": "Cut the sound check with the scissors",
   "整章不要的都這樣剪。剪錯按 {k} 就回來。": "Same for any chapter you don't want. Cut the wrong one? {k} brings it back.",
   "整章不要，就按它的剪刀": "Don't want a chapter? Use its scissors",
@@ -3378,6 +3374,11 @@ const en: Catalog = {
   "剪輯經驗傳好了：剪了哪裡、被剪掉的字，沒有聲音。只放在節目的私人資料夾。": "Editing notes sent: what you cut and the words that were cut, no audio. Kept only in the show's private folder.",
   "檔案在這裡": "Your file is here",
   "想寫標題和簡介，先做逐字稿，再去上架台。": "For a title and show notes, make a transcript first, then open the Publish desk.",
+  "加好了：前一段慢慢變小、後一段慢慢變大。拉它的邊邊調長短，不要就點它按 Delete": "Crossfade added: the first clip fades out while the next fades in. Drag its edge to change the length, or click it and press Delete to remove it",
+  "播放線旁邊沒有剪接點。把播放線移到兩段中間再按，或把這個圖示拖到兩段中間": "No edit point near the playhead. Move the playhead between two clips and try again, or drag the crossfade icon there",
+  "剪接處可能有「啪」一聲": "Cuts may click",
+  "錄音設備造成的。平常說話聽不出來，剪過的地方比較容易有。按「一鍵修」就好，聲音不會變。": "Caused by the recording gear. You won't hear it in normal speech, but cuts are more likely to click. One click fixes it, and the sound stays the same.",
+  "平常聽不出來": "Not audible in speech",
 };
 
 

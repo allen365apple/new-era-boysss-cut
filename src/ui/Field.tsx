@@ -1,6 +1,6 @@
-// 最後更新：2026-12-25 22:42（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：欄位說明收進標籤旁的小圖示
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import type { ReactNode } from "react";
 import Hint from "./Hint";
 
@@ -29,7 +29,7 @@ export default function Field({ label, hint, error, required, htmlFor, className
       )}
       {children}
       {error ? (
-        <div className="text-[11px] text-danger">{error}</div>
+        <div className="text-[11px] text-danger-ink">{error}</div>
       ) : hint && (typeof hint !== "string" || label === undefined) ? (
         <div className="text-xs text-fg/40">{hint}</div>
       ) : null}

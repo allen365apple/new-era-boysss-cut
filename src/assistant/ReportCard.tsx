@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 03:15（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：送出前用白話講清楚：會公開在網路上、附了什麼、沒有名字
+// 修改摘要：錯誤訊息的紅字讀得清楚
 // 卡片上看到的就是會送出去的全部，按送出才會送。
 import { useEffect, useState, type ReactNode } from "react";
 import { Bug, Check, ExternalLink, Lightbulb, MessageSquareText, Minus, type LucideIcon } from "lucide-react";
@@ -65,7 +65,7 @@ function Offer({ part, mediaId, msgId }: Props) {
         </p>
       </blockquote>
       {why && (
-        <p role="alert" className="text-xs leading-relaxed text-danger" data-testid="ai-report-why">
+        <p role="alert" className="text-xs leading-relaxed text-danger-ink" data-testid="ai-report-why">
           {t("沒有送出：{why}", { why })}
         </p>
       )}

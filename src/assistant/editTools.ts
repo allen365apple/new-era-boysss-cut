@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「放在哪裡」的判斷給配樂工具共用
+// 修改摘要：AI 加的交叉淡化不算使用者的第一次，不跳說明
 // 時間軸上做得到的事，做成 AI 能用的工具。都走使用者自己按的時候同一批函式，每個工具一筆復原。
 // 不動使用者的選取：他可能正在選別的東西。
 import { placeBed } from "../analysis/bedPlacement";
@@ -327,7 +327,7 @@ function crossfade(mediaId: string, args: Args): ToolOut {
   const ids = here.filter((s) => endOf(s.a) > s.b.startMs || ownXfade(s.a, s.b) !== null || xfadeFit(s.a, s.b, sourceMs)).map((s) => s.b.id);
   if (!ids.length) throw new ToolError(whyNoXfade(here[0].b.id));
   const fresh = here.filter((s) => ids.includes(s.b.id) && endOf(s.a) <= s.b.startMs && ownXfade(s.a, s.b) === null).map((s) => s.b.id);
-  if (fresh.length) addXfade(fresh);
+  if (fresh.length) addXfade(fresh, false);
   for (const id of ids) {
     const f = findClip(timelineOf(mediaId), id);
     const a = f?.track.clips[f.index - 1];
