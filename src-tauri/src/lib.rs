@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:56（台北時間）
+// 最後更新：2027-01-02 14:40（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併「問工作台改了哪些名字」和 job_settle 兩個指令
+// 修改摘要：「幫我找」電腦裡的語音模型
 mod agent;
 mod agy;
 mod ai_setup;
@@ -203,7 +203,7 @@ pub fn run() {
             ai_setup::ai_setup_cancel,
             commands::local_asr_ready,
             commands::local_asr_models,
-            commands::local_asr_check_folder,
+            commands::local_asr_find,
             commands::local_separate_detect,
             commands::local_separate_install_command,
             commands::local_separate_install,

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:49（台北時間）
+// 最後更新：2027-01-02 14:40（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併可以取消；接錄音沒接上就收掉這次新寫的檔
+// 修改摘要：「幫我找」電腦裡的語音模型
 //! Tauri command 薄層：`AppState` + 設定 / ffmpeg / 媒體 / 專案 / 開啟路徑。
 use std::path::PathBuf;
 use std::collections::HashMap;
@@ -687,10 +687,10 @@ pub async fn local_asr_models(state: State<'_, AppState>, app: AppHandle) -> App
     crate::local_asr::list_models(&app, &s).await
 }
 
-/// 使用者選的資料夾能不能用；回真正放模型的那一層。
+/// 把電腦裡的語音模型都找出來；給了資料夾就只看那裡。
 #[tauri::command]
-pub async fn local_asr_check_folder(path: String) -> AppResult<String> {
-    crate::asr_models::find_in(std::path::Path::new(&path)).map(|p| p.to_string_lossy().into_owned())
+pub async fn local_asr_find(app: AppHandle, dir: Option<String>) -> AppResult<Vec<crate::asr_models::Seen>> {
+    crate::local_asr::find_models(&app, dir.as_deref().map(std::path::Path::new)).await
 }
 
 /// 本機分離（demucs）：python 與套件就緒了嗎。

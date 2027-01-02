@@ -1,19 +1,23 @@
-// 最後更新：2027-01-02 14:29（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：照推薦順序排，每列只留名稱、時間和必要的一句；其他收進提示
+// 修改摘要：語音模型寫出原名和佔多少空間；可以找電腦裡已經有的模型來用；設定裡打開的位置修正
+//
+//
+//
 // 選語音模型的小選單：放在「語音辨識」旁邊，設定裡也是同一個。
 import { useEffect, useState } from "react";
-import { ChevronDown, FolderOpen } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowDownToLine, ChevronDown, Search } from "lucide-react";
 import type { SpeechModel, SpeechModels } from "../api";
 import { useT } from "../i18n";
+import { openDialog } from "../store/dialogs";
 import { selectActiveMedia, useProject } from "../store/project";
-import { activeModel, byAdvice, HOUR_MS, sizeText, useSpeech, waitFor, waitText, type Wait } from "../store/speech";
+import { activeModel, byAdvice, HOUR_MS, MODEL_NAME, needsRoom, sizeText, useSpeech, waitFor, waitText, type Wait } from "../store/speech";
 import Badge from "../ui/Badge";
+import Icon from "../ui/Icon";
 import { Button } from "../ui/index";
 import MenuPanel, { type MenuItem } from "../ui/MenuPanel";
 
-/** 白話的名稱；原名在游標提示裡。 */
-const NAME: Record<string, string> = { "large-v3-turbo": "快又準", "large-v3": "最準", small: "最快", medium: "普通" };
 /** 選之前要知道的缺點。時間看得出來的（最準的最慢）不用再寫。 */
 const CATCH: Record<string, string> = { small: "比較會聽錯" };
 
@@ -30,31 +34,46 @@ export default function SpeechModelMenu({ variant = "ghost" }: { variant?: "ghos
   const models = useSpeech((s) => s.models);
   const refresh = useSpeech((s) => s.refresh);
   const choose = useSpeech((s) => s.choose);
-  const pickFolder = useSpeech((s) => s.pickFolder);
   const [at, setAt] = useState<DOMRect | null>(null);
   useEffect(() => void refresh(), [refresh]);
 
   const active = activeModel(models);
   const dur = useProject((s) => selectActiveMedia(s)?.probe?.duration_ms ?? 0);
-  const name = (m: SpeechModel) => (NAME[m.name] ? t(NAME[m.name]) : m.name);
-  const size = (m: SpeechModel) => sizeText(m.size_mb - m.partial_mb);
+  const name = (m: SpeechModel) => (MODEL_NAME[m.name] ? t(MODEL_NAME[m.name]) : m.name);
+  const space = (m: SpeechModel) => sizeText(m.disk_mb ?? m.size_mb);
   /** 粗估的前面加 ~。 */
   const time = (w: Wait) => `${w.basis === "rough" ? "~" : ""}${waitText(w.ms)}`;
-  const tip = (m: SpeechModel, wait: Wait | null) => [NAME[m.name] ? m.name : t("你自己的模型"), m.path ? t("已經在這台電腦裡") : t("按下辨識時才下載（{size}）", { size: size(m) }), t(source(wait, models?.device))].join("\n");
+  /** 這個模型在哪裡、還要不要下載。 */
+  const where = (m: SpeechModel) => {
+    if (m.from) return t("直接用 {app} 的，不多佔空間", { app: m.from });
+    if (m.path) return t("已經在這台電腦裡");
+    return m.partial_mb ? t("下載到一半，還剩 {size}。按下辨識時接著下載", { size: sizeText(m.size_mb - m.partial_mb) }) : t("還沒下載，按下辨識時才下載");
+  };
+  const tip = (m: SpeechModel, wait: Wait | null) => [m.known ? "" : t("你自己的模型"), where(m), t(source(wait, models?.device))].filter(Boolean).join("\n");
   const row = (m: SpeechModel): MenuItem => {
     const wait = waitFor(dur || HOUR_MS, m, models?.device);
+    const room = needsRoom(m, models?.free_mb);
     return {
       label: (
-        <span className="text-[14px] font-medium text-fg">
-          {name(m)}
+        <>
+          <span className="text-[14px] font-medium text-fg">{name(m)}</span>
           {m.name === models?.suggested && (
             <Badge tone="accent" className="ml-1.5 align-[1px]">
               {t("推薦")}
             </Badge>
           )}
+          {CATCH[m.name] && <span className="ml-1.5 text-[11px] text-fg/45">{t(CATCH[m.name])}</span>}
+        </>
+      ),
+      detail: room ? (
+        <span className="text-warning">{t("硬碟要空出 {size}，現在剩 {free}", { size: sizeText(room), free: sizeText(models?.free_mb ?? 0) })}</span>
+      ) : (
+        <span className="tabular-nums">
+          {m.known && `${m.name} · `}
+          {space(m)}
+          {!m.path && <Icon icon={ArrowDownToLine} size={11} className="ml-1 inline align-[-1px]" />}
         </span>
       ),
-      detail: [CATCH[m.name] && t(CATCH[m.name]), !m.path && `↓ ${size(m)}`].filter(Boolean).join(" · ") || undefined,
       trailing: <span className="tabular-nums text-fg">{wait ? time(wait) : "—"}</span>,
       checked: m === active || undefined,
       dataId: `speech.${m.name}`,
@@ -67,11 +86,13 @@ export default function SpeechModelMenu({ variant = "ghost" }: { variant?: "ghos
     return [
       { note: dur ? t("這一集要多久") : t("一小時的錄音要多久") },
       ...byAdvice(models).map(row),
+      { separator: true },
       {
-        label: <span className="text-xs text-fg/50">{t("選擇資料夾…")}</span>,
-        icon: FolderOpen,
-        title: [t("已經有 faster-whisper 格式的模型，直接用那個資料夾"), models.foreign.length ? t("電腦裡另外 {n} 個格式不同，用不到", { n: models.foreign.length }) : ""].filter(Boolean).join("\n"),
-        onClick: () => void pickFolder(),
+        label: t("電腦裡有模型了，幫我找"),
+        icon: Search,
+        title: t("像是 Memo AI、MacWhisper 下載過的，也可以自己選資料夾"),
+        dataId: "speech.find",
+        onClick: () => openDialog("speechModels"),
       },
     ];
   };
@@ -98,7 +119,15 @@ export default function SpeechModelMenu({ variant = "ghost" }: { variant?: "ghos
       >
         {active ? [name(active), now && time(now)].filter(Boolean).join(" · ") : "…"}
       </Button>
-      {at && models && <MenuPanel anchor={{ rect: at, side: "bottom" }} items={items()} minWidthClass="w-[216px]" onClose={() => setAt(null)} />}
+      {/* 掛到最外層：設定視窗有進場動畫的 transform，放在裡面的話 fixed 會從視窗的左上角算起 */}
+      {at &&
+        models &&
+        createPortal(
+          <div className="relative z-[120]">
+            <MenuPanel anchor={{ rect: at, side: "bottom" }} items={items()} minWidthClass="w-[248px]" onClose={() => setAt(null)} />
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

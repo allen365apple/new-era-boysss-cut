@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：配樂兩個指令 AI 可以按
+// 修改摘要：跟著語音模型清單的新欄位改
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../engine/player", () => ({ heardMs: () => 0, seek: vi.fn(), seekSrc: vi.fn(), pause: vi.fn(), playRange: vi.fn(), setRate: vi.fn() }));
@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.spyOn(api, "speechReady").mockResolvedValue(true);
   vi.spyOn(api, "speechModels").mockImplementation(async () => {
     const rows = [{ name: "large-v3", path: "/m/large", size_mb: 3100, partial_mb: 0, known: true }, { name: "small", path: null, size_mb: 487, partial_mb: 0, known: true }];
-    return { rows, active: Math.max(0, rows.findIndex((r) => r.name === useSettings.getState().s.asr_model)), foreign: [] };
+    return { rows, active: Math.max(0, rows.findIndex((r) => r.name === useSettings.getState().s.asr_model)) };
   });
   Object.assign(picked, { dir: null, file: null });
   useEdits.setState({ past: [], future: [] });

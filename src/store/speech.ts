@@ -1,11 +1,10 @@
-// 最後更新：2027-01-02 14:29（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：語音模型照推薦的順序排
+// 修改摘要：語音模型寫出原名和佔多少空間；可以找電腦裡已經有的模型來用
 // 語音辨識的模型：電腦裡有哪些、會用哪一個。
 import { create } from "zustand";
-import { api, errMessage, type SpeechModel, type SpeechModels } from "../api";
+import { api, type FoundModel, type SpeechModel, type SpeechModels } from "../api";
 import { t } from "../i18n";
-import { pickDirectory, toast } from "../ui";
 import { useSettings } from "./settings";
 
 interface SpeechStore {
@@ -15,8 +14,8 @@ interface SpeechStore {
   refresh: () => Promise<void>;
   /** 換一個模型。還沒下載的也可以選，按下辨識時才下載。 */
   choose: (m: SpeechModel) => Promise<void>;
-  /** 自己指定模型資料夾。 */
-  pickFolder: () => Promise<void>;
+  /** 改用「幫我找」找到的那一個。 */
+  adopt: (m: FoundModel) => Promise<void>;
 }
 
 export const useSpeech = create<SpeechStore>((set, get) => ({
@@ -30,21 +29,25 @@ export const useSpeech = create<SpeechStore>((set, get) => ({
     await useSettings.getState().save(m.known ? { asr_model: m.name } : { asr_model: "folder", asr_model_dir: m.path });
     await get().refresh();
   },
-  pickFolder: async () => {
-    const dir = await pickDirectory();
-    if (!dir) return;
-    try {
-      const path = await api.speechCheckFolder(dir);
-      await useSettings.getState().save({ asr_model: "folder", asr_model_dir: path });
-      await get().refresh();
-    } catch (e) {
-      toast.error(errMessage(e));
-    }
+  adopt: async (m) => {
+    await useSettings.getState().save({ asr_model: "folder", asr_model_dir: m.path });
+    await get().refresh();
   },
 }));
 
 export function activeModel(m: SpeechModels | null): SpeechModel | null {
   return m?.rows[m.active] ?? null;
+}
+
+/** 白話的名稱；沒有的照原名。 */
+export const MODEL_NAME: Record<string, string> = { "large-v3-turbo": "快又準", "large-v3": "最準", small: "最快", medium: "普通" };
+
+/** 下載完至少還要留這麼多。跟主程式（asr_models.rs 的 SPARE）同一個數字。 */
+const SPARE_MB = 500;
+/** 還沒下載、而且硬碟放不下：回要空出多少（MB）；放得下回 null。 */
+export function needsRoom(m: SpeechModel, free: SpeechModels["free_mb"]): number | null {
+  const need = m.size_mb - m.partial_mb + SPARE_MB;
+  return !m.path && free != null && need > free ? need : null;
 }
 
 /** MB → 「3.1 GB」「487 MB」。 */

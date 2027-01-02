@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-# 最後更新：2026-12-26 07:02（台北時間）
+# 最後更新：2027-01-02 14:40（台北時間）
 # 誰幫忙的：Claude Code（Claude Opus 5.6）
-# 修改摘要：聲音很平的段落不會把人聲當成停頓
+# 修改摘要：給的是別的程式的 ggml 檔時，換好排法再載入
 #
 # 由 AI Podcast Cut 在執行期寫出（每次都會覆寫），local_asr.py 與 align_transcript.py 會用到。
-import json, sys
+import json, os, sys
 
 SR = 16000
 
@@ -14,18 +14,33 @@ def emit(**obj):
     sys.stdout.flush()
 
 
+def opener(path):
+    """path 是 faster-whisper 的資料夾，或 whisper.cpp 的 ggml 檔（換好排法，放在記憶體裡）。"""
+    from faster_whisper import WhisperModel
+    if not os.path.isfile(path):
+        return lambda **kw: WhisperModel(path, **kw)
+    from adopt_ggml import model_files
+    files = model_files(path, os.environ["AICUT_MODEL_PARTS"])
+
+    def open_model(**kw):
+        files["model.bin"].seek(0)
+        # 給副本：faster-whisper 會從裡面拿走幾個
+        return WhisperModel(path, files=dict(files), **kw)
+    return open_model
+
+
 def load_model(path, gpu=True):
     """Mac 的 GPU 實測比 CPU 快約 4 倍、結果一致；用不了就退回 CPU。其他系統交給 faster-whisper 自己挑。"""
-    from faster_whisper import WhisperModel
+    open_model = opener(path)
     if gpu and sys.platform == "darwin":
         try:
             import numpy as np
-            m = WhisperModel(path, device="mps", compute_type="float16")
+            m = open_model(device="mps", compute_type="float16")
             m.encode(np.zeros((m.feature_extractor.mel_filters.shape[0], 3000), dtype=np.float32))
             return m
         except Exception:
             emit(event="status", message="GPU 不能用，改用 CPU")
-    return WhisperModel(path, device="auto" if gpu and sys.platform != "darwin" else "cpu", compute_type="int8")
+    return open_model(device="auto" if gpu and sys.platform != "darwin" else "cpu", compute_type="int8")
 
 
 def loudness(audio, np):
