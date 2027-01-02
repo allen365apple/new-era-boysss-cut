@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:40（台北時間）
+// 最後更新：2027-01-02 14:58（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「幫我找」電腦裡的語音模型
+// 修改摘要：對著麥克風說話變成文字
 mod agent;
 mod agy;
 mod ai_setup;
@@ -8,6 +8,7 @@ mod align;
 mod clips;
 mod codex;
 mod convert;
+mod dictate;
 mod disk;
 mod asr_models;
 mod local_asr;
@@ -210,6 +211,10 @@ pub fn run() {
             commands::local_separate_run,
             commands::local_asr_transcribe,
             commands::local_asr_align,
+            commands::dictate_open,
+            commands::dictate_finish,
+            commands::dictate_cancel,
+            commands::dictate_setup,
             agent::claude_send,
             agent::claude_cancel,
             agent::claude_structured,

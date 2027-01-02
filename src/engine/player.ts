@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 02:01（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：輸出視窗開著時不管獨聽，聽到的就是輸出的
+// 最後更新：2027-01-02 15:41（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：邊拉音量邊聽得到；只改音量時聲音不中斷
 // 播放器：直接播時間軸上的片段，剪完馬上聽得到。畫面、快捷鍵都從這裡控制播放。
 //
 // 主執行緒把接下來半秒混好送給音訊執行緒（worklet.ts），它照順序放、回報放到哪裡。
@@ -23,10 +23,11 @@ import { feedFrom, Rack, type RackSettings, type Reading } from "../sound/rack";
 import { toast } from "../ui";
 import { BLOCK, Feeder } from "./feed";
 import { mixFor } from "./input";
-import { FRAMES_PER_MS, SR, type MixClip } from "./mix";
+import { FRAMES_PER_MS, onlyLevels, SR, type MixClip } from "./mix";
 import { onFx, preloadFx, readFx } from "./fx";
 import { useSolo } from "../store/solo";
 import { useSound } from "../store/sound";
+import { useTrial, type Trial } from "../store/trial";
 import { onPcm, preparePcm, readPcm } from "./pcm";
 import { renderMix } from "./render";
 import workletUrl from "./worklet?worker&url";
@@ -376,16 +377,43 @@ export function scrub(outMs: number): void {
 
 // ---- 跟著剪輯更新 ----
 
+const mixNow = (id: string, trial: Trial | null = null) => mixFor(id, { solo: !useSound.getState().asExport, trial });
+
+/** clips 裡放的是還沒放開的音量。 */
+let tried = false;
+let trying: ReturnType<typeof setTimeout> | undefined;
+/** 音量拉到一半：位置不動，隔一小段時間換成新的音量，邊拉邊聽得到。沒在播就不用管。 */
+function tryOut(): void {
+  clearTimeout(trying);
+  const id = active();
+  const { now } = useTrial.getState();
+  const { playing } = state();
+  if (!id || (now ? !playing : !tried)) return;
+  const wait = tuned + TUNE_MS - performance.now();
+  if (playing && wait > 0) {
+    trying = setTimeout(tryOut, wait);
+    return;
+  }
+  clips = mixNow(id, now);
+  tried = !!now;
+  retune();
+}
+
 function refresh(): void {
   const id = active();
   const before = tl;
+  const was = clips;
   const next = id ? timelineOf(id) : null;
   const at = heardMs();
   tl = next;
-  clips = id ? mixFor(id, { solo: !useSound.getState().asExport }) : [];
+  clips = id ? mixNow(id) : [];
+  tried = false;
+  clearTimeout(trying);
   if (!next) return;
   const same = before === next || !before || !useEdits.getState().follow;
   const to = Math.min(durationOf(next), same ? at : remap(before.tracks[0].clips, next.tracks[0].clips, at));
+  // 只有音量變了：不用整輪重送，位置、正在聽的那一段都不動
+  if (same && state().playing && feeder && feeder.dir > 0 && onlyLevels(was, clips)) return retune();
   if (state().playing && !state().preview) start(to);
   else {
     halt();
@@ -447,6 +475,7 @@ export function installPlayer(): () => void {
         else if (!state().preview) start(at);
       }
     }),
+    useTrial.subscribe(tryOut),
     // 獨聽換了一條
     useSolo.subscribe((s, p) => {
       const id = active();

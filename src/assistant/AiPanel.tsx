@@ -9,13 +9,18 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowRight, ArrowUp, Bot, ChevronDown, Ear, Lock, LockOpen, MessageSquareText, Square, SquarePen, X } from "lucide-react";
+import { errMessage } from "../api";
 import AiBackendSettings from "../dialogs/AiBackendSettings";
+import { addSpoken, deskRecognizer } from "../dictate/desk";
+import MicButton, { MicStatus, useDictation } from "../dictate/MicButton";
+import { isPlaying, pause } from "../engine/player";
 import { useT } from "../i18n";
 import { aiLabel, choiceOf, EFFORT_LABEL } from "../llm/models";
 import { DockFrame, DockHeader, PinButton } from "../shell/DockPanel";
 import { byRounds, useChat, who } from "../store/chat";
 import { useHear } from "../store/hear";
 import { openDialog } from "../store/dialogs";
+import { usePlayback } from "../store/playback";
 import { selectActiveMedia, useProject } from "../store/project";
 import { aiName, aiState, isApiBackend, useSettings, type AiState } from "../store/settings";
 import { useTranscript } from "../store/transcript";
@@ -35,6 +40,8 @@ const NO_QUOTES: Quote[] = [];
 /** 離最下面這麼近就算「在最下面」，新的字進來會跟著捲。 */
 const NEAR_END = 48;
 const BOX_MAX = 200;
+/** 輸入框左右的留白，加上跟按鈕中間的那一格。 */
+const LINE_PAD = 17;
 /** 送出、停止：中性色（粉紅實心只給輸出和自動調整）。大小跟著 `.ai-ask` 的 --u。 */
 const ROUND = "grid h-[var(--u)] w-[var(--u)] shrink-0 place-items-center rounded-full";
 const ROUND_SEND = `${ROUND} bg-fg/90 text-app transition-opacity hover:opacity-85 aria-disabled:cursor-default aria-disabled:opacity-25`;
@@ -92,11 +99,19 @@ export default function AiPanel() {
   }, [mediaId]);
   // 輸入框跟著內容長高；窗格拉寬拉窄會重新折行，也要再量一次
   const [boxWidth, setBoxWidth] = useState(0);
+  // 一行放不下就讓文字用整個寬度，按鈕排在下面；不然用說的一長串會擠成左邊窄窄一條
+  const row = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const [lineRoom, setLineRoom] = useState(999);
+  const tall = draft.includes("\n") || widthOf(draft) > lineRoom;
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const seen = new ResizeObserver(() => setBoxWidth(el.clientWidth));
-    seen.observe(el);
+    const seen = new ResizeObserver(() => {
+      setBoxWidth(el.clientWidth);
+      if (row.current && controls.current) setLineRoom(row.current.clientWidth - controls.current.offsetWidth - LINE_PAD);
+    });
+    for (const x of [el, row.current, controls.current]) if (x) seen.observe(x);
     return () => seen.disconnect();
   }, [mediaId]);
   useLayoutEffect(() => {
@@ -104,7 +119,7 @@ export default function AiPanel() {
     if (!el) return;
     el.style.height = "0px";
     el.style.height = `${Math.min(BOX_MAX, el.scrollHeight)}px`;
-  }, [draft, boxWidth]);
+  }, [draft, boxWidth, tall]);
 
   // 從逐字稿引用一段進來：直接就能打字
   const had = useRef(NO_QUOTES);
@@ -156,14 +171,36 @@ export default function AiPanel() {
   const fill = (say: string) => {
     const mine = SAYS.reduce((s, x) => s.replace(t(x), "\n"), draft).trim();
     setDraft(mine ? `${mine}\n${say}` : say);
-    // 等文字放進去再把游標移到最後
+    toTail();
+  };
+  /** 等文字放進去再把游標移到最後，直接接著改。 */
+  const toTail = () =>
     requestAnimationFrame(() => {
       const el = box.current;
       el?.focus();
       el?.setSelectionRange(el.value.length, el.value.length);
       if (el) el.scrollTop = el.scrollHeight;
     });
-  };
+
+  // 用說的：變成文字放進輸入框，看過再自己送出。說到一半換了錄音，字還是放回原本那一個
+  const spokeTo = useRef(mediaId);
+  const mic = useDictation({
+    recognizer: deskRecognizer,
+    messageOf: (e) => errMessage(e),
+    onStart: () => {
+      spokeTo.current = mediaId;
+      if (isPlaying()) pause();
+    },
+    onText: (said) => {
+      const to = spokeTo.current;
+      if (!to) return;
+      const chat = useChat.getState();
+      chat.setDraft(to, addSpoken(chat.drafts[to] ?? "", said));
+      toTail();
+    },
+  });
+  // 說到一半按了播放：當作說完了，不然會把播出來的聲音也錄進去
+  useEffect(() => usePlayback.subscribe((s, was) => void (s.playing && !was.playing && mic.stop())), [mic]);
 
   const onKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // 注音、拼音選字時的 Enter 是「選這個字」，不是送出
@@ -230,6 +267,7 @@ export default function AiPanel() {
       {mediaId && (
         <div className="shrink-0 px-3 pb-2.5 pt-1.5">
           {busy && <HearAsk />}
+          <MicStatus dictation={mic} />
           {/* 常用指令自己一顆；打字、哪一家 AI、送出在同一個框裡。字打多了框往上長高，按鈕留在最下面 */}
           <div className="ai-ask">
             <div className="flex items-end gap-1.5">
@@ -248,7 +286,7 @@ export default function AiPanel() {
                     ))}
                   </ul>
                 )}
-                <div className="flex items-end gap-1">
+                <div ref={row} className={`flex items-end gap-1 ${tall ? "flex-wrap" : ""}`}>
                   <textarea
                     ref={box}
                     value={draft}
@@ -258,29 +296,32 @@ export default function AiPanel() {
                     onKeyDown={onKey}
                     placeholder={ready ? fitting(HINTS[busy ? "busy" : "idle"].map((s) => t(s)), (boxWidth || 999) - 13) : t(WHY[ai] ?? "先接上 AI", { ai: t(aiName(backend)) })}
                     aria-label={t("跟 AI 說的話")}
-                    className="block max-h-[200px] min-h-[var(--u)] min-w-0 flex-1 resize-none bg-transparent py-[calc((var(--u)-21px)/2)] pl-2.5 pr-0.5 text-[14px] leading-[21px] text-fg outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-fg/70 disabled:cursor-not-allowed"
+                    className={`block max-h-[200px] min-h-[var(--u)] ${tall ? "w-full flex-none pr-2.5" : "min-w-0 flex-1 pr-0.5"} resize-none bg-transparent py-[calc((var(--u)-21px)/2)] pl-2.5 text-[14px] leading-[21px] text-fg outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-fg/70 disabled:cursor-not-allowed`}
                     data-testid="ai-input"
                   />
-                  <AiPicker />
-                  {/* 還在回：空著，送出的位置就是停止；打了下一句，兩顆都在 */}
-                  {busy && (
-                    <button type="button" onClick={() => useChat.getState().stop()} title={t("停止")} aria-label={t("停止")} className={draft.trim() ? `${ROUND} bg-fg/10 text-fg/80 transition-colors hover:bg-fg/15 hover:text-fg` : ROUND_SEND} data-testid="ai-stop">
-                      <Icon icon={Square} size={13} className="fill-current" />
-                    </button>
-                  )}
-                  {(!busy || !!draft.trim()) && (
-                    <button
-                      type="button"
-                      onClick={() => send()}
-                      aria-disabled={!ready || (!draft.trim() && !queue.length)}
-                      title={`${busy ? t("排在後面送出") : t("送出")}\n${t("Enter 送出\nShift+Enter 換行")}`}
-                      aria-label={busy ? t("排在後面送出") : t("送出")}
-                      className={ROUND_SEND}
-                      data-testid="ai-send"
-                    >
-                      <Icon icon={ArrowUp} size={17} />
-                    </button>
-                  )}
+                  <div ref={controls} className="ml-auto flex shrink-0 items-end gap-1">
+                    <MicButton dictation={mic} disabled={!ready} />
+                    <AiPicker />
+                    {/* 還在回：空著，送出的位置就是停止；打了下一句，兩顆都在 */}
+                    {busy && (
+                      <button type="button" onClick={() => useChat.getState().stop()} title={t("停止")} aria-label={t("停止")} className={draft.trim() ? `${ROUND} bg-fg/10 text-fg/80 transition-colors hover:bg-fg/15 hover:text-fg` : ROUND_SEND} data-testid="ai-stop">
+                        <Icon icon={Square} size={13} className="fill-current" />
+                      </button>
+                    )}
+                    {(!busy || !!draft.trim()) && (
+                      <button
+                        type="button"
+                        onClick={() => send()}
+                        aria-disabled={!ready || (!draft.trim() && !queue.length)}
+                        title={`${busy ? t("排在後面送出") : t("送出")}\n${t("Enter 送出\nShift+Enter 換行")}`}
+                        aria-label={busy ? t("排在後面送出") : t("送出")}
+                        className={ROUND_SEND}
+                        data-testid="ai-send"
+                      >
+                        <Icon icon={ArrowUp} size={17} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
