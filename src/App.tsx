@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:07（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：掛上放錄音時的進度視窗
+// 修改摘要：時間軸檔也可以拖進來
 import { askStudio } from "./web/studioBack";
 import { lookAtLink } from "./web/studioLink";
 import { useEffect } from "react";
@@ -109,7 +109,7 @@ function Editor() {
         }
         ui.setDragOver(false);
         if (ev.payload.type !== "drop") return;
-        const paths = ev.payload.paths.filter((p) => A.isAudioPath(p) || p.endsWith(".aicut.json"));
+        const paths = ev.payload.paths.filter(A.canDrop);
         const { x, y } = ev.payload.position.toLogical(window.devicePixelRatio);
         const zone = zoneUnder(document.elementFromPoint(x, y));
         if (paths.length) void (zone ? A.addTo(zone, paths) : A.openPaths(paths));

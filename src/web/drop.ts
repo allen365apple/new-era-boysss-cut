@@ -1,16 +1,26 @@
-// 最後更新：2026-12-30 13:56（台北時間）
+// 最後更新：2027-01-02 20:32（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：從 Finder 拖到空的時間軸，放在哪一格就是什麼
+// 修改摘要：時間軸檔也可以拖進來；查不到位置就開匯入的視窗讓他選
 import { invoke } from "@tauri-apps/api/core";
 import { errMessage } from "../api";
-import { isAudioPath } from "../commands/appActions";
+import { canDrop, isTimeline } from "../commands/appActions";
 import { t } from "../i18n";
+import { openDialog } from "../store/dialogs";
 import { useUi } from "../store/ui";
 import type { Zone } from "../tracks/zones";
 import { toast } from "../ui";
 
 /** 放在空的時間軸的哪一格（EmptyTimeline）；其他地方是 null。 */
 export const zoneUnder = (el: EventTarget | null): Zone | null => ((el instanceof Element ? el.closest<HTMLElement>("[data-zone]")?.dataset.zone : undefined) as Zone | undefined) ?? null;
+
+/** 查不到它放在哪：時間軸檔就開匯入的視窗給他選，其他的請他用「開啟音檔」。 */
+function lost(name: string): null {
+  if (isTimeline(name)) {
+    openDialog("importTimeline", {});
+    toast.error(t("找不到「{name}」在電腦裡的位置，請按「選時間軸檔」選它", { name }));
+  } else toast.error(t("找不到「{name}」在電腦裡的位置，請改用「開啟音檔」選它", { name }));
+  return null;
+}
 
 /**
  * 瀏覽器的拖放只給檔名、大小與內容，不給路徑。內容不上傳，改請後端用這些資訊
@@ -31,12 +41,12 @@ export function installWebDrop(open: (paths: string[], zone: Zone | null) => voi
     e.preventDefault();
     useUi.getState().setDragOver(false);
     const zone = zoneUnder(e.target);
-    const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => isAudioPath(f.name) || f.name.endsWith(".aicut.json"));
+    const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => canDrop(f.name));
     // 一起拖進來的當成一批：幾個多聲道錄音檔要接成一份，不是各開各的
     void Promise.all(
       files.map((f) =>
         invoke<string | null>("web_locate", { name: f.name, size: f.size, mtime: f.lastModified })
-          .then((p) => p ?? (toast.error(t("找不到「{name}」在電腦裡的位置，請改用「開啟音檔」選它", { name: f.name })), null))
+          .then((p) => p ?? lost(f.name))
           .catch((err) => (toast.error(errMessage(err)), null)),
       ),
     ).then((list) => {
