@@ -1,7 +1,8 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 15:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：一進來直接從第一步帶；記住推薦過練習快捷鍵沒有
+// 修改摘要：教回報的時候不會真的送出去
 import { create } from "zustand";
+import { onTrying } from "./flag";
 
 export type Road = "first" | "practice";
 export type Mark = "done" | "skip";
@@ -94,6 +95,12 @@ export const useGuide = create<GuideStore>((set, get) => {
       keep();
     },
   };
+});
+
+// 教學卡收起來之後，就是他自己真的要回報
+onTrying(() => {
+  const { lesson, folded, acks } = useGuide.getState();
+  return lesson === "help" && !folded && !acks.includes("help.report");
 });
 
 export const mark = (id: string, m: Mark): void => useGuide.getState().patch({ marks: { ...useGuide.getState().marks, [id]: m } });

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 16:05（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錯誤訊息的紅字讀得清楚
+// 修改摘要：沒送出的原因比較長時，按鈕的字不會被擠成兩行
 import { useState } from "react";
 import { Bug, Check, Copy, ExternalLink, Send } from "lucide-react";
 import { api } from "../api";
@@ -76,11 +76,11 @@ export default function ReportDialog({ onClose }: { onClose: () => void }) {
             </span>
           )}
           {why && (
-            <Button variant="ghost" icon={Copy} onClick={() => void copyToClipboard(`${title.trim()}\n\n${body}`, t("已複製"))}>
+            <Button variant="ghost" icon={Copy} className="shrink-0 whitespace-nowrap" onClick={() => void copyToClipboard(`${title.trim()}\n\n${body}`, t("已複製"))}>
               {t("複製整份")}
             </Button>
           )}
-          <Button icon={Send} loading={busy} disabled={!title.trim() || !text.trim()} onClick={() => void send()} data-testid="report-send">
+          <Button icon={Send} className="shrink-0 whitespace-nowrap" loading={busy} disabled={!title.trim() || !text.trim()} onClick={() => void send()} data-testid="report-send">
             {t("送出")}
           </Button>
         </>

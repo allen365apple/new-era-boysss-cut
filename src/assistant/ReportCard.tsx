@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 16:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錯誤訊息的紅字讀得清楚
+// 修改摘要：多一張示範用的回報卡片，給新手教學看
 // 卡片上看到的就是會送出去的全部，按送出才會送。
 import { useEffect, useState, type ReactNode } from "react";
 import { Bug, Check, ExternalLink, Lightbulb, MessageSquareText, Minus, type LucideIcon } from "lucide-react";
@@ -115,6 +115,26 @@ function Sent({ part, mediaId, msgId }: Props) {
       </p>
       <p className="text-xs leading-relaxed text-fg/60">{t(a.text)}</p>
     </Card>
+  );
+}
+
+/** 新手教學給人看的樣子：按不動，也不會送出。 */
+export function SampleReport() {
+  const t = useT();
+  return (
+    // React 18 的型別還沒有 inert
+    <div {...{ inert: "" }} className="mt-3" data-testid="ai-report-sample">
+      <Card icon={Bug} title={t("發現問題？送出去讓人修好它")} testid="ai-report-demo">
+        <blockquote className="space-y-1 border-l-2 border-fg/20 pl-3 text-xs leading-relaxed">
+          <strong className="block font-medium text-fg">{t("按分割沒有反應")}</strong>
+          <p className="text-fg/70">{t("播放線在片段中間，按了分割，片段沒有切開。")}</p>
+        </blockquote>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost">{t("先不要")}</Button>
+          <Button>{t("送出")}</Button>
+        </div>
+      </Card>
+    </div>
   );
 }
 

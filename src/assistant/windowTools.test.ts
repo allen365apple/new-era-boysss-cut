@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:25（台北時間）
+// 最後更新：2027-01-02 15:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併新手模式和語音模型選單第三輪
+// 修改摘要：選單指令多一個「自己修 Bug…」
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../engine/player", () => ({ heardMs: () => 0, seek: vi.fn(), seekSrc: vi.fn(), pause: vi.fn(), playRange: vi.fn(), setRate: vi.fn() }));
@@ -217,7 +217,7 @@ describe("選單指令", () => {
     select.all select.forward select.backward select.clear select.zoom select.markIn select.markOut select.gotoIn select.gotoOut select.clearIn select.clearOut select.clearMarks select.segment select.prevEdit select.nextEdit select.prevMarker select.nextMarker select.find
     playback.toggle playback.playSelection playback.around playback.home playback.end
     view.snap view.skim view.overview view.loudness view.follow view.zoomIn view.zoomOut view.zoomFit view.railToggle view.resetLayout view.density.compact view.density.normal view.density.comfortable view.lang view.theme view.sound view.effects
-    tool.glossary tool.glossaryCheck tool.settings ai.analyze ai.music.introOutro music.opening music.break help.shortcuts help.guide help.practice help.report help.about repair.sound`.split(/\s+/);
+    tool.glossary tool.glossaryCheck tool.settings ai.analyze ai.music.introOutro music.opening music.break help.shortcuts help.guide help.practice help.report help.fix help.about repair.sound`.split(/\s+/);
   it("每一個都決定過 AI 能不能按", () => {
     const rest = allCommands().map((c) => c.id).filter((id) => !NOT_FOR_AI.has(id) && !OPEN.includes(id) && !/^(effect|repair)\./.test(id));
     expect(rest).toEqual([]);
