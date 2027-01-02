@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:01（台北時間）
+// 最後更新：2027-01-02 16:10（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：對著麥克風說話變成文字（流程）
+// 修改摘要：錄到一半 AI 變成不能用，麥克風鈕還是按得到「說完了」
 // 說話變成文字的流程：按下 → 收音 → 辨識 → 給文字。只管順序和取消，不管畫面、也不管是誰在辨識。
 // 一按下去就同時做兩件事：跟瀏覽器要麥克風、請辨識的那一頭先把模型載入好；說完才不用再等載入。
 import { micWhy, openMic, to16k, type MicWhy, type OpenMic, type OpenMicFn, type Take } from "./mic";
@@ -77,6 +77,9 @@ export interface Dictation {
 
 /** 正在收音或辨識：Esc 是取消它，不是給別人的。 */
 export const isLive = (s: DictationState) => s.phase === "asking" || s.phase === "recording" || s.phase === "working";
+
+/** 按鈕要不要停用。錄到一半 AI 才變成不能用：還是要按得到「說完了」，字會留在輸入框。 */
+export const micOff = (s: DictationState, aiOff: boolean) => (aiOff && !isLive(s)) || s.phase === "setup";
 
 export function createDictation(host: () => DictationHost): Dictation {
   let state: DictationState = { phase: "idle" };
