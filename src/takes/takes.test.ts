@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:50（台北時間）
+// 最後更新：2027-01-02 13:58（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加上接到一半取消、再接一次的測試
+// 修改摘要：合併接到一半取消、中場空出時間的測試
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type MediaProbe } from "../api";
 
@@ -55,7 +55,8 @@ import { usePublish } from "../store/shownotes";
 import { useTranscript } from "../store/transcript";
 import { timelineOf } from "../tracks/current";
 import { seek } from "../engine/player";
-import { cueOf, placeBreak, placeOpening } from "../tracks/cues";
+import { placeCue } from "../analysis/cueSpots";
+import { cueOf, placeMusic } from "../tracks/cues";
 import { newTimeline } from "../tracks/model";
 import * as ops from "../tracks/ops";
 import { pickOpenFiles } from "../ui";
@@ -200,7 +201,7 @@ beforeEach(() => {
 it("接上的那一段有開頭配樂：音樂還是跟著它的第一句，不會跑到整集最前面", () => {
   const half = (id: string, at: number): Half => ({ timeline: newTimeline(id, 60_000), effects: [], markers: [], sections: [], id, at, endMs: at + 60_000 });
   const [a, b] = [half("a", 0), half("b", 60_000)];
-  b.timeline = placeOpening(b.timeline!, 0, { mediaId: "song", inMs: 0, outMs: 10_000, gainDb: 0, name: "開頭" }, { out: null, in: null }, "配樂");
+  b.timeline = placeMusic(b.timeline!, "opening", 0, { mediaId: "song", inMs: 0, outMs: 10_000, gainDb: 0, name: "開頭" }, { out: null, in: null }, "配樂");
   expect(b.timeline.tracks[0].clips[0].id).toBe(newTimeline("a", 1).tracks[0].clips[0].id);
   const tl = ops.tidy(joinEdits("a", a, b, a).timeline!);
   expect(tl.tracks[0].clips.map((c) => c.startMs)).toEqual([0, 69_800]);
@@ -268,10 +269,10 @@ describe("一個一個加", () => {
     await openPaths(["/r/REC002.wav"]);
     const id = main().id;
     const music = { mediaId: "song", inMs: 0, outMs: 5000, gainDb: 0, name: "中場" };
-    useEdits.getState().commit(id, "配樂", { timeline: placeBreak({ ...timelineOf(id), autoJoin }, 30_000, music, { out: null, in: null }, "配樂") }, false);
+    useEdits.getState().commit(id, "配樂", { timeline: placeCue({ ...timelineOf(id), autoJoin }, "break", { atMs: 30_000, endMs: 30_000, title: "", score: 0 }, music, "配樂") }, false);
     const at = () => cueOf(timelineOf(id), "break")!.clip.startMs;
     const was = at();
-    expect(was).toBe(28_500);
+    expect(was).toBe(28_750);
     await openPaths(["/r/REC001.wav"]);
     expect(at()).toBe(was + 60_000);
     useEdits.getState().undo();

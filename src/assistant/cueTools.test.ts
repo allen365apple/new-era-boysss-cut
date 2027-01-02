@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:52（台北時間）
+// 最後更新：2027-01-02 13:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：旁邊已經有音樂：按鈕和 AI 都先問要不要換掉（節目內容是編的）
+// 修改摘要：中場配樂改成空出時間：放、換、拿掉、再剪、接兩份錄音；以前墊著放的不動
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const built = vi.hoisted(() => ({ ok: true, yes: true, asked: 0, measuring: null as null | (() => void) }));
@@ -55,7 +55,7 @@ describe("請 AI 放節目的配樂", () => {
     await addCue("break");
     built.measuring = cancelPlace;
     await go({ kind: "break", before_sentence: 31 });
-    expect([at("break"), heard()]).toEqual([168_500, true]);
+    expect([at("break"), heard()]).toEqual([167_750, true]);
   });
 
   it("開頭：一次加好、一筆復原全退", async () => {
@@ -70,13 +70,18 @@ describe("請 AI 放節目的配樂", () => {
 
   it("中場：指定哪一句前面；再講一次就是換位置；拿掉", async () => {
     await go({ kind: "break", before_sentence: 31 });
-    expect(at("break")).toBe(170_000 - 1500);
+    // 切在下一句前 0.25 秒，音樂再早 2 秒進來；新話題往後讓
+    expect(at("break")).toBe(167_750);
+    expect(main()).toHaveLength(3);
+    expect(main()[2]).toBeGreaterThan(169_750);
     await expect(go({ kind: "break" })).rejects.toThrow(/已經有中場配樂/);
     await go({ kind: "break", action: "move", before_sentence: 41 });
-    expect(at("break")).toBe(220_000 - 1500);
+    expect(at("break")).toBe(217_750);
     expect(timelineOf(M).tracks.slice(1).flatMap((t) => t.clips)).toHaveLength(1);
-    await go({ kind: "break", action: "remove" });
+    const out = await go({ kind: "break", action: "remove" });
+    expect(out.text).toContain("空白也收掉了");
     expect(at("break")).toBeUndefined();
+    expect(timelineOf(M).tracks[0].clips.every((c, i, l) => !i || c.startMs === l[i - 1].startMs + l[i - 1].outMs - l[i - 1].inMs)).toBe(true);
   });
 
   it("只是看可以放哪裡，不會動到剪輯", async () => {
@@ -98,7 +103,7 @@ describe("請 AI 放節目的配樂", () => {
   it("挑位置時請 AI 放同一首：音樂還在，預覽收掉", async () => {
     await addCue("break");
     await go({ kind: "break", before_sentence: 31 });
-    expect([at("break"), heard(), useCuePlace.getState().now]).toEqual([168_500, true, null]);
+    expect([at("break"), heard(), useCuePlace.getState().now]).toEqual([167_750, true, null]);
   });
 
   const withBgm = (track: object = {}, outMs = 20_000) => {

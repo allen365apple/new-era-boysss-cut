@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:52（台北時間）
+// 最後更新：2027-01-02 13:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：每一首開頭配樂要的空白都留著（接起來的錄音可能各有一首）
+// 修改摘要：註解：配樂要的空白，開頭和中場都算
 // 時間軸能做的事，一律是「舊的進、新的出」：不碰 store、不改原本的物件，沒有變化就回同一個物件。
 // 鎖住的軌道在這一層就動不了，介面只負責講原因。
 import type { CutRange } from "../analysis/cuts";
@@ -20,7 +20,7 @@ function padsOf(tl: Timeline): Pads {
 
 /**
  * 從頭排一次：同一時間最多兩段，重疊不會超過任何一段的長度（超過的往後讓，不剪掉聲音）。
- * join：前後靠攏，沒有空白（只有開頭配樂要的那一塊留著）；原本就重疊的留著重疊的長度。
+ * join：前後靠攏，沒有空白（只有配樂要的那一塊留著）；原本就重疊的留著重疊的長度。
  */
 function layout(clips: Clip[], join: boolean, pads?: Pads): Clip[] {
   const out: Clip[] = [];
@@ -332,7 +332,7 @@ export function closeGap(tl: Timeline, track: string, gap: CutRange): Timeline {
   const next = mapTracks(tl, (t) =>
     t.id === track
       ? shiftFrom(t.clips, gap.endMs, gap.startMs - gap.endMs)
-      : // 收掉的是開頭配樂要的那一塊：配樂留在原地，變成墊在講話下面
+      : // 收掉的是配樂要的那一塊：配樂留在原地，後面的錄音接到它底下
         after && t.clips.some((c) => c.cue?.gapMs && c.cue.next === after)
         ? t.clips.map((c) => (c.cue?.gapMs && c.cue.next === after ? { ...c, cue: { ...c.cue, gapMs: 0, leadMs: c.cue.leadMs - (gap.endMs - gap.startMs) } } : c))
         : t.clips,
@@ -870,7 +870,7 @@ export const hasGaps = (t: Track): boolean => t.clips.some((c, i, a) => c.startM
 export function closeAllGaps(tl: Timeline): Timeline {
   if (tl.tracks[0].locked || !hasGaps(tl.tracks[0])) return tl;
   const next = setAutoJoin(tl.autoJoin ? { ...tl, autoJoin: false } : tl, true);
-  // 剩下的是開頭配樂要的那一塊，不算空白
+  // 剩下的是配樂要的那一塊，不算空白
   return next.tracks.every((x, i) => x === tl.tracks[i]) ? tl : { ...next, autoJoin: tl.autoJoin };
 }
 

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 07:06（台北時間）
+// 最後更新：2027-01-02 13:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併工作台改名帶回、新手說明與教學按鈕名稱的翻譯
+// 修改摘要：中場配樂的說明改成後面自動往後讓
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3310,8 +3310,7 @@ const en: Catalog = {
   "換回內建的": "Use the built-in track",
   "換位置、換音樂、拿掉": "Move, change track or remove",
   "放在精華和正片中間，後面自動往後讓": "Goes between the teaser and the episode; everything after moves back",
-  "放在換話題的地方，墊在講話下面": "Goes where the topic changes, playing softly under the talk",
-  "墊在講話下面": "Plays under the talk",
+  "放在換話題的地方，後面自動往後讓": "Goes where the topic changes; everything after moves back",
   "後面往後讓": "Everything after moves back",
   "幫我調好": "Fix it for me",
   "有人說話時，配樂會自動變小聲": "Music now lowers itself when someone speaks",
