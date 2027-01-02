@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:29（台北時間）
+// 最後更新：2027-01-02 15:06（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：要多久改寫在旁邊的模型按鈕上，說明不再重複
+// 修改摘要：合併軌道按鈕、已儲存，和章節時間一致、講白話
 import { useEffect, useRef, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { api } from "../api";
@@ -165,8 +165,8 @@ export default function TranscriptPlaceholder({ mediaId, onAnalyze, onImport }: 
             {missing ? t("下載並辨識（{size}）", { size: sizeText(model.size_mb - model.partial_mb) }) : ready === false ? t("安裝並辨識") : t("語音辨識")}
           </Button>
           <SpeechModelMenu />
-          <Button size="sm" variant="ghost" onClick={onImport}>
-            {t("匯入 SRT")}
+          <Button size="sm" variant="ghost" onClick={onImport} title={t("已經有這一集的字幕檔（SRT 或 VTT）就選它，不用再辨識一次")}>
+            {t("我有字幕檔（SRT）")}
           </Button>
         </>
       }

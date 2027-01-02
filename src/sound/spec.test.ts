@@ -1,9 +1,9 @@
-// 最後更新：2026-12-31 14:25（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：小聲拉大固定 0 到 12、後半段往上補的換算
+// 修改摘要：測整集偏小聲是不是只因為配樂
 import { describe, expect, it } from "vitest";
 import { RIDE_FROM_DB, RIDE_FULL_DB } from "../analysis/loudness/ride";
-import { EQ_PRESETS, eqPresetOf, FLATTEST_DB, levelsOfLift, LIFT_RANGE, liftOf, LIMITS, missesTarget, outlook, ownComp, packSound, PARAM_LEN, readSound, sameBands, savedSound, START, suggest, TONE_MAX_DB, TONE_NORMAL, toneAdvice, toneOff, withAim, withRange } from "./spec";
+import { EQ_PRESETS, eqPresetOf, FLATTEST_DB, levelsOfLift, LIFT_RANGE, liftOf, LIMITS, missesTarget, outlook, ownComp, packSound, PARAM_LEN, readSound, sameBands, savedSound, START, suggest, TONE_MAX_DB, TONE_NORMAL, toneAdvice, toneOff, withAim, withRange, voiceOnTarget } from "./spec";
 
 it("手動的總音量偏離目標才提醒；還沒量到就只說不會自動調", () => {
   const last = { gain_db: 6, lufs: -17, target: -14, auto: false };
@@ -13,6 +13,17 @@ it("手動的總音量偏離目標才提醒；還沒量到就只說不會自動�
   // 錄音已經對準，整集比較大聲是配樂：改成自動也一樣，不提醒
   expect(missesTarget(6, { ...last, lufs: -13.2, voice_lufs: -14 }, -14)).toBe(false);
   expect(missesTarget(6, undefined, -14)).toEqual({ lufs: null });
+});
+
+it("整集偏小聲是不是只因為配樂", () => {
+  const last = { gain_db: 9.9, lufs: -16, voice_lufs: -14.1, target: -14, auto: true };
+  expect(voiceOnTarget(null, last, -14)).toBe(-14.1);
+  // 手動的、換了目標還沒重量、說話自己也沒到、沒有配樂：都不算
+  expect(voiceOnTarget(9.9, last, -14)).toBeNull();
+  expect(voiceOnTarget(null, last, -16)).toBeNull();
+  expect(voiceOnTarget(null, { ...last, voice_lufs: -15 }, -14)).toBeNull();
+  expect(voiceOnTarget(null, { ...last, lufs: -14.1 }, -14)).toBeNull();
+  expect(voiceOnTarget(null, undefined, -14)).toBeNull();
 });
 
 describe("聲音設定", () => {

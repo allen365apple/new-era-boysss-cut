@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 08:10（台北時間）
+// 最後更新：2027-01-02 14:58（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：按住拖東西的時候，滑過別的東西不跳說明
+// 修改摘要：提示框放在新手教學的卡片上面，不會被蓋住
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { splitTip, type Tip } from "./tip";
 
@@ -141,7 +141,7 @@ export default function TooltipHost() {
     <div
       ref={ref}
       role="tooltip"
-      className={`glass pointer-events-none fixed z-[130] w-max max-w-[260px] rounded border border-fg/12 px-2 py-1 text-xs leading-5 text-fg shadow-e3 ${pos ? "fade-in" : ""}`}
+      className={`glass pointer-events-none fixed z-[206] w-max max-w-[260px] rounded border border-fg/12 px-2 py-1 text-xs leading-5 text-fg shadow-e3 ${pos ? "fade-in" : ""}`}
       style={pos ?? { left: 0, top: 0, visibility: "hidden" }}
     >
       <div className="flex items-center gap-2">

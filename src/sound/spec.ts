@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 14:24（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：小聲拉大最多固定 12，後半段改成一個字一個字往上補
+// 修改摘要：看得出整集偏小聲是不是只因為配樂
 // 聲音面板的設定：降噪、壓縮器、EQ、總音量。運算在 src-tauri/sound-dsp，這裡只決定數字。
 import { LUFS_OK } from "../analysis/loudness/compliance";
 import { LEVEL_RANGE } from "../analysis/loudness/plan";
@@ -313,6 +313,19 @@ export function missesTarget(gainDb: number | null, last: Fitted | undefined, ta
   if (!Number.isFinite(lufs)) return { lufs: null };
   const auto = outlook(null, last, target).gain;
   return Math.abs(lufs - target) > LUFS_OK && Math.abs(auto - gainDb) > LUFS_OK ? { lufs } : false;
+}
+
+/** 配樂至少把整集拉低這麼多，才說是配樂的關係。 */
+const MUSIC_PULL = 0.3;
+
+/**
+ * 總音量是自動、說話已經對準目標，整集比較小聲只是因為配樂：回說話是幾 LUFS，不是就回 null。
+ * 短的節目配樂佔得多才看得出來，不是沒調好。
+ */
+export function voiceOnTarget(gainDb: number | null, last: Fitted | undefined, target: number): number | null {
+  const voice = last?.voice_lufs;
+  if (gainDb !== null || !last?.auto || last.target !== target || voice === undefined) return null;
+  return Math.abs(voice - target) <= LUFS_OK && voice - last.lufs >= MUSIC_PULL ? voice : null;
 }
 
 /** 專案檔裡的設定：缺的補預設、離譜的夾回範圍。 */

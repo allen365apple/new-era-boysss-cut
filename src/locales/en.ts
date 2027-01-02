@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:49（台北時間）
+// 最後更新：2027-01-02 15:06（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「音效配樂」改叫「音效」；標題列的「已儲存」
+// 修改摘要：合併軌道按鈕、已儲存，和章節時間一致、講白話
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3468,6 +3468,14 @@ const en: Catalog = {
   "又開始播了，再停一次": "It’s playing again. Stop it once more",
   "最常用的一顆，播放和停都是它。": "The one you’ll use most. It plays and stops.",
   "再一次": "Once more",
+  "配樂比說話小聲，所以整集平均是 {lufs}。不用再調，節目越長差得越少。": "The music is quieter than the speech, so the whole episode averages {lufs}. Nothing to adjust; the longer the episode, the smaller the difference.",
+  "說話的音量對準了（{voice} LUFS）": "Speech is on target ({voice} LUFS)",
+  "說話已經對準了，是配樂比較小聲。不用再調": "Speech is already on target; it's the music that is quieter. Nothing to adjust",
+  "錄音機的每個麥克風孔各錄成一個聲道。這份有 {n} 個，其中 {e} 個完全沒有聲音，通常是沒接麥克風。\n拿掉不會少掉任何聲音，要拿掉嗎？": "The recorder saves each mic input as its own channel. This recording has {n}, and {e} of them are completely silent, usually because no mic was plugged in.\nRemoving them won't lose any sound. Remove them?",
+  "我有字幕檔（SRT）": "I have a subtitle file (SRT)",
+  "已經有這一集的字幕檔（SRT 或 VTT）就選它，不用再辨識一次": "If you already have this episode's subtitle file (SRT or VTT), pick it and skip transcription",
+  "輸出完會傳到節目的私人資料夾：\n・剪掉的話和前後留著的十幾個字，剪了又放回來的話\n・每一刀在哪裡、怎麼剪的，AI 調接點的理由\n・集名、錄音檔的檔名、長度、輸出時間\n・章節名稱、AI 分的章節和小重點、你交代 AI 怎麼分的話\n・電腦帳號的名稱（Mac 是全名，常常就是本名）、登入名稱、電腦名稱、系統和程式版本\n錄音不會傳。裡面有被剪掉的話，不要公開\n不想傳就取消勾選，下次會記得": "After exporting, this goes to the show's private folder:\n・What you cut and a few kept words around it, and anything you cut and then put back\n・Where and how each cut was made, and why the AI adjusted a join\n・Episode name, recording file name, length, export time\n・Chapter names, the AI's chapters and key points, and what you told the AI about splitting them\n・Your computer account name (on a Mac it's the full name, often your real name), login name, computer name, system and app version\nThe recording is not sent. It contains what you cut out, so don't make it public\nUncheck it if you don't want to send it; your choice is remembered",
+  "會傳：剪掉的話、怎麼剪的、章節、帳號名稱（常是本名）、電腦名稱。不傳錄音。": "Sends: what you cut, how you cut it, chapters, account name (often your real name), computer name. Never the recording.",
 };
 
 

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 08:04（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：章節名稱可以按住左右拖，放開就搬到那裡，跟章節清單、「搬到…」同一段程式
+// 修改摘要：章節長度跟章節清單用同一個數字
 // 章節的名條：在字幕下面、片段上面。滑鼠指著看名字與剪完的長度，點一下改名換色，拉兩端改邊界。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownRight, SquareDashed } from "lucide-react";
@@ -56,7 +56,7 @@ export default function ChapterStrip({ mediaId, d, sections, parts, top }: { med
   const runs = useMemo(() => withoutParts(all, own), [all, own]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const mineOwn = own.find((p) => p.ids[0] === renaming);
-  const info = useMemo(() => new Map(sections.map((s) => [s.id, { s, ai: s.title ? "" : (parts.find((p) => p.section?.id === s.id)?.title ?? ""), len: formatLen(heardIn(d, s)) }])), [d, sections, parts]);
+  const info = useMemo(() => new Map(sections.map((s) => [s.id, { s, ai: s.title ? "" : (parts.find((p) => p.section?.id === s.id)?.title ?? "") }])), [sections, parts]);
 
   const xOf = (ms: number) => ((ms - viewStartMs) / 1000) * px;
   const drag = (e: React.PointerEvent, r: Run, side: "start" | "end") => {
@@ -139,7 +139,10 @@ export default function ChapterStrip({ mediaId, d, sections, parts, top }: { med
       {runs.map((r, i) => {
         const [x0, x1] = [xOf(r.startMs), xOf(r.endMs)];
         if (x1 < 0 || x0 > width) return null;
-        const { s, ai, len } = info.get(r.id)!;
+        const { s, ai } = info.get(r.id)!;
+        // 跟章節清單同一個數字；還沒有逐字稿就自己算
+        const row = rows.find((x) => x.part?.section?.id === r.id && x.at && r.startMs < x.at.endMs && r.endMs > x.at.startMs);
+        const len = formatLen(row?.heardMs ?? heardIn(d, sections.find((x) => x.id === r.id)!));
         const name = s.title || ai || t("未命名");
         const left = Math.max(-4, x0);
         const w = Math.max(1, Math.min(width + 4, x1) - left - 1);
