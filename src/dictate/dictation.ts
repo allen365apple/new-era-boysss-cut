@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 16:10（台北時間）
+// 最後更新：2027-01-02 16:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錄到一半 AI 變成不能用，麥克風鈕還是按得到「說完了」
+// 修改摘要：還在問麥克風權限就放開，等於取消，不會之後自己錄起來
 // 說話變成文字的流程：按下 → 收音 → 辨識 → 給文字。只管順序和取消，不管畫面、也不管是誰在辨識。
 // 一按下去就同時做兩件事：跟瀏覽器要麥克風、請辨識的那一頭先把模型載入好；說完才不用再等載入。
 import { micWhy, openMic, to16k, type MicWhy, type OpenMic, type OpenMicFn, type Take } from "./mic";
@@ -141,6 +141,8 @@ export function createDictation(host: () => DictationHost): Dictation {
   };
 
   const stop = () => {
+    // 還在問要不要給麥克風就放開了：什麼都還沒錄到，等於不要了。不然一允許就自己錄起來
+    if (state.phase === "asking") return cancel();
     if (state.phase !== "recording" || !mic) return;
     const [me, m, ready] = [id, mic, opening];
     mic = null;
