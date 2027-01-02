@@ -1,12 +1,19 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 14:29（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：辨識要多久的推算，量過的優先、沒量過的標粗估
+// 修改摘要：加上選單順序
 import { describe, expect, it } from "vitest";
 import type { SpeechModel } from "../api";
-import { HOUR_MS, waitFor, waitText } from "./speech";
+import { byAdvice, HOUR_MS, waitFor, waitText } from "./speech";
 
 const m = (name: string, more: Partial<SpeechModel> = {}): SpeechModel => ({ name, path: null, size_mb: 1, partial_mb: 0, known: true, ...more });
 const MIN = 60_000;
+
+describe("選單的順序", () => {
+  const rows = [m("large-v3"), m("large-v3-turbo"), m("medium"), m("small"), m("my-zh", { known: false })];
+  const names = (suggested?: string) => byAdvice({ rows, active: 0, foreign: [], suggested }).map((x) => x.name);
+  it("照推薦排，跟有沒有下載無關；自己的放最後", () => expect(names("large-v3-turbo")).toEqual(["large-v3-turbo", "large-v3", "small", "medium", "my-zh"]));
+  it("這台電腦建議別的，那一個在最前面", () => expect(names("small")).toEqual(["small", "large-v3-turbo", "large-v3", "medium", "my-zh"]));
+});
 
 describe("辨識要多久", () => {
   it("這台電腦量過就用量過的，不管用什麼跑", () => {

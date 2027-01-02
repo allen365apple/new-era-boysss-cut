@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 14:29（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：辨識要多久改由同一處推算：量過的優先，沒量過的標粗估
+// 修改摘要：語音模型照推薦的順序排
 // 語音辨識的模型：電腦裡有哪些、會用哪一個。
 import { create } from "zustand";
 import { api, errMessage, type SpeechModel, type SpeechModels } from "../api";
@@ -57,6 +57,15 @@ const GPU: Record<string, number> = { small: 4, medium: 8, "large-v3-turbo": 5, 
 const ESTIMATED = "medium";
 /** 沒有能用的 GPU、只靠處理器跑：small 和 large-v3 在 Mac 的處理器上量過，再放寬成一般電腦；另外兩個照大小估。全部都是粗估。 */
 const CPU: Record<string, number> = { small: 10, medium: 40, "large-v3-turbo": 40, "large-v3": 80 };
+
+/** 推薦的順序：又快又準 → 最準 → 最快 → 沒有特別強的。 */
+const ADVICE = ["large-v3-turbo", "large-v3", "small", "medium"];
+
+/** 照推薦的順序排，這台電腦建議的那一個在最前面（只有處理器的電腦，建議的是最小的）；使用者自己的放最後。 */
+export function byAdvice({ rows, suggested }: SpeechModels): SpeechModel[] {
+  const at = (m: SpeechModel) => (m.name === suggested ? -1 : m.known ? ADVICE.indexOf(m.name) : ADVICE.length);
+  return [...rows].sort((a, b) => at(a) - at(b));
+}
 
 export const HOUR_MS = 3_600_000;
 
