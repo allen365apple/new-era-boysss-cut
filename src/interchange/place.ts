@@ -1,6 +1,6 @@
-// 最後更新：2026-12-28 20:54（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：新增：把別人的時間軸對到這份錄音上，變成主軌的片段；淡化照那邊的長度帶過來
+// 最後更新：2027-01-02 20:19（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：只用找得到的那幾個檔也能匯入；認得出每個人各錄一個檔的軌、同一個檔登記兩次的
 // 別人的時間軸 → 這裡主軌的片段。
 //
 // 難的不是讀檔，是「對位」：對方剪的常是錄音機的原始檔（一集好幾個），這裡開的是接好的一份。
@@ -54,6 +54,33 @@ function usedBy(f: Foreign, t: ForeignTrack): ForeignSource[] {
   return f.sources.filter((s) => ids.has(s.id));
 }
 
+/** 主軌用到的檔，照檔名排：這裡接檔也照這個順序。 */
+export function mainSources(f: Foreign): ForeignSource[] {
+  const main = mainOf(f);
+  return main ? usedBy(f, main).sort(byName) : [];
+}
+
+/** 剪法跟主軌一模一樣、只是用另一個檔的軌：每個人各錄一個檔、一起剪的。主軌只用一個檔才算得出來。 */
+export function mates(f: Foreign): ForeignSource[] {
+  const main = mainOf(f);
+  if (!main || mainSources(f).length !== 1) return [];
+  const near = (a: number, b: number) => Math.abs(a - b) < f.frameMs / 2;
+  const mine = main.clips.filter((c) => !c.warp);
+  const ids = new Set<string>();
+  for (const t of f.tracks) {
+    const src = t.clips[0]?.source;
+    if (t === main || !src || src === mine[0].source || t.clips.length !== mine.length) continue;
+    if (t.clips.every((c, i) => c.source === src && !c.warp && !c.off && near(c.inMs, mine[i].inMs) && near(c.outMs, mine[i].outMs) && near(c.startMs, mine[i].startMs))) ids.add(src);
+  }
+  return f.sources.filter((s) => ids.has(s.id)).sort(byName);
+}
+
+/** 同一個錄音在時間軸檔裡登記了兩次：併成一個，不然會把它接兩次。to：來源的 id → 它其實是哪一個。 */
+export function unite(f: Foreign, to: Readonly<Record<string, string>>): Foreign {
+  const is = (id: string) => to[id] ?? id;
+  return { ...f, sources: f.sources.filter((s) => is(s.id) === s.id), tracks: f.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (is(c.source) === c.source ? c : { ...c, source: is(c.source) })) })) };
+}
+
 /** 現在開的就是對方用的其中一個檔（檔名一樣）：只對那一個。 */
 function sameFile(used: readonly ForeignSource[], target: Target): ForeignSource | null {
   const hit = used.filter((s) => stem(s.name) === stem(target.name));
@@ -89,12 +116,12 @@ function layout(f: Foreign, used: readonly ForeignSource[], target: Target, lens
 
 /**
  * 對到現在這份錄音上。lens：量到的各來源檔長度（毫秒），用來源的 id 查。
- * 對不起來丟 ForeignError。
+ * only：只用這幾個來源（其他的找不到檔案），別的片段不匯入。對不起來丟 ForeignError。
  */
-export function place(f: Foreign, target: Target, lens: Readonly<Record<string, number>>, newId: () => string = clipId): Placed {
+export function place(f: Foreign, target: Target, lens: Readonly<Record<string, number>>, newId: () => string = clipId, only?: ReadonlySet<string>): Placed {
   const main = mainOf(f);
   if (!main) throw new ForeignError(E_NONE);
-  const used = usedBy(f, main);
+  const used = usedBy(f, main).filter((s) => !only || only.has(s.id));
   if (!used.length) throw new ForeignError(E_NONE);
   const spots = layout(f, used, target, lens);
   const mine = shape(main);

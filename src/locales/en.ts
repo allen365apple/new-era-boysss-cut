@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 16:40（台北時間）
+// 最後更新：2027-01-02 20:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：麥克風的說明和提示；語音模型選單最上面一句白話；新手教學多一課「遇到問題」；常用指令多「自己修 Bug」
+// 修改摘要：從時間軸檔開始：先問剪過沒、找錄音、拖進來
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3566,6 +3566,53 @@ const en: Catalog = {
   "貼到 Claude Code 或 Codex。修好你試過，它才會送出去。": "Paste it into Claude Code or Codex. It only sends the fix after you've tried it.",
   "按分割沒有反應": "Split does nothing",
   "播放線在片段中間，按了分割，片段沒有切開。": "The playhead is in the middle of a clip. I pressed Split and the clip didn't split.",
+  "這集剪過了嗎？": "Have you started editing this episode?",
+  "只有錄音檔，還沒剪": "Just the recordings, nothing cut yet",
+  "在 DaVinci 或別的軟體剪了一些": "Partly cut in DaVinci or elsewhere",
+  "選你剪到一半的時間軸檔": "Choose your half-finished timeline file",
+  "還沒匯出的話，照視窗裡的三步做。": "Haven't exported it yet? Follow the three steps in the window.",
+  "還缺幾個錄音檔": "Some recordings are missing",
+  "選它們在的資料夾。換過電腦、放在外接硬碟都沒關係。": "Choose the folder they're in. A different computer or an external drive is fine.",
+  "有檔案長度不一樣": "A file has a different length",
+  "可能選到別的檔。按「選檔案」換一個，確定是它就「還是匯入」。": "It may be the wrong file. Use “Choose file” to swap it, or “Import anyway” if you're sure.",
+  "錄音都找到了，按匯入": "All recordings found. Press Import",
+  "帶得過來、帶不過來的都列在這裡。": "What carries over and what doesn't is listed here.",
+  "音樂已經內建，按一下就加好，不用自己找檔案。": "The music is built in. One click adds it, no files to find.",
+  "這段也內建好了，會幫你找換話題的地方。": "This one is built in too. It finds where the topic changes.",
+  "先在 DaVinci Resolve 匯出": "First, export from DaVinci Resolve",
+  "打開剪到一半的那條時間軸": "Open the timeline you were editing",
+  "按 File → Export → Timeline（{k}）": "Choose File → Export → Timeline ({k})",
+  "格式選 DaVinci Resolve Timeline Files（.drt），存起來": "Pick DaVinci Resolve Timeline Files (.drt) as the format and save",
+  "其他軟體匯出的 Final Cut Pro 7 XML 也可以試，例如 Premiere。": "Final Cut Pro 7 XML from other apps, such as Premiere, is worth a try too.",
+  "選時間軸檔": "Choose timeline file",
+  "換一個時間軸檔": "Use another timeline file",
+  "正在讀時間軸檔": "Reading the timeline file",
+  "正在找錄音": "Looking for the recordings",
+  "還是匯入": "Import anyway",
+  "先匯入找到的": "Import what was found",
+  "選檔案": "Choose file",
+  "選資料夾": "Choose folder",
+  "還缺 {n} 個錄音檔。選它們在的資料夾，會一起找。": "{n} recording(s) missing. Choose the folder they're in and we'll look for all of them.",
+  "長度不一樣：那邊 {a}，這個 {b}。可能不是同一個檔。": "Different length: {a} there, {b} here. It may not be the same file.",
+  "「{name}」裡面沒有這幾個檔。檔名改過的話，用「選檔案」。": "“{name}” doesn't contain these files. If they were renamed, use “Choose file”.",
+  "「{name}」用不上：檔名對不起來，或打不開。": "Couldn't use “{name}”: the name doesn't match, or it can't be opened.",
+  "帶得過來": "Carries over",
+  "帶不過來": "Doesn't carry over",
+  "{n} 段，剪完 {out}（剪掉 {cut}）": "{n} clip(s), {out} after cutting ({cut} removed)",
+  "{n} 個淡化，照那邊的長度": "{n} fade(s), same length as there",
+  "片段的音量": "Clip volume",
+  "{n} 支麥克風，跟著一起剪": "{n} microphones, cut together",
+  "{n} 段，因為找不到「{name}」": "{n} clip(s), because “{name}” wasn't found",
+  "{n} 段，用的是別的檔案、有變速，或超出檔案長度": "{n} clip(s) that use another file, are retimed, or run past the end of the file",
+  "另外 {n} 條軌，剪法跟主軌不一樣": "{n} other track(s), cut differently from the main one",
+  "中間的 {n} 個空白，前後會接起來": "{n} gap(s); the sides will be joined",
+  "{n} 個淡化，旁邊沒有多的聲音可以疊": "{n} fade(s) with no spare audio to overlap",
+  "效果、EQ、壓縮器、片段音量": "Effects, EQ, compressor, clip volume",
+  "效果、EQ、壓縮器": "Effects, EQ, compressor",
+  "跟現在開的錄音不是同一份，會另外開一份。現在這份會存好。": "This isn't the recording you have open, so it opens as a new project. The current one is saved.",
+  "匯入了 {n} 段。這份錄音之前在這裡剪過，想回到那時候就按復原": "Imported {n} clip(s). You'd edited this recording here before; undo to go back to that",
+  "選它們在的資料夾。真的找不到，就「先匯入找到的」。": "Choose the folder they're in. If they're really gone, use “Import what was found”.",
+  "找不到「{name}」在電腦裡的位置，請按「選時間軸檔」選它": "Couldn't find where “{name}” is on this computer. Use “Choose timeline file” to pick it.",
 };
 
 

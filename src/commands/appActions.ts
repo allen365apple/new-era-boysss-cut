@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:49（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：時間軸下面那一區改叫「音效」
+// 修改摘要：拖進時間軸檔會開匯入的視窗；新增：把時間軸檔用到的錄音照順序接好、當主要錄音開
 import { api, errKind, errMessage } from "../api";
 import { ScanText } from "lucide-react";
 import { missingWords } from "../analysis/preflight";
@@ -70,6 +70,16 @@ export function isAudioPath(p: string): boolean {
 }
 
 const isProject = (p: string): boolean => p.endsWith(".aicut.json");
+/** 別的剪輯軟體的時間軸檔。fcpxml 還讀不了，但要讓匯入的視窗跟他講原因。 */
+export const isTimeline = (p: string): boolean => /\.(?:xml|drt|fcpxml)$/i.test(p);
+/** 拖得進來的檔。 */
+export const canDrop = (p: string): boolean => isAudioPath(p) || isProject(p) || isTimeline(p);
+/** 拖進來的裡面有時間軸檔：開匯入的視窗，一起拖的錄音給它找。 */
+function droppedTimeline(paths: readonly string[]): boolean {
+  const file = paths.find(isTimeline);
+  if (file) openDialog("importTimeline", { file, files: paths.filter((p) => isAudioPath(p)) });
+  return !!file;
+}
 const pickAudio = () => pickOpenFiles([{ name: t("音訊 / 影片"), extensions: MEDIA_EXTENSIONS }]);
 const mainId = () => useProject.getState().activeMediaId;
 
@@ -180,6 +190,7 @@ export async function joinMedia(id: string, side: Side): Promise<void> {
 
 /** 時間軸上「加入錄音」「加入音效」：沒給檔案就讓人選。已經有錄音時放在播放線的位置。 */
 export async function addTo(zone: Zone, paths?: readonly string[]): Promise<void> {
+  if (paths && droppedTimeline(paths)) return;
   const list = paths ?? (await pickAudio().catch((e) => (toast.error(errMessage(e)), [])));
   if (list.length) await inTurn(() => putIn(zone, list, !paths));
 }
@@ -232,11 +243,35 @@ function sayPlaced(at: number): void {
 
 /** 一次進來好幾個檔（拖進來的）：跟在「開啟音檔」裡一次選好幾個一樣。 */
 export async function openPaths(paths: string[]): Promise<void> {
+  if (droppedTimeline(paths)) return;
   if (paths.length) await inTurn(() => openAll(paths));
 }
 async function openAll(paths: string[]): Promise<void> {
   await leaveFirst();
   await opening(() => (paths.length === 1 ? openOne(paths[0]) : openSeveral(paths)));
+}
+
+/**
+ * 匯入時間軸檔用：這幾個錄音照給的順序接成一份，當主要錄音開。手上開著別的就先存好、另外開一份。
+ * fresh：不要接著以前剪的那一份。回主要錄音的代號；中途取消、沒開成回 null。
+ */
+export function openRecording(paths: readonly string[], fresh = false): Promise<string | null> {
+  return inTurn(async () => {
+    await leaveFirst();
+    if (mainId()) await newProject();
+    if (mainId()) return null; // 手上那份存不起來：不蓋掉它
+    await opening(async () => {
+      const list = [...paths];
+      const multi = (await Promise.all(list.map(isMulti))).every(Boolean);
+      if (multi && !fresh && (await resume(outPaths(list).mix))) return;
+      if (multi && (await openStems(list))) return;
+      const one = list.length > 1 ? await mergePlain(list) : list[0];
+      if (!fresh && (await resume(one))) return rememberRecent(one);
+      await useProject.getState().openMedia(one, { activate: true });
+      rememberRecent(one);
+    });
+    return mainId();
+  });
 }
 
 /** 瀏覽器版會自動暫存：同一個音檔剪過就接著剪，不要從頭來。 */

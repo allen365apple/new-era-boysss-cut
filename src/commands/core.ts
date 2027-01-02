@@ -1,10 +1,9 @@
-// 最後更新：2027-01-02 15:59（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：說明裡多一個「自己修 Bug…」
+// 修改摘要：匯入別的軟體的剪接：沒開錄音也可以，改開一個視窗
 import { ArrowLeftFromLine, ArrowRightFromLine, Unlink2, ArchiveRestore, PanelBottom, ArrowLeftToLine, BookMarked, Bot, Bug, ListChecks, ArrowRightToLine, AppWindow, PanelTop, Captions, ChevronsLeft, ChevronsRight, Cog, Crop, FileInput, FileMusic, FilePlus, FileText, Flag, Dumbbell, GraduationCap, FolderOpen, History, Info, Keyboard, Languages, Layers, LayoutPanelTop, ListOrdered, MoveHorizontal, MoveVertical, Mic, Music, Palette, Play, Redo2, Save, Scissors, Search, Copy, CopyPlus, ClipboardPaste, ArrowUpToLine, ArrowDownToLine, ListPlus, SkipBack, SkipForward, Slice, SquareDashed, Undo2, Volume2, ScanText, Wrench, ZoomIn, ZoomOut, AudioLines, Music4 } from "lucide-react";
 import { ExportIcon, PublishIcon } from "../ui/actionIcons";
 import { LANGUAGES, useLang } from "../i18n";
-import { importTimeline } from "../interchange/import";
 import { playAround, playRange, seek, togglePlayback } from "../engine/player";
 import { useEdits } from "../store/edits";
 import { openDialog, useDialogs } from "../store/dialogs";
@@ -120,8 +119,8 @@ export const CORE_COMMANDS: Command[] = [
     section: "檔案",
     icon: FileInput,
     keywords: ["import", "davinci", "resolve", "premiere", "final cut", "xml", "drt", "timeline", "fcp"],
-    enabled: needsMedia,
-    run: () => void importTimeline(),
+    enabled: () => OK,
+    run: () => openDialog("importTimeline", {}),
   },
   { id: "file.publish", title: "上架台：寫標題、簡介、章節與貼文", group: "file", section: "交付", icon: PublishIcon, surfaces: ["menu", "palette", "toolbar"], keywords: ["publish", "shownotes", "上架", "文案", "標題", "簡介", "貼文", "封面"], enabled: needsPublish, run: () => void A.openPublish() },
   { id: "file.captions", title: "字幕與逐字稿（SRT / VTT / Markdown）", group: "file", section: "交付", icon: Captions, enabled: needsAnalysis, run: () => openDialog("captions") },

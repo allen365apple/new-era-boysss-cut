@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 16:00（台北時間）
+// 最後更新：2027-01-02 20:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「遇到問題」那一課：卡片裡畫一張示範的回報
+// 修改摘要：卡片可以放幾條路讓人選
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, GraduationCap, X } from "lucide-react";
@@ -301,6 +301,15 @@ function Point({ view, lesson, cheer, onDemo }: { view: View; lesson: Lesson; ch
           <p className="guide-text">
             <Keys text={busy?.text ?? step.text!} />
           </p>
+        )}
+        {step.choices && !busy && (
+          <div className="mt-3 flex flex-col gap-1.5">
+            {step.choices.map((x) => (
+              <Button key={x.id} size="md" full className="guide-choice" onMouseDown={keepFocus} onClick={x.go} data-testid={`guide-choice-${x.id}`}>
+                {x.label}
+              </Button>
+            ))}
+          </div>
         )}
         {step.sample && !busy && <SampleReport />}
         {busy?.pct != null && (
