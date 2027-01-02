@@ -1,7 +1,7 @@
-// 最後更新：2027-01-02 14:49（台北時間）
+// 最後更新：2027-01-02 15:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拉這一段的音量時，數字浮在拉桿上面
-import { useMemo, useRef } from "react";
+// 修改摘要：拉這一段的音量時不再每一格都寫進專案
+import { useMemo } from "react";
 import { ArchiveRestore, VolumeX, X } from "lucide-react";
 import { useT } from "../i18n";
 import { useProject } from "../store/project";
@@ -10,11 +10,13 @@ import { formatMs } from "../time";
 import { useDerived } from "../tracks/current";
 import { lenOf } from "../tracks/model";
 import { useEdits } from "../store/edits";
-import { clearSelectedLane, laneState, patchSelectedLane } from "../stems/actions";
+import { useTriedDb } from "../store/trial";
+import { clearSelectedLane, laneState, patchSelectedLane, trySelectedLane } from "../stems/actions";
 import { GAIN, lanesOf } from "../stems/model";
-import { IconButton, Slider } from "../ui/index";
+import { IconButton } from "../ui/index";
 import { muteSelected } from "./actions";
-import { dbText, laneLabel } from "./TrackHeaders";
+import GainSlider, { signed } from "./GainSlider";
+import { laneLabel } from "./TrackHeaders";
 
 export const Line = () => <span className="mx-1.5 h-4 w-px shrink-0 bg-fg/10" aria-hidden />;
 
@@ -41,7 +43,6 @@ export default function SelectionBar({ compact = false }: { compact?: boolean })
   const { r, picked, len } = sel;
   const lane = useTimeline((s) => s.lane);
   const stems = useEdits((s) => (mediaId ? s.stems[mediaId] : undefined));
-  const pull = useRef(0);
   if (mediaId && lane) {
     // 分軌拆開來修：選的是其中一條上的一段。靜音、音量都只改那一條，片段本身不動
     const lanes = lanesOf(mediaId, stems);
@@ -58,10 +59,8 @@ export default function SelectionBar({ compact = false }: { compact?: boolean })
           </span>
         )}
         <IconButton icon={VolumeX} label={st.muted ? t("這一段取消靜音") : `${t("只有這一條的這一段靜音")}（Delete）`} active={st.muted} onClick={() => void patchSelectedLane(st.muted ? "clear" : null, st.muted ? "還原這一條的這一段" : "靜音這一條的這一段")} data-testid="lane-mute" />
-        <span className="flex shrink-0 items-center" onPointerDown={() => pull.current++} onDoubleClick={() => void patchSelectedLane(0, "這一條這一段的音量")}>
-          <Slider reading={dbText(db)} label={`${t("只有這一條的這一段音量")} ${db > 0 ? "+" : ""}${db} dB\n${t("按兩下歸零")}`} min={GAIN.min} max={GAIN.max} step={GAIN.step} value={db} onChange={(v) => void patchSelectedLane(v, "這一條這一段的音量", `lanefix:${pull.current}`)} className="w-20" />
-        </span>
-        <span className="mono w-12 shrink-0 text-right text-fg/70 tabular-nums">{st.muted ? "−∞" : `${db > 0 ? "+" : ""}${db}`} dB</span>
+        <GainSlider mediaId={mediaId} name="part" what={t("只有這一條的這一段音量")} db={db} range={GAIN} preview={(v) => trySelectedLane(mediaId, lane, v)} onSet={(v, merge) => void patchSelectedLane(v, "這一條這一段的音量", merge)} className="w-20" />
+        <PartDb saved={st.muted ? null : db} />
         {st.any && <IconButton icon={ArchiveRestore} label={`${t("這一段回到沒改過")}（R）`} onClick={() => void clearSelectedLane()} data-testid="lane-clear" />}
         <span className="mono ml-2 text-fg/70 tabular-nums" title={t("選取範圍 · 長度")}>
           {!compact && `${formatMs(lane.startMs, { millis: false })}–${formatMs(lane.endMs, { millis: false })}`}
@@ -86,4 +85,10 @@ export default function SelectionBar({ compact = false }: { compact?: boolean })
       <IconButton icon={X} label={t("清除選取（Esc）")} onClick={clearSelection} />
     </div>
   );
+}
+
+/** 拉桿旁邊的數字：拉的時候跟著手。null = 這一段是靜音的。 */
+function PartDb({ saved }: { saved: number | null }) {
+  const db = useTriedDb("part", saved ?? NaN);
+  return <span className="mono w-16 shrink-0 text-right text-fg/70 tabular-nums">{Number.isNaN(db) ? "−∞" : signed(db)} dB</span>;
 }

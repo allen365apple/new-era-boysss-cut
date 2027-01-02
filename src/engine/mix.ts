@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 16:04（台北時間）
+// 最後更新：2027-01-02 15:41（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錄音區的片段都當人聲處理，不再只看是不是主錄音
+// 修改摘要：看得出兩份清單是不是只有音量不一樣
 // 軌道與片段 → 混音清單。播放（render.ts）與輸出（src-tauri/src/timeline.rs）吃同一份清單，
 // 所以剪接點、淡化、音量在兩邊是同一個樣子。
 import {
@@ -220,6 +220,10 @@ export function mixOf(
     .flatMap((t) => (t.muted || (only && !only(t)) ? [] : mixTrack(t, input)))
     .sort((a, b) => a.out - b.out);
 }
+
+/** 兩份清單放的是同一批聲音、同一個位置，只有音量不一樣。 */
+export const onlyLevels = (a: readonly MixClip[], b: readonly MixClip[]): boolean =>
+  a.length === b.length && a.every((x, i) => x.path === b[i].path && x.src === b[i].src && x.out === b[i].out && x.len === b[i].len);
 
 /** 只留成品的 [from, to) 格，並移到從 0 開始。切在片段中間的地方加上最短的淡化。 */
 export function sliceMix(

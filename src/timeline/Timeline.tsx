@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:49（台北時間）
+// 最後更新：2027-01-02 15:41（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：時間軸下面那一區改叫「音效」
+// 修改摘要：拉音量時手停一下波形才跟上
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Mic, Music } from "lucide-react";
 import type { CutRange } from "../analysis/cuts";
@@ -13,7 +13,8 @@ import { useT } from "../i18n";
 import { useChapters } from "../store/chapters";
 import { useEdits } from "../store/edits";
 import { useSolo } from "../store/solo";
-import { audible, lanesOf } from "../stems/model";
+import { useTrial } from "../store/trial";
+import { audible, lanesOf, type Stems } from "../stems/model";
 import { useCuePlace } from "../store/cuePlace";
 import { usePlayback } from "../store/playback";
 import { useProject } from "../store/project";
@@ -50,6 +51,8 @@ import { waveOf } from "./wave";
 const DRAG_PX = 4;
 /** 磁吸的距離。 */
 const SNAP_PX = 7;
+/** 拉音量時手停這麼久，波形才跟上。 */
+const CALM_MS = 120;
 /** 拖到離左右邊這麼近就自動捲過去。 */
 const EDGE_PX = 28;
 /** 交叉淡化拖到離接點這麼近就算放在它上面。 */
@@ -121,6 +124,15 @@ const seconds = (ms: number) => `${ms > 0 ? "+" : "−"}${(Math.abs(ms) / 1000).
  * ⇧⌘ 點片段 = 從這一段往後全選，⌥⌘ 點 = 往前全選，按著拖 = 整群左右搬；片段邊緣 = 修剪；兩條軌中間的分隔線 = 改高度；兩段的接縫 = 一起移；選著的片段上面的圓點 = 淡入淡出；空的地方拖曳 = 框選。
  * 時間尺按住拖曳 = 找位置。滾輪左右捲，⌘ 或 ⌥ 加滾輪、觸控板兩指開合縮放：播放線留在原位，跟按鈕、快捷鍵一樣。
  */
+/** 分軌換成還沒放開的音量。 */
+const triedLanes = (lanes: Scene["lanes"], mediaId: string, stems: Stems): Scene["lanes"] => {
+  const all = lanesOf(mediaId, stems);
+  return lanes.map((l) => {
+    const x = all.find((y) => y.id === l.id);
+    return x ? { ...l, gainDb: x.gainDb, patches: x.patches } : l;
+  });
+};
+
 export default function Timeline(props: TimelineProps) {
   const { mediaId, height } = props;
   /** 正在挑配樂放哪裡：先照放下去的樣子畫，還沒真的放。 */
@@ -194,6 +206,8 @@ export default function Timeline(props: TimelineProps) {
       if (!cv || !g) return;
       const s = useTimeline.getState();
       const m = live.current;
+      const { now } = useTrial.getState();
+      const trial = now?.mediaId === p.mediaId ? now : null;
       const dpr = window.devicePixelRatio || 1;
       const [cw, ch] = [Math.round(s.viewWidth * dpr), Math.round(v.stageH * dpr)];
       if (cv.width !== cw || cv.height !== ch) {
@@ -207,14 +221,14 @@ export default function Timeline(props: TimelineProps) {
         w: s.viewWidth,
         h: v.stageH,
         top: v.top,
-        tl: m.draft ?? v.d.tl,
+        tl: m.draft ?? trial?.timeline ?? v.d.tl,
         rows: v.rows,
         zones: v.zones,
         slots: v.slots,
         zoneHot: v.hot,
         viewTop: s.viewTop,
         mediaId: p.mediaId,
-        lanes: v.lanes,
+        lanes: trial?.stems ? triedLanes(v.lanes, p.mediaId, trial.stems) : v.lanes,
         pxPerMs,
         scroll: Math.round(s.viewStartMs * pxPerMs),
         waveOf: (id) => (v.local[id] ? waveOf(v.local[id]) : null),
@@ -261,8 +275,15 @@ export default function Timeline(props: TimelineProps) {
 
   useEffect(redraw, [redraw, d, local, media, rows, hot, lanes, stageH, sections, props.transcript, props.effects, themeId]);
   useEffect(() => {
+    // 音量拉到一半：手停一下波形再跟上，不跟把手搶時間
+    let calm = 0;
     const offs = [
       useTimeline.subscribe(redraw),
+      useTrial.subscribe(({ now }) => {
+        window.clearTimeout(calm);
+        calm = window.setTimeout(redraw, now ? CALM_MS : 0);
+      }),
+      () => window.clearTimeout(calm),
       usePlayback.subscribe((s, p) => {
         if (s.preview !== p.preview) redraw();
       }),

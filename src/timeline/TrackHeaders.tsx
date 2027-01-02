@@ -1,25 +1,28 @@
-// 最後更新：2027-01-02 14:49（台北時間）
+// 最後更新：2027-01-02 15:41（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：靜音、鎖定、音量一直都在；拉音量看得到幾 dB；「音效配樂」改叫「音效」
+// 修改摘要：拉音量時只有數字跟著動，放開才寫進專案
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, AudioLines, Captions, ChevronDown, ChevronRight, Ellipsis, Eraser, FoldHorizontal, Headphones, Lock, LockOpen, Mic, Music, Palette, Pencil, Plus, Rows3, SquareDashed, Trash2, TrendingDown, TriangleAlert, Volume2, VolumeX, type LucideIcon } from "lucide-react";
 import { addStems } from "../commands/appActions";
 import { menuOf } from "../commands/menuModel";
 import { useT } from "../i18n";
 import { useEdits } from "../store/edits";
+import { useTriedDb } from "../store/trial";
 import { useSolo } from "../store/solo";
 import { useTimeline } from "../store/timeline";
 import { DENSITY_SCALE, useUi } from "../store/ui";
 import { dropEmptyLanes, listenTo, removeLanes, setLane } from "../stems/actions";
-import { audible, GAIN as LANE_GAIN, lanesOf, MIX, type Lane } from "../stems/model";
+import { audible, GAIN as LANE_GAIN, lanesOf, MIX, patchLane, type Lane } from "../stems/model";
 import type { Timeline, Track } from "../tracks/model";
+import { timelineOf } from "../tracks/current";
 import { trackName } from "../tracks/names";
 import { audioFrom, type Zone } from "../tracks/zones";
-import { emptyTracks, hasGaps } from "../tracks/ops";
+import { emptyTracks, hasGaps, setTrack } from "../tracks/ops";
 import { uiConfirm } from "../ui";
-import { Button, Icon, IconButton, Slider } from "../ui/index";
+import { Button, Icon, IconButton } from "../ui/index";
 import * as T from "./actions";
 import { follow } from "./follow";
+import GainSlider, { signed } from "./GainSlider";
 import { CAPTION_H, DIVIDER_PX, laneBands, laneSizes, pullLane, rowAt, RULER_H, STRIP_H, type Layout, type Row, type Span } from "./geometry";
 import { useRightClick } from "../ui/rightClick";
 import WaveContextMenu, { type MenuItem } from "./WaveContextMenu";
@@ -28,7 +31,7 @@ import WaveContextMenu, { type MenuItem } from "./WaveContextMenu";
 const ROOMY_H = 52;
 /** 左邊這一欄比這個窄，按鈕就排緊一點，位子留給音量。 */
 const ROOMY_W = 150;
-const GAIN = { min: -30, max: 12 };
+const GAIN = { min: -30, max: 12, step: 0.5 };
 /** 最左邊寫「錄音」「音效」的那一條直欄。 */
 const RAIL_W = 22;
 /** 「更多」平常收著，滑到那一軌（或用鍵盤走到）才出現。其他按鈕一直都在。 */
@@ -37,9 +40,6 @@ const TUCK = "opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/r
 const REST = "group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0";
 /** 沒開的按鈕淡一點，開著的才有顏色和底。 */
 const OFF = "!text-fg/40 hover:!text-fg";
-const signed = (db: number) => `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db)}`;
-/** 拉的時候浮出來的數字。固定一位小數，字才不會忽長忽短。 */
-export const dbText = (db: number) => `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db).toFixed(1)} dB`;
 
 /** 時間軸左邊：每條軌的名字、靜音、閃避、鎖定與音量。拖名字換順序，拉分隔線改高度。 */
 export default function TrackHeaders({ mediaId, tl, rows, zones, hot, height, top, onDivider, onDividerReset }: { mediaId: string; tl: Timeline; rows: readonly Row[]; zones: Layout["zones"]; hot: Zone | null; height: number; top: number; onDivider: (e: ReactPointerEvent, i: number) => void; onDividerReset: (i: number) => void }) {
@@ -231,6 +231,7 @@ export default function TrackHeaders({ mediaId, tl, rows, zones, hot, height, to
             />
           ) : (
           <Head
+            mediaId={mediaId}
             key={x.id}
             track={x}
             row={rows[i]}
@@ -299,6 +300,7 @@ function ZoneRail({ at, seen, hot, icon, name, add, cmd, onAdd }: { at: Span; se
 }
 
 function Head({
+  mediaId,
   track: x,
   row,
   name,
@@ -313,6 +315,7 @@ function Head({
   onDivider,
   onDividerReset,
 }: {
+  mediaId: string;
   track: Track;
   row: Row | undefined;
   name: string;
@@ -330,8 +333,6 @@ function Head({
   onDividerReset: () => void;
 }) {
   const t = useT();
-  /** 一次拖曳一個編號，整次只算一筆復原。 */
-  const pull = useRef(0);
   if (!row) return null;
   const tall = row.h >= ROOMY_H;
   const db = x.gainDb ?? 0;
@@ -381,7 +382,7 @@ function Head({
             {name}
           </span>
         )}
-        {!!db && !renaming && <span className={`pointer-events-none shrink-0 pr-1 text-[10px] tabular-nums text-fg/60 ${tall ? `absolute right-0 bg-well pl-1 ${REST}` : ""}`}>{signed(db)}</span>}
+        {!renaming && <Db name={`track:${x.id}`} saved={db} className={`pr-1 ${tall ? `absolute right-0 bg-well pl-1 ${REST}` : ""}`} />}
         {tall && !renaming && (
           <IconButton
             icon={Ellipsis}
@@ -398,13 +399,29 @@ function Head({
       </div>
       <div className="flex items-center">
         {buttons}
-        <span className={`flex min-w-0 flex-1 pl-0.5 ${x.muted ? "opacity-60" : ""}`} onPointerDown={() => pull.current++} onDoubleClick={() => T.setTrack(x.id, { gainDb: 0 }, "音軌音量")}>
-          <Slider fill reading={dbText(db)} label={`${t("音量")} ${signed(db)} dB\n${t("按兩下歸零")}`} min={GAIN.min} max={GAIN.max} step={0.5} value={db} onChange={(v) => T.setTrack(x.id, { gainDb: v }, "音軌音量", `gain:${x.id}:${pull.current}`)} className="w-full min-w-0 max-w-14" />
+        <span className={`flex min-w-0 flex-1 pl-0.5 ${x.muted ? "opacity-60" : ""}`}>
+          <GainSlider
+            fill
+            mediaId={mediaId}
+            name={`track:${x.id}`}
+            what={t("音量")}
+            db={db}
+            range={GAIN}
+            preview={(gainDb) => ({ timeline: setTrack(timelineOf(mediaId), x.id, { gainDb }) })}
+            onSet={(gainDb, merge) => T.setTrack(x.id, { gainDb }, "音軌音量", merge)}
+            className="w-full min-w-0 max-w-14"
+          />
         </span>
       </div>
       {onDivider && <div title={`${t("拉動改變高度")}\n${t("按兩下還原")}`} onPointerDown={onDivider} onDoubleClick={onDividerReset} data-divider={x.id} className="absolute inset-x-0 z-[1] cursor-row-resize hover:bg-accent/50 active:bg-accent" style={{ bottom: -DIVIDER_PX, height: DIVIDER_PX * 2 }} />}
     </div>
   );
+}
+
+/** 名字旁邊的小數字：拉的時候跟著手，只有它自己重畫。0 不寫。 */
+function Db({ name, saved, className }: { name: string; saved: number; className: string }) {
+  const db = useTriedDb(name, saved);
+  return db ? <span className={`pointer-events-none shrink-0 text-[10px] tabular-nums text-fg/60 ${className}`}>{signed(db)}</span> : null;
 }
 
 /** 分軌預設叫什麼：混音，或第幾支麥克風。 */
@@ -455,7 +472,6 @@ function LaneHeads({
   onDividerReset: () => void;
 }) {
   const t = useT();
-  const pull = useRef(0);
   if (!row) return null;
   // 混音和麥克風一起開：同一個人的聲音會疊兩次
   const doubled = heard.has(MIX) && lanes.some((l) => l.id !== MIX && heard.has(l.id));
@@ -534,7 +550,7 @@ function LaneHeads({
               </span>
             )}
             {empty && <span className="shrink-0 text-[11px] leading-[14px] text-fg/50">{t("空的")}</span>}
-            {!empty && !!l.gainDb && <span className="pointer-events-none shrink-0 text-[10px] leading-[14px] tabular-nums text-fg/60">{signed(l.gainDb)}</span>}
+            {!empty && <Db name={`lane:${l.id}`} saved={l.gainDb} className="leading-[14px]" />}
             </div>
             {!empty && (
               <div className="flex items-center">
@@ -569,16 +585,19 @@ function LaneHeads({
                   className={locked ? "!bg-warning/20 !text-warning" : OFF}
                   onClick={() => (l.id === MIX ? T.setTrack(x.id, { locked: !x.locked }, "鎖定音軌") : setLane(mediaId, l.id, { locked: !l.locked }, "鎖定分軌"))}
                 />
-                <span className="flex min-w-0 flex-1 pl-0.5" onPointerDown={() => pull.current++} onDoubleClick={() => setLane(mediaId, l.id, { gainDb: 0 }, "分軌音量")}>
-                  <Slider
+                <span className="flex min-w-0 flex-1 pl-0.5">
+                  <GainSlider
                     fill
-                    reading={dbText(l.gainDb)}
-                    label={`${t("音量")} ${signed(l.gainDb)} dB\n${t("按兩下歸零")}`}
-                    min={LANE_GAIN.min}
-                    max={LANE_GAIN.max}
-                    step={LANE_GAIN.step}
-                    value={l.gainDb}
-                    onChange={(v) => setLane(mediaId, l.id, { gainDb: v }, "分軌音量", `lane:${l.id}:${pull.current}`)}
+                    mediaId={mediaId}
+                    name={`lane:${l.id}`}
+                    what={t("音量")}
+                    db={l.gainDb}
+                    range={LANE_GAIN}
+                    preview={(gainDb) => {
+                      const s = useEdits.getState().stems[mediaId];
+                      return s ? { stems: patchLane(s, l.id, { gainDb }) } : null;
+                    }}
+                    onSet={(gainDb, merge) => setLane(mediaId, l.id, { gainDb }, "分軌音量", merge)}
                     className="w-full min-w-0 max-w-14"
                   />
                 </span>

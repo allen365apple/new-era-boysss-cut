@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 03:32（台北時間）
+// 最後更新：2027-01-02 15:41（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：靜音只影響聲音；搬動之後章節、效果、配樂的位置都對
+// 修改摘要：混音清單可以先套上還沒放開的音量
 // 混音要用的資料從 store 拿：每個音檔在哪裡、哪裡有人說話。
 import type { Region } from "./duck";
 import { mergeRegions, voiceOut } from "./duck";
@@ -12,7 +12,8 @@ import { zoneOf } from "../tracks/zones";
 import { useEdits } from "../store/edits";
 import { useProject } from "../store/project";
 import { useSolo } from "../store/solo";
-import { audible, lanesOf } from "../stems/model";
+import type { Trial } from "../store/trial";
+import { audible, lanesOf, type Stems } from "../stems/model";
 import { useTranscript } from "../store/transcript";
 
 /** 主錄音裡有人說話的地方（來源時間）。 */
@@ -35,9 +36,10 @@ function others(d: Derived): Region[] {
 }
 
 /** solo：照獨聽的按鈕來（播放用）。輸出、量響度不看獨聽，那只是用來聽的。 */
-export function mixInputOf(mediaId: string, d: Derived = derivedOf(mediaId), opts: { solo?: boolean } = {}): MixInput {
+export function mixInputOf(mediaId: string, d: Derived = derivedOf(mediaId), opts: { solo?: boolean; stems?: Stems } = {}): MixInput {
   const media = useProject.getState().media;
-  const stems = useEdits.getState().stems;
+  const saved = useEdits.getState().stems;
+  const stems = opts.stems ? { ...saved, [mediaId]: opts.stems } : saved;
   const solo = opts.solo ? useSolo.getState().ids : {};
   const ducked = d.tl.tracks.some((t) => t.duck && !t.muted && t.clips.length);
   return {
@@ -66,5 +68,8 @@ export function sampleMain(mediaId: string, clips: MixClip[]): MixClip[] {
   return [{ path: paths[0], src: 0, out: 0, len: 0, gain_db: 0, fade_in: 0, fade_out: 0, linear_in: true, linear_out: true, points: [], bed: false }, ...clips];
 }
 
-/** 目前剪輯的混音清單。 */
-export const mixFor = (mediaId: string, opts: { solo?: boolean } = {}): MixClip[] => mixOf(timelineOf(mediaId), mixInputOf(mediaId, undefined, opts));
+/** 目前剪輯的混音清單。trial：音量拉到一半、還沒寫進專案的樣子（只有播放用，輸出不看）。 */
+export const mixFor = (mediaId: string, { solo, trial }: { solo?: boolean; trial?: Trial | null } = {}): MixClip[] => {
+  const now = trial?.mediaId === mediaId ? trial : null;
+  return mixOf(now?.timeline ?? timelineOf(mediaId), mixInputOf(mediaId, undefined, { solo, stems: now?.stems }));
+};
