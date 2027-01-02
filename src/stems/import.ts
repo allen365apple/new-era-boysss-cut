@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:15（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：進度改成白話；取消時把這次新寫的檔收掉，剛好做完才按的也算
+// 修改摘要：空的聲道用白話說明是什麼
 // 匯入分軌錄音：錄音機的 WAV 一個檔裡有很多聲道（前兩個是混好的，後面每支麥克風一個）。
 // 這裡把它拆成各自的音檔，空的聲道問一聲要不要拿掉。原本的錄音不動。
 import { listen } from "@tauri-apps/api/event";
@@ -84,7 +84,7 @@ async function split(paths: string[], withMix: boolean, mainMs?: number): Promis
     const empty = all.filter((m) => m.empty).length;
     const drop =
       empty > 0 &&
-      (await uiConfirm(t("這份錄音有 {n} 個聲道，其中 {e} 個是空的（完全沒有聲音）。\n空的要拿掉嗎？", { n: scan.channels, e: empty }), { title: t("空的聲道"), confirmText: t("拿掉"), cancelText: t("留著") }));
+      (await uiConfirm(t("錄音機的每個麥克風孔各錄成一個聲道。這份有 {n} 個，其中 {e} 個完全沒有聲音，通常是沒接麥克風。\n拿掉不會少掉任何聲音，要拿掉嗎？", { n: scan.channels, e: empty }), { title: t("空的聲道"), confirmText: t("拿掉"), cancelText: t("留著") }));
     const kept = all.filter((m) => !(drop && m.empty));
     const out = outPaths(paths);
     const picks: StemPick[] = [...(withMix ? [{ channels: [0, 1], out: out.mix }] : []), ...kept.filter((m) => !m.empty).map((m) => ({ channels: [m.channel - 1], out: out.mic(m.channel) }))];

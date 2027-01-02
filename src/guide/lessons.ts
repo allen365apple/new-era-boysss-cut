@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:40（台北時間）
+// 最後更新：2027-01-02 15:09（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：K 練第二次時講清楚是又開始播了；播放那一步換掉重複的話
+// 修改摘要：聲音那一課多一步：小聲的地方還是太小聲，就往右拉「小聲拉大」
 import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -304,7 +304,7 @@ const FIRST: Lesson[] = [
       {
         id: "sound.auto",
         title: t("按這顆就好"),
-        text: t("下面那些都不用動，它聽完整集會幫你調。"),
+        text: t("下面那些先不用動，它聽完整集會幫你調。"),
         at: () => el("[data-testid=sound-auto]"),
         side: "left",
         enter: () => raise("tools"),
@@ -313,6 +313,22 @@ const FIRST: Lesson[] = [
         done: () => tuned() && useSound.getState().step === null,
       },
       { id: "sound.hear", title: t("調好了"), text: t("按 {k} 播放，邊聽邊換「處理前」「處理後」。", { k: key("playback.toggle") }), at: () => byText('[data-panel="tools"]', t("處理前"))?.parentElement ?? null, side: "left", next: t("知道了"), done: () => false },
+      // 逐段平衡關著的時候拉不動，就不教這一步
+      ...(useProject.getState().leveling || !tuned()
+        ? [
+            {
+              id: "sound.lift",
+              title: t("小聲的地方還是太小聲？"),
+              text: t("按 {k} 播放，把「小聲拉大」往右拉。", { k: key("playback.toggle") }),
+              at: () => el("[data-testid=sound-range]"),
+              side: "left" as const,
+              // 停在「處理前」的話，拉了聽不出差別
+              enter: () => (raise("tools"), useSound.setState({ dry: false })),
+              next: t("這樣就好"),
+              done: () => false,
+            },
+          ]
+        : []),
     ],
   },
   {
@@ -339,7 +355,7 @@ const FIRST: Lesson[] = [
       exported = false;
     },
     steps: () => [
-      { id: "export.open", title: t("剪好了，按輸出"), text: t("不急，想再剪就慢慢剪，這裡會等你。"), at: () => el('[data-cmd="file.export"]'), side: "bottom", slow: true, done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
+      { id: "export.open", title: t("剪好了，按輸出"), at: () => el('[data-cmd="file.export"]'), side: "bottom", slow: true, done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
       { id: "export.go", title: t("照預設就好"), text: t("聲音和字幕會一起存好。"), at: () => el("[data-testid=render-go]"), by: () => el("[data-testid=render-go]") ?? el("[data-testid=render-busy]"), side: "right", busy: () => (working("render") ? { title: t("正在輸出"), text: t("等一下就好。"), pct: working("render")!.pct } : null), done: () => (exported ||= !!el("[data-testid=render-open]")) },
       // 沒有逐字稿就沒有上架那顆按鈕，改指檔案在哪裡
       !el("[data-testid=render-publish]") && el("[data-testid=render-open]")

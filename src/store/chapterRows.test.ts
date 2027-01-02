@@ -1,13 +1,14 @@
-// 最後更新：2026-12-31 04:05（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：測章節清單不管怎麼搬、怎麼剪，加起來都剛好是整集
+// 修改摘要：測放了配樂之後，章節清單跟時間軸對得上
 import { describe, expect, it } from "vitest";
 import type { ShownPart } from "../analysis/outline";
 import type { Transcript } from "../analysis/types";
 import { derive } from "../tracks/derive";
 import { newTimeline, type Timeline } from "../tracks/model";
+import { cutAt, placeMusic } from "../tracks/cues";
 import * as ops from "../tracks/ops";
-import type { Section } from "../tracks/sections";
+import { heardIn, sectionRuns, type Section } from "../tracks/sections";
 import { chapterRows } from "./chapterRows";
 
 const M = "m1";
@@ -48,6 +49,27 @@ describe("章節清單", () => {
   it("複製到最前面、取了名字的：自己一行", () => {
     const tl = ops.insertOnMain(newTimeline(M, END), [{ id: "x", startMs: 0, mediaId: M, inMs: 22_000, outMs: 25_000, name: "開頭精華" }], 0);
     expect(show(tl).slice(0, 3)).toEqual([["開頭精華", [0, 3]], ["章0", [3, 10]], ["章1", [10, 23]]]);
+  });
+
+  it("前面、中間放了配樂：時間和長度照內容算，剪掉的還是排在原本的位置", () => {
+    const put = (tl: Timeline, kind: "opening" | "break", ms: number) => {
+      const c = cutAt(tl, ms);
+      return placeMusic(c.tl, kind, c.ms, { mediaId: "song", inMs: 0, outMs: 10_000, gainDb: 0, name: "配樂" }, { out: null, in: null }, "配樂");
+    };
+    const cut = ops.cutRange(newTimeline(M, END), 0, 7000);
+    const tl = put(put(cut, "break", 20_000), "opening", 0);
+    const d = derive(tl, M, END, words);
+    const rows = rowsOf(tl);
+    expect(rows.map((r) => r.part!.title)).toEqual(["章0", "章1", "章2", "章3", "章4"]);
+    expect(rows[0].at).toBeNull();
+    // 跟時間軸上的章節名條同一個開頭、同一個長度
+    const runs = sectionRuns(d, sections);
+    for (const r of rows.slice(1)) {
+      const mine = runs.filter((x) => x.id === r.part!.id);
+      expect([r.own!.startMs, r.heardMs]).toEqual([mine[0].startMs, heardIn(d, r.part!.section!)]);
+    }
+    expect(rows[1].own!.startMs).toBeGreaterThan(5000);
+    covers(tl, true);
   });
 
   it("塗了顏色但沒有人講話的那一段：時間算給隔壁", () => {

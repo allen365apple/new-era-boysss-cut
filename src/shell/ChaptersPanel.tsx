@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:11（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：右鍵的「整章搬到…」改成「整章搬移」
+// 修改摘要：章節的時間和長度跟時間軸一致，配樂不算進去
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ListOrdered, MessagesSquare, Paintbrush, Pencil, Play, RefreshCw, Scissors, WandSparkles } from "lucide-react";
 import { coverage, type Cut, type CutRange } from "../analysis/cuts";
@@ -500,9 +500,10 @@ function Row({
   const spot = row?.at;
   const here = usePlayback((s) => (spot ? s.outMs >= spot.startMs - 1 && s.outMs < spot.endMs : s.currentMs >= span.startMs - 1 && s.currentMs < until));
   const playing = usePlayback((s) => s.playing);
-  const at = spot?.startMs ?? outStart(d, span);
+  // 寫內容開始的地方，跟時間軸的名條一樣：前面的配樂不算這一章的
+  const at = row?.own?.startMs ?? outStart(d, span);
   // 剪掉的顯示原本多長，其他的是剪完之後的長度
-  const len = spot ? spot.endMs - spot.startMs : gone ? span.endMs - span.startMs : heardIn(d, span);
+  const len = row?.own ? row.heardMs : gone ? span.endMs - span.startMs : heardIn(d, span);
   const part = row && row.of > 1 ? row.own : null;
   const now = here && (!head || folded);
   useEffect(() => {
