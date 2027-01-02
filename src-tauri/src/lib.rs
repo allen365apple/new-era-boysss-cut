@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 07:00（台北時間）
+// 最後更新：2027-01-02 13:56（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：登記「問上架工作台改了哪些名字」的指令
+// 修改摘要：合併「問工作台改了哪些名字」和 job_settle 兩個指令
 mod agent;
 mod agy;
 mod ai_setup;
@@ -22,6 +22,7 @@ mod hear;
 mod leash;
 mod llm;
 mod mcp;
+mod made;
 mod merge;
 mod media;
 mod pcm;
@@ -176,6 +177,7 @@ pub fn run() {
             commands::media_spectrum,
             commands::convert_file,
             commands::merge_files,
+            commands::job_settle,
             commands::stems_scan,
             commands::stems_extract,
             commands::align_render,

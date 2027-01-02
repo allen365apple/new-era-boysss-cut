@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 13:56（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接好的提示也跟著 ⌘Z 收掉
+// 修改摘要：合併接好的提示跟著 ⌘Z 收掉、取消會真的停
 // 做法：主要錄音的代號不變，只把底下的檔案換成接好的那一份。逐字稿、剪輯、章節、復原紀錄、對話都認代號，
 // 所以都留著；復原就是把檔案換回原本那一份。接好的檔放在錄音旁邊，原本的檔都不動。
 import { undoToast } from "../commands/undoToast";
@@ -165,7 +165,7 @@ async function write(plan: Plan, job: string, stopped: () => boolean): Promise<n
     if (gap <= 2 && alike(a, b)) {
       if (!(await api.stemsExtract(job, [l.first!, l.second!], [{ channels: Array.from({ length: a.audio!.channels }, (_, k) => k), out: l.out, base: l.first! }]))) return null;
     } else {
-      await api.mergeFiles({ inputs: [{ path: l.first!, gain_db: 0 }, { path: l.second!, gain_db: 0 }], join: "gap", join_ms: gap > 2 ? gap : 0, channels: ch, out_path: l.out });
+      await api.mergeFiles({ inputs: [{ path: l.first!, gain_db: 0 }, { path: l.second!, gain_db: 0 }], join: "gap", join_ms: gap > 2 ? gap : 0, channels: ch, out_path: l.out }, job);
     }
   }
   return stopped() ? null : at;
@@ -369,10 +369,13 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
   const jobs = useJobs.getState();
   const job = newJobId();
   let stop = false;
+  let done = false;
+  /** 開始寫檔了。之前在聽哪幾個聲道有聲音，那個進度不算，不然數字會走到一半又退回來。 */
+  let writing = false;
   const canceled = () => stop;
   jobs.upsert({ id: job, kind: "merge", mediaId: mainId, step: t("接錄音"), pct: null, status: "running", cancel: () => ((stop = true), void api.mediaCancel(job).catch(() => {})) });
   const unlisten = await listen<StemsProgress>("stems-progress", (ev) => {
-    if (ev.payload.job_id === job) useJobs.getState().upsert({ id: job, pct: halfOf(ev.payload.pct) });
+    if (ev.payload.job_id === job && writing) useJobs.getState().upsert({ id: job, pct: halfOf(ev.payload.pct) });
   });
   // 長的錄音算波形跟寫檔差不多久：寫檔是前一半，波形是後一半，數字一路走到底
   const unlistenWave = await listen<MediaProgress>("media-progress", (ev) => {
@@ -398,6 +401,7 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
       b = await pieceOf(itemOf(id)?.path ?? "", id);
     }
     const plan = stop ? null : await planOf(a, b, side, job);
+    writing = true;
     const at = plan && !stop ? await write(plan, job, canceled) : null;
     if (!plan || at === null || stop) return false;
     const probes = await Promise.all(plan.lanes.map((l) => api.mediaProbe(l.out)));
@@ -445,6 +449,7 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
     // 先換剪輯再換檔案，跟復原、重做走的順序一樣：章節要照平移好的顏色去對
     if (!useEdits.getState().commit(mainId, LABEL, next, false, undefined, sideOf)) useEdits.getState().note(mainId, LABEL, sideOf);
     sideOf.on();
+    done = true;
     if (useProject.getState().activeMediaId === mainId) seek(side === "before" ? heard + (next.timeline ? shift : at) : heard);
     sayJoined(say(a.names.length + b.names.length));
     return true;
@@ -455,6 +460,8 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
   } finally {
     unlisten();
     unlistenWave();
+    // 沒接上：這次新寫的檔沒有人用，不要留在錄音旁邊占空間
+    await api.jobSettle(job, done).catch(() => {});
     useJobs.getState().remove(job);
   }
 }

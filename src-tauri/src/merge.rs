@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:21（台北時間）
+// 最後更新：2027-01-02 13:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併之前先看硬碟放不放得下
+// 修改摘要：合併可以取消；剪輯台關掉時 ffmpeg 不會留在背景繼續寫
 //! 合併檔案：幾個音檔接成一個（留白或交越），輸出 48k 24-bit wav 放在第一個檔旁邊，
 //! 要別的格式再走 convert（一條編碼路徑）。
 //!
@@ -8,13 +8,15 @@
 //! 這裡是多輸入的 filter graph：每輸入 aresample + aformat + volume，gap 用 apad + concat，
 //! crossfade 用 acrossfade 成對串接。輸入超過 40 個改寫 `-filter_complex_script` 檔，避開 Windows 32 k 命令列上限。
 use std::path::PathBuf;
-use std::time::Instant;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 use crate::ffmpeg::FfmpegBins;
-use crate::proc;
+use crate::{leash, proc};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct MergeInput {
@@ -93,7 +95,8 @@ pub fn filter_graph(spec: &MergeSpec) -> AppResult<String> {
     Ok(parts.join(";"))
 }
 
-pub async fn merge_files(bins: &FfmpegBins, spec: &MergeSpec) -> AppResult<MergeDone> {
+/// 取消回 `Canceled`，寫到一半的不留。
+pub async fn merge_files(bins: &FfmpegBins, spec: &MergeSpec, cancel: &AtomicBool) -> AppResult<MergeDone> {
     let t0 = Instant::now();
     let graph = filter_graph(spec)?;
     let out = PathBuf::from(&spec.out_path);
@@ -128,13 +131,19 @@ pub async fn merge_files(bins: &FfmpegBins, spec: &MergeSpec) -> AppResult<Merge
     };
     c.args(["-map", "[out]", "-vn", "-ar", "48000", "-ac", &spec.channels.clamp(1, 2).to_string(), "-c:a", "pcm_s24le", "-f", "wav"]);
     c.arg(&part);
-    let o = c.output().await.map_err(|e| AppError::Ffmpeg(format!("ffmpeg 啟動失敗：{e}")))?;
+    let ran = encode(c, cancel).await;
     if let Some(p) = script {
         let _ = tokio::fs::remove_file(&p).await;
     }
-    if !o.status.success() {
+    let (ok, s) = match ran {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err(e);
+        }
+    };
+    if !ok {
         let _ = tokio::fs::remove_file(&part).await;
-        let s = String::from_utf8_lossy(&o.stderr);
         let tail: Vec<&str> = s.lines().map(str::trim).filter(|l| !l.is_empty()).rev().take(3).collect();
         return Err(AppError::Ffmpeg(format!("合併失敗：{}", tail.into_iter().rev().collect::<Vec<_>>().join(" / "))));
     }
@@ -142,9 +151,59 @@ pub async fn merge_files(bins: &FfmpegBins, spec: &MergeSpec) -> AppResult<Merge
     Ok(MergeDone { out_path: spec.out_path.clone(), elapsed_ms: t0.elapsed().as_millis() as u64 })
 }
 
+/// 跑 ffmpeg，回（成功與否, 錯誤訊息）。取消就結束它；剪輯台被關掉時也不會留它在背景繼續寫。
+async fn encode(mut c: tokio::process::Command, cancel: &AtomicBool) -> AppResult<(bool, String)> {
+    use tokio::io::AsyncReadExt;
+    let fail = |e: std::io::Error| AppError::Ffmpeg(format!("ffmpeg 啟動失敗：{e}"));
+    leash::own_group(&mut c);
+    c.stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+    let mut child = c.spawn().map_err(fail)?;
+    let _leash = leash::Leash::tie(&child).inspect_err(|e| eprintln!("[merge] 拴不住：{e}"));
+    let mut err = child.stderr.take();
+    let said = tokio::spawn(async move {
+        let mut b = Vec::new();
+        if let Some(e) = err.as_mut() {
+            let _ = e.read_to_end(&mut b).await;
+        }
+        String::from_utf8_lossy(&b).into_owned()
+    });
+    let status = loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill().await;
+            return Err(AppError::Canceled);
+        }
+        if let Ok(r) = tokio::time::timeout(Duration::from_millis(100), child.wait()).await {
+            break r.map_err(fail)?;
+        }
+    };
+    Ok((status.success(), said.await.unwrap_or_default()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn cancel_ends_the_program_and_failure_keeps_its_words() {
+        let sh = |script: &str| {
+            let mut c = proc::cmd("/bin/sh");
+            c.args(["-c", script]);
+            c
+        };
+        if cfg!(windows) {
+            return;
+        }
+        let t0 = Instant::now();
+        let stop = AtomicBool::new(false);
+        let (r, ()) = tokio::join!(encode(sh("sleep 30"), &stop), async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            stop.store(true, Ordering::Relaxed);
+        });
+        assert!(matches!(r, Err(AppError::Canceled)) && t0.elapsed() < Duration::from_secs(5));
+        let go = AtomicBool::new(false);
+        assert_eq!(encode(sh("echo 壞了 >&2; exit 1"), &go).await.unwrap(), (false, "壞了\n".into()));
+        assert!(encode(sh("exit 0"), &go).await.unwrap().0);
+    }
 
     fn spec(n: usize, join: &str, ms: f64) -> MergeSpec {
         MergeSpec {

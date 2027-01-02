@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:21（台北時間）
+// 最後更新：2027-01-02 13:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：再接一段的時候從已經拆好的那一份往後寫，不用整批重拆；空間不夠先講
+// 修改摘要：拆到一半取消，空的分軌資料夾也一起收掉
 //! 分軌錄音：錄音機把混音和每支麥克風錄在同一個 WAV 的不同聲道，太長還會自動切成好幾個檔。
 //!
 //! 這裡做兩件事：把整份錄音讀一遍，看每個聲道最大聲到哪（都沒聲音的就是空的）；
@@ -185,7 +185,10 @@ pub fn extract(paths: &[String], picks: &[Pick], cancel: &AtomicBool, progress: 
     // 每一條都已經有前面那幾個檔了：那幾個就不用再讀
     let first = skip.iter().copied().min().unwrap_or(0);
     let parts: Vec<PathBuf> = picks.iter().map(|p| PathBuf::from(format!("{}.part", p.out))).collect();
-    let clean = |parts: &[PathBuf]| parts.iter().for_each(|p| drop(std::fs::remove_file(p)));
+    let clean = |parts: &[PathBuf]| {
+        parts.iter().for_each(|p| drop(std::fs::remove_file(p)));
+        parts.iter().for_each(|p| crate::made::drop_empty(p));
+    };
     let run = |srcs: &mut [Source], progress: &mut dyn FnMut(f64)| -> AppResult<bool> {
         let mut outs = Vec::new();
         for ((p, part), &n) in picks.iter().zip(&parts).zip(&skip) {
