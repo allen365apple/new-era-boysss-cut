@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 12:55（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：復原過的那幾行、「不能復原了」的字調清楚；箭頭改中性灰
+// 修改摘要：錯誤訊息的紅字讀得清楚
 // 怎麼拆在 bubbles.ts。回到一半時一則一則出現，中間是「正在輸入」；打開舊對話、窗格收起來再打開，直接全部顯示。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronDown, ChevronRight, Copy, Ear, Reply as ReplyIcon, RotateCcw, Terminal, X } from "lucide-react";
@@ -98,7 +98,7 @@ export default function Reply({ m, live, last, startedAt, mediaId, onRetry, onGr
       {seen.map(part)}
       {typing && <Typing since={startedAt} live={live} quiet={shown > 0} />}
       {m.error && !typing && (
-        <p className={`${BUBBLE} bg-danger/10 text-danger`} data-testid="ai-error">
+        <p className={`${BUBBLE} bg-danger/10 text-danger-ink`} data-testid="ai-error">
           {m.error}
         </p>
       )}

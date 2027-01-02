@@ -1,3 +1,6 @@
+// 最後更新：2027-01-02 14:33（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：多一種：共用的 Gemini 付費 API（走 shared_ai.rs）
 //! HTTP 供應商：Anthropic-compatible（`/v1/messages`）與 OpenAI-compatible（`/chat/completions`）。
 //!
 //! 與 `agent.rs`（claude CLI）、`codex.rs`（codex CLI）並列的第三、四條路：不開子程序、
@@ -42,6 +45,8 @@ pub fn client() -> &'static reqwest::Client {
 pub enum LlmKind {
     Anthropic,
     OpenAi,
+    /// 共用的 Gemini 付費 API：不填網址和金鑰，`parse` 不認，設定由 `shared_ai::config` 組。
+    Shared,
 }
 
 impl LlmKind {
@@ -58,6 +63,7 @@ impl LlmKind {
         match self {
             LlmKind::Anthropic => "llm-anthropic-key",
             LlmKind::OpenAi => "llm-openai-key",
+            LlmKind::Shared => "",
         }
     }
 
@@ -66,6 +72,7 @@ impl LlmKind {
         match self {
             LlmKind::Anthropic => "ANTHROPIC_API_KEY",
             LlmKind::OpenAi => "OPENAI_API_KEY",
+            LlmKind::Shared => "",
         }
     }
 
@@ -73,6 +80,7 @@ impl LlmKind {
         match self {
             LlmKind::Anthropic => "ANTHROPIC_BASE_URL",
             LlmKind::OpenAi => "OPENAI_BASE_URL",
+            LlmKind::Shared => "",
         }
     }
 
@@ -80,6 +88,7 @@ impl LlmKind {
         match self {
             LlmKind::Anthropic => "https://api.anthropic.com",
             LlmKind::OpenAi => "https://api.openai.com/v1",
+            LlmKind::Shared => "",
         }
     }
 }
@@ -115,6 +124,7 @@ impl LlmConfig {
         match self.kind {
             LlmKind::Anthropic => format!("{}/messages", self.base),
             LlmKind::OpenAi => format!("{}/chat/completions", self.base),
+            LlmKind::Shared => self.base.clone(),
         }
     }
 
@@ -173,6 +183,9 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub args: Value,
+    /// Gemini 附在工具呼叫上的記號，這一輪要原樣還給它。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -236,6 +249,7 @@ pub async fn stream_turn(http: &reqwest::Client, cfg: &LlmConfig, req: &TurnRequ
     match cfg.kind {
         LlmKind::Anthropic => anthropic::stream_turn(http, cfg, req, sink).await,
         LlmKind::OpenAi => openai::stream_turn(http, cfg, req, sink).await,
+        LlmKind::Shared => crate::shared_ai::stream_turn(cfg, req, sink).await,
     }
 }
 
@@ -251,6 +265,7 @@ pub async fn structured(
     match cfg.kind {
         LlmKind::Anthropic => anthropic::structured(http, cfg, system, prompt, schema, max_tokens).await,
         LlmKind::OpenAi => openai::structured(http, cfg, system, prompt, schema, max_tokens).await,
+        LlmKind::Shared => crate::shared_ai::structured(cfg, system, prompt, schema).await,
     }
 }
 

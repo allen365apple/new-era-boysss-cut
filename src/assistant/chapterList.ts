@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 08:28（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：整份清單（含另外取名的段落）也拿得到：AI 搬章節要知道放在第幾格
+// 修改摘要：告訴 AI 的章節時間跟畫面上一樣，配樂不算進去
 // 給 AI 看的章節清單。「第幾章」一律是這份清單的順序（照成品聽到的先後），每個工具都從這裡換算。
 import { applySections, type ShownPart } from "../analysis/outline";
 import type { CutRange } from "../analysis/cuts";
@@ -50,7 +50,7 @@ export function chapterLines(mediaId: string, d: Derived): string {
   const list = listedChapters(mediaId, d);
   if (!list.length) return "章節：還沒分。";
   const rows = list.map(({ part: p, rows: at }, i) => {
-    const state = !at.length ? "（整段已剪掉）" : at.length > 1 ? `被別的內容隔成 ${at.length} 處：${at.map((r) => span(r.at!)).join("、")}` : span(at[0].at!);
+    const state = !at.length ? "（整段已剪掉）" : at.length > 1 ? `被別的內容隔成 ${at.length} 處：${at.map((r) => span(r.own!)).join("、")}` : span(at[0].own!);
     return `${i + 1}. 第 ${nth(p.from)}–${nth(p.to)} 句，${state}：「${p.title}」`;
   });
   return `章節（${list.length} 段，照成品的先後）：\n${rows.join("\n")}`;
@@ -72,4 +72,4 @@ export function splitChapters(mediaId: string, d: Derived, before: readonly List
 }
 
 export const splitLine = (list: readonly Listed[]): string =>
-  list.map(({ part, rows }) => `注意：「${part.title}」現在被隔成 ${rows.length} 處（${rows.map((r) => span(r.at!)).join("、")}）。`).join("");
+  list.map(({ part, rows }) => `注意：「${part.title}」現在被隔成 ${rows.length} 處（${rows.map((r) => span(r.own!)).join("、")}）。`).join("");

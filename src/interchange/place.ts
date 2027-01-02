@@ -1,6 +1,6 @@
-// 最後更新：2026-12-28 20:54（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：新增：把別人的時間軸對到這份錄音上，變成主軌的片段；淡化照那邊的長度帶過來
+// 最後更新：2027-01-02 20:47（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：算出有幾條別的軌調過片段音量（那些帶不過來，要講）
 // 別人的時間軸 → 這裡主軌的片段。
 //
 // 難的不是讀檔，是「對位」：對方剪的常是錄音機的原始檔（一集好幾個），這裡開的是接好的一份。
@@ -32,6 +32,8 @@ export interface Placed {
   fades: number;
   /** 帶不過來的淡化：旁邊的片段沒匯入，或片段的頭尾沒有多的聲音可以疊。 */
   lostFades: number;
+  /** 跟著主軌一起剪、但自己有調片段音量的軌：音量只帶主軌的。 */
+  otherGains: number;
 }
 
 export const E_MISSING = "找不到「{name}」，算不出它在這份錄音的哪一段。把它放回原本的位置，或放到這份錄音旁邊，再匯入一次";
@@ -52,6 +54,33 @@ const mainOf = (f: Foreign) => f.tracks.find((t) => t.clips.length);
 function usedBy(f: Foreign, t: ForeignTrack): ForeignSource[] {
   const ids = new Set(t.clips.filter((c) => !c.warp).map((c) => c.source));
   return f.sources.filter((s) => ids.has(s.id));
+}
+
+/** 主軌用到的檔，照檔名排：這裡接檔也照這個順序。 */
+export function mainSources(f: Foreign): ForeignSource[] {
+  const main = mainOf(f);
+  return main ? usedBy(f, main).sort(byName) : [];
+}
+
+/** 剪法跟主軌一模一樣、只是用另一個檔的軌：每個人各錄一個檔、一起剪的。主軌只用一個檔才算得出來。 */
+export function mates(f: Foreign): ForeignSource[] {
+  const main = mainOf(f);
+  if (!main || mainSources(f).length !== 1) return [];
+  const near = (a: number, b: number) => Math.abs(a - b) < f.frameMs / 2;
+  const mine = main.clips.filter((c) => !c.warp);
+  const ids = new Set<string>();
+  for (const t of f.tracks) {
+    const src = t.clips[0]?.source;
+    if (t === main || !src || src === mine[0].source || t.clips.length !== mine.length) continue;
+    if (t.clips.every((c, i) => c.source === src && !c.warp && !c.off && near(c.inMs, mine[i].inMs) && near(c.outMs, mine[i].outMs) && near(c.startMs, mine[i].startMs))) ids.add(src);
+  }
+  return f.sources.filter((s) => ids.has(s.id)).sort(byName);
+}
+
+/** 同一個錄音在時間軸檔裡登記了兩次：併成一個，不然會把它接兩次。to：來源的 id → 它其實是哪一個。 */
+export function unite(f: Foreign, to: Readonly<Record<string, string>>): Foreign {
+  const is = (id: string) => to[id] ?? id;
+  return { ...f, sources: f.sources.filter((s) => is(s.id) === s.id), tracks: f.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (is(c.source) === c.source ? c : { ...c, source: is(c.source) })) })) };
 }
 
 /** 現在開的就是對方用的其中一個檔（檔名一樣）：只對那一個。 */
@@ -89,16 +118,18 @@ function layout(f: Foreign, used: readonly ForeignSource[], target: Target, lens
 
 /**
  * 對到現在這份錄音上。lens：量到的各來源檔長度（毫秒），用來源的 id 查。
- * 對不起來丟 ForeignError。
+ * only：只用這幾個來源（其他的找不到檔案），別的片段不匯入。對不起來丟 ForeignError。
  */
-export function place(f: Foreign, target: Target, lens: Readonly<Record<string, number>>, newId: () => string = clipId): Placed {
+export function place(f: Foreign, target: Target, lens: Readonly<Record<string, number>>, newId: () => string = clipId, only?: ReadonlySet<string>): Placed {
   const main = mainOf(f);
   if (!main) throw new ForeignError(E_NONE);
-  const used = usedBy(f, main);
+  const used = usedBy(f, main).filter((s) => !only || only.has(s.id));
   if (!used.length) throw new ForeignError(E_NONE);
   const spots = layout(f, used, target, lens);
   const mine = shape(main);
   const others = new Set(f.tracks.filter((t) => t.clips.length).map(shape)).size - (mine ? 1 : 0);
+  const mate = new Set(mates(f).map((s) => s.id));
+  const otherGains = f.tracks.filter((x) => x !== main && x.clips.some((c) => c.gainDb) && (shape(x) === mine || mate.has(x.clips[0].source))).length;
   const clips: Clip[] = [];
   /** 每一段在對方時間軸上從哪到哪、前面是不是空白（淡化要靠這個找到是哪個接點）。 */
   const there: { from: number; to: number; gap: boolean }[] = [];
@@ -166,5 +197,5 @@ export function place(f: Foreign, target: Target, lens: Readonly<Record<string, 
     else continue;
     fades++;
   }
-  return { clips, keptMs: at, others, skipped, gaps, fades, lostFades: main.fades.length - fades };
+  return { clips, keptMs: at, others, skipped, gaps, fades, lostFades: main.fades.length - fades, otherGains };
 }

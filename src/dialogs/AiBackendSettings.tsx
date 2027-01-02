@@ -1,10 +1,10 @@
-// 最後更新：2026-12-28 23:13（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：選 AI 的選單：每一家、每個模型前面都有標誌
+// 最後更新：2027-01-02 16:56（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：「柏文的 Gemini 付費 API」改用自己的標誌
 // 選 AI：工具列的小選單與設定畫面共用這一份。
 //
 // 左邊選哪一家、中間選模型、右邊選推理強度。前三家用各自的訂閱（本機裝的官方程式），
-// 最後一個是自己貼 API 金鑰。還不能用的時候，中間換成一顆登入的按鈕。
+// 再來是自己貼 API 金鑰，最後一個是共用的 Gemini 付費 API。還不能用的時候，中間換成一顆登入的按鈕。
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { api, type AppSettings } from "../api";
@@ -13,7 +13,9 @@ import { copyToClipboard, toast } from "../ui";
 import { useT } from "../i18n";
 import { choiceOf, EFFORT_LABEL, MODEL_TIP, pickModel } from "../llm/models";
 import { isApiBackendId, LLM_PRESETS, normalizeBase, type LlmBackend } from "../llm/presets";
+import { SHARED_HINT, SHARED_ID, SHARED_NAME } from "../llm/shared";
 import { aiState, useSettings, type AiState } from "../store/settings";
+import SharedAiPane from "./SharedAiPane";
 
 /** 指令是按鈕不能用時的備用，也是各家官方的 Mac 版。 */
 const SUBSCRIPTIONS = [
@@ -27,6 +29,7 @@ const STATE: Record<AiState, { text: string; tone: BadgeTone; dot: string }> = {
   login: { text: "要登入", tone: "warning", dot: "bg-warning" },
   missing: { text: "沒安裝", tone: "neutral", dot: "bg-fg/25" },
   unset: { text: "沒設定", tone: "neutral", dot: "bg-fg/25" },
+  blocked: { text: "現在不能用", tone: "warning", dot: "bg-warning" },
   checking: { text: "檢查中", tone: "neutral", dot: "bg-fg/25" },
 };
 
@@ -58,25 +61,31 @@ export default function AiBackendSettings({ className = "" }: { className?: stri
   const codex = useSettings((x) => x.codex);
   const agy = useSettings((x) => x.agy);
   const llm = useSettings((x) => x.llm);
+  const shared = useSettings((x) => x.shared);
   const live = useSettings((x) => x.models);
+  // 共用的那個點開只是看，還沒換過去
+  const [peek, setPeek] = useState(false);
   const probeAi = useSettings((x) => x.probeAi);
   // 打開就重查一次：剛裝好或登入完回來，要看得到變化
   useEffect(() => void probeAi(), [probeAi]);
 
   const backend = s.agent_backend || "claude";
-  const states = { claude, codex, agy, llm };
-  const cli = SUBSCRIPTIONS.find((x) => x.id === backend);
+  const states = { claude, codex, agy, llm, shared };
+  const ours = peek || backend === SHARED_ID;
+  const cli = ours ? undefined : SUBSCRIPTIONS.find((x) => x.id === backend);
   const apiKind: LlmBackend = isApiBackendId(backend) ? backend : "openai-api";
-  const state = aiState(cli ? cli.id : apiKind, states);
+  const state = aiState(ours ? SHARED_ID : cli ? cli.id : apiKind, states);
   const { models, model, effort } = choiceOf(backend, s, live[backend]);
 
   const vendors = [...SUBSCRIPTIONS.map((x) => ({ id: x.id as string, name: x.name as string, hint: x.hint as string })), { id: apiKind as string, name: "API 金鑰", hint: "沒有訂閱才需要，用多少付多少" }];
+  // 這一版沒有接就不列；已經選了的還是要看得到為什麼不能用
+  if (shared?.on || backend === SHARED_ID) vendors.push({ id: SHARED_ID, name: SHARED_NAME, hint: SHARED_HINT });
 
   return (
     <div className={`flex h-[20rem] ${className}`}>
       <div role="radiogroup" aria-label={t("AI")} className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-fg/10 py-2">
         {vendors.map((v) => {
-          const on = cli ? backend === v.id : v.id === apiKind;
+          const on = v.id === (ours ? SHARED_ID : cli ? backend : apiKind);
           const st = aiState(v.id, states);
           return (
             <button
@@ -86,7 +95,10 @@ export default function AiBackendSettings({ className = "" }: { className?: stri
               aria-checked={on}
               aria-label={t(v.name)}
               title={`${t(v.name)}・${t(STATE[st].text)}\n${t(v.hint)}`}
-              onClick={() => void save({ agent_backend: v.id })}
+              onClick={() => {
+                setPeek(v.id === SHARED_ID);
+                if (v.id !== SHARED_ID) void save({ agent_backend: v.id });
+              }}
               className={`relative grid h-9 w-9 place-items-center rounded transition-colors ${FOCUS} ${on ? "bg-fg/12 text-fg" : "text-fg/45 hover:bg-fg/5 hover:text-fg"}`}
             >
               {isApiBackendId(v.id) ? <Icon icon={KeyRound} size={18} /> : <BrandIcon id={v.id} tint className={on ? "" : "opacity-60"} />}
@@ -100,10 +112,12 @@ export default function AiBackendSettings({ className = "" }: { className?: stri
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-9 shrink-0 items-center gap-2 border-b border-fg/8 px-3">
           {cli && <BrandIcon id={cli.id} size={15} tint className="shrink-0" />}
-          <span className="flex-1 text-[13px] font-medium text-fg/85">{t(cli?.name ?? "API 金鑰")}</span>
+          <span className="flex-1 text-[13px] font-medium text-fg/85">{t(ours ? SHARED_NAME : (cli?.name ?? "API 金鑰"))}</span>
           <Badge tone={STATE[state].tone}>{t(STATE[state].text)}</Badge>
         </div>
-        {!cli ? (
+        {ours ? (
+          <SharedAiPane onUse={() => void save({ agent_backend: SHARED_ID })} />
+        ) : !cli ? (
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             <ApiKeyForm key={apiKind} backend={apiKind} />
           </div>
@@ -176,7 +190,7 @@ function Connect({ vendor, state }: { vendor: (typeof SUBSCRIPTIONS)[number]; st
             <Button variant="primary" disabled={!!setup} onClick={() => void connectAi(vendor.id)}>
               {state === "missing" ? t("安裝並登入 {name}", { name: vendor.name }) : t("登入 {name}", { name: vendor.name })}
             </Button>
-            {error && <span className="max-w-full break-words text-xs text-danger">{error}</span>}
+            {error && <span className="max-w-full break-words text-xs text-danger-ink">{error}</span>}
           </>
         )}
       </div>

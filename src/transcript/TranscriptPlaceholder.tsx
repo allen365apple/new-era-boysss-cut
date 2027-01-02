@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:24（台北時間）
+// 最後更新：2027-01-02 15:06（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：辨識時寫跑了多久、大約要多久
+// 修改摘要：合併軌道按鈕、已儲存，和章節時間一致、講白話
 import { useEffect, useRef, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { api } from "../api";
@@ -8,8 +8,7 @@ import { Button, EmptyState, Spinner } from "../ui/index";
 import { useT } from "../i18n";
 import { useJobs, type JobPhase } from "../store/jobs";
 import { useProject } from "../store/project";
-import { activeModel, estimateTranscribeMs, sizeText, useSpeech } from "../store/speech";
-import { formatDuration } from "../time";
+import { activeModel, sizeText, useSpeech } from "../store/speech";
 import { paceText } from "./pace";
 import SpeechModelMenu from "./SpeechModelMenu";
 
@@ -152,15 +151,13 @@ export default function TranscriptPlaceholder({ mediaId, onAnalyze, onImport }: 
     );
   }
 
-  const dur = media.probe?.duration_ms ?? 0;
-  const est = dur > 0 ? t("（{dur} 音檔約需 {est}）", { dur: formatDuration(dur), est: formatDuration(estimateTranscribeMs(dur, model?.name)) }) : "";
   const missing = !!model && !model.path;
   return (
     <EmptyState
       compact
       icon={FileText}
       title={t("還沒有逐字稿")}
-      hint={t("在你電腦上辨識{est}，不上傳、不需要金鑰；波形已可先聽、先手動剪。", { est })}
+      hint={t("在你電腦上辨識，不上傳、不需要金鑰；波形已可先聽、先手動剪。")}
       className="flex-1"
       action={
         <>
@@ -168,8 +165,8 @@ export default function TranscriptPlaceholder({ mediaId, onAnalyze, onImport }: 
             {missing ? t("下載並辨識（{size}）", { size: sizeText(model.size_mb - model.partial_mb) }) : ready === false ? t("安裝並辨識") : t("語音辨識")}
           </Button>
           <SpeechModelMenu />
-          <Button size="sm" variant="ghost" onClick={onImport}>
-            {t("匯入 SRT")}
+          <Button size="sm" variant="ghost" onClick={onImport} title={t("已經有這一集的字幕檔（SRT 或 VTT）就選它，不用再辨識一次")}>
+            {t("我有字幕檔（SRT）")}
           </Button>
         </>
       }

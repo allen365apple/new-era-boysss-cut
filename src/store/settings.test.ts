@@ -1,11 +1,12 @@
-// 最後更新：2026-12-26 01:21（台北時間）
+// 最後更新：2027-01-02 14:39（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：AI 狀態判斷的測試
+// 修改摘要：加上共用的 Gemini 付費 API
 import { describe, expect, it } from "vitest";
-import { aiName, aiState } from "./settings";
+import { SHARED_ID, tidyWord } from "../llm/shared";
+import { aiName, aiState, DEFAULT_SETTINGS } from "./settings";
 
 const cli = (installed: boolean, logged_in: boolean) => ({ installed, logged_in, version: null, path: null });
-const none = { claude: null, codex: null, agy: null, llm: {} };
+const none = { claude: null, codex: null, agy: null, llm: {}, shared: null };
 
 describe("aiState", () => {
   it("裝了、登入了才算可以用", () => {
@@ -24,7 +25,19 @@ describe("aiState", () => {
     expect(aiState("openai-api", { ...none, llm: { "openai-api": { ready: true } as never } })).toBe("ready");
   });
 
-  it("名稱用大家認得的", () => {
+  it("共用的 API：還沒輸入通行碼、額度用完、這一版沒有接，都不能用", () => {
+    const at = (problem: string | null, on = true) => aiState(SHARED_ID, { ...none, shared: { on, problem } as never });
+    expect(aiState(SHARED_ID, none)).toBe("checking");
+    expect([at(null), at("login"), at("wrong"), at("locked"), at("spent"), at("offline"), at(null, false)]).toEqual(["ready", "login", "login", "login", "blocked", "blocked", "blocked"]);
+  });
+
+  it("沒有選過就不會是共用的那個；名稱用大家認得的", () => {
+    expect(DEFAULT_SETTINGS.agent_backend).toBe("claude");
     expect(["claude", "codex", "antigravity", "openai-api"].map(aiName)).toEqual(["Claude", "ChatGPT", "Gemini", "API 金鑰"]);
   });
+});
+
+it("大家打的通行碼整理成同一個樣子", () => {
+  expect(tidyWord(" 甲　乙 \n丙")).toBe("甲乙丙");
+  expect(tidyWord("か\u3099")).toBe("が");
 });

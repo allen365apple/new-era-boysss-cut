@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 13:58（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：取過名字的空音軌放配樂，一樣會在說話時變小聲
+// 修改摘要：拉章節邊界放開才寫進專案
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const info = vi.fn();
@@ -12,6 +12,7 @@ vi.mock("../engine/player", () => ({ heardMs: () => at, seek: (ms: number) => vo
 
 import type { Transcript } from "../analysis/types";
 import { useEdits } from "../store/edits";
+import { shownSections, useSectionTrial } from "../store/trial";
 import { useProject } from "../store/project";
 import { useTimeline } from "../store/timeline";
 import { useTranscript } from "../store/transcript";
@@ -598,9 +599,34 @@ describe("塗顏色分章節", () => {
     at = 25_000;
     T.paintSelected();
     const n = undos();
-    for (const ms of [11_000, 12_000, 13_000]) T.dragSectionEdge(M, T.sectionsOf(M)[0].id, "end", ms, "x");
+    for (const ms of [11_000, 12_000, 13_000]) T.dragSectionEdge(M, T.sectionsOf(M)[0].id, "end", ms);
+    // 拉的時候只有畫面上的那一份在動，放開才寫進專案
+    expect(list()).toEqual([[0, 10_000, ""], [10_000, 25_000, ""]]);
+    expect(shownSections(M).map((s) => s.endMs)).toEqual([13_000, 25_000]);
+    expect(undos()).toBe(n);
+    T.dropSectionEdge();
+    expect(useSectionTrial.getState().now).toBeNull();
     expect(list()).toEqual([[0, 13_000, ""], [13_000, 25_000, ""]]);
     expect(undos()).toBe(n + 1);
+  });
+
+  it("邊界拉到一半，專案的章節被換掉：手上那一份不算，放開也不會蓋回去", () => {
+    at = 10_000;
+    T.paintSelected();
+    at = 25_000;
+    T.paintSelected();
+    const id = T.sectionsOf(M)[0].id;
+    T.dragSectionEdge(M, id, "end", 12_000);
+    T.setSection(M, [id], { title: "新名字" });
+    expect(shownSections(M)[0]).toMatchObject({ title: "新名字", endMs: 10_000 });
+    T.dropSectionEdge();
+    expect(list()).toEqual([[0, 10_000, "新名字"], [10_000, 25_000, ""]]);
+    // 換掉之後還繼續拉：從新的那一份接著拉
+    T.dragSectionEdge(M, id, "end", 12_000);
+    T.setSection(M, [id], { title: "再換" });
+    T.dragSectionEdge(M, id, "end", 14_000);
+    T.dropSectionEdge();
+    expect(list()).toEqual([[0, 14_000, "再換"], [14_000, 25_000, ""]]);
   });
 });
 

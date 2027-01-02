@@ -1,6 +1,6 @@
-// 最後更新：2026-12-26 00:39（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：只提醒找不到 ffmpeg
+// 修改摘要：錯誤訊息的紅字讀得清楚
 import { AlertTriangle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "../ui/index";
@@ -12,7 +12,7 @@ import { openSettings } from "../commands/appActions";
 type Tone = "danger" | "warning" | "info";
 
 const TONE: Record<Tone, string> = {
-  danger: "bg-danger/10 text-danger border-danger/20",
+  danger: "bg-danger/10 text-danger-ink border-danger/20",
   warning: "bg-warning/10 text-warning border-warning/20",
   info: "bg-info/10 text-info border-info/20",
 };

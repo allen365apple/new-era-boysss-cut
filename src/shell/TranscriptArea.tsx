@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：辨識沒成功時提示條換字，看得出可以再試
+// 修改摘要：註解跟著改名「搬移」
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, Copy, Pencil, ScanText, Scissors } from "lucide-react";
 import { coverage } from "../analysis/cuts";
@@ -158,7 +158,7 @@ export default function TranscriptArea() {
   const onWordMenu = useCallback(
     (id: number, x: number, y: number) => {
       const w = shownRef.current?.words[id];
-      // 右鍵點在選取外面：先選那一整句，看得到剪掉、搬到…會動到哪些字
+      // 右鍵點在選取外面：先選那一整句，看得到剪掉、搬移會動到哪些字
       if (w && !picked(w, pickedText())) {
         const [tr, m] = [transcriptRef.current, mediaIdRef.current];
         // 照畫面上的句子：一句被搬成兩邊的，只算點到的那一邊

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 15:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：配樂兩個指令 AI 可以按
+// 修改摘要：選單指令多一個「自己修 Bug…」
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../engine/player", () => ({ heardMs: () => 0, seek: vi.fn(), seekSrc: vi.fn(), pause: vi.fn(), playRange: vi.fn(), setRate: vi.fn() }));
@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.spyOn(api, "speechReady").mockResolvedValue(true);
   vi.spyOn(api, "speechModels").mockImplementation(async () => {
     const rows = [{ name: "large-v3", path: "/m/large", size_mb: 3100, partial_mb: 0, known: true }, { name: "small", path: null, size_mb: 487, partial_mb: 0, known: true }];
-    return { rows, active: Math.max(0, rows.findIndex((r) => r.name === useSettings.getState().s.asr_model)), foreign: [] };
+    return { rows, active: Math.max(0, rows.findIndex((r) => r.name === useSettings.getState().s.asr_model)) };
   });
   Object.assign(picked, { dir: null, file: null });
   useEdits.setState({ past: [], future: [] });
@@ -217,7 +217,7 @@ describe("選單指令", () => {
     select.all select.forward select.backward select.clear select.zoom select.markIn select.markOut select.gotoIn select.gotoOut select.clearIn select.clearOut select.clearMarks select.segment select.prevEdit select.nextEdit select.prevMarker select.nextMarker select.find
     playback.toggle playback.playSelection playback.around playback.home playback.end
     view.snap view.skim view.overview view.loudness view.follow view.zoomIn view.zoomOut view.zoomFit view.railToggle view.resetLayout view.density.compact view.density.normal view.density.comfortable view.lang view.theme view.sound view.effects
-    tool.glossary tool.glossaryCheck tool.settings ai.analyze ai.music.introOutro music.opening music.break help.shortcuts help.guide help.report help.about repair.sound`.split(/\s+/);
+    tool.glossary tool.glossaryCheck tool.settings ai.analyze ai.music.introOutro music.opening music.break help.shortcuts help.guide help.practice help.report help.fix help.about repair.sound`.split(/\s+/);
   it("每一個都決定過 AI 能不能按", () => {
     const rest = allCommands().map((c) => c.id).filter((id) => !NOT_FOR_AI.has(id) && !OPEN.includes(id) && !/^(effect|repair)\./.test(id));
     expect(rest).toEqual([]);

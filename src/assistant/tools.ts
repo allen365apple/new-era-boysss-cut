@@ -1,11 +1,11 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 16:28（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：AI 也能加、移、拿掉開頭／中場配樂
+// 修改摘要：AI 助手分章節最多 8 段、每段小重點最多 3 個，使用者講明要更多才多分
 // AI 對話窗格裡，AI 能用的剪輯工具：看現在的狀態、讀逐字稿、找字、剪掉／放回幾句、改章節、下標記、跳過去聽。
 // 句子一律用編號，從 1 開始（跟人講的「第幾句」同一種數法；「分析章節」另外問 AI，那邊的編號不給人看）；時間一律是成品時間（時間軸上看到的）。
 // 每個會改東西的工具都是一筆復原。兩條路共用：Claude 走內建的工具橋接，ChatGPT／Gemini 由對話那邊直接呼叫。
 import { coverage, wordCut, type CutRange } from "../analysis/cuts";
-import { chapterSpans, cutRangeOf, normalizeOutline, sentenceText, spanOf } from "../analysis/outline";
+import { capPoints, chapterSpans, cutRangeOf, normalizeOutline, type OutlinePart, sentenceText, spanOf } from "../analysis/outline";
 import { findText } from "../analysis/textSearch";
 import type { Transcript } from "../analysis/types";
 import { heardMs, seekSrc } from "../engine/player";
@@ -331,7 +331,7 @@ const TEXT_TOOLS: ToolSpec[] = [
   {
     name: "set_chapters",
     description:
-      "設定整集的章節：給完整的新清單，每一段給它的第一句 from 和名字 title，下一段的 from 之前都算這一段；第一段從第 1 句開始。合併 = 拿掉中間那一段的 from；拆開 = 多加一個 from；改名 = 只換 title。沒有要改的段落，from 和 title 照 get_state 列的抄。時間軸會照著切開、上色（一筆復原），沒改到的段落顏色不變。points 可以不給：那一段裡的小重點（每個給 from 和 title）。",
+      "設定整集的章節：給完整的新清單，每一段給它的第一句 from 和名字 title，下一段的 from 之前都算這一段；第一段從第 1 句開始。合併 = 拿掉中間那一段的 from；拆開 = 多加一個 from；改名 = 只換 title。重新分的時候最多 8 段，話題沒那麼多就少分、不要湊數；使用者講明要更多段才超過。沒有要改的段落，from 和 title 照 get_state 列的抄。時間軸會照著切開、上色（一筆復原），沒改到的段落顏色不變。points 可以不給：那一段裡的小重點（每個給 from 和 title），一段最多 3 個。",
     inputSchema: {
       type: "object",
       properties: {
@@ -517,7 +517,10 @@ function setChapters(mediaId: string, args: Record<string, unknown>): ToolOut {
       return { from: c.from, title: c.title, summary: same?.summary ?? "", points: [...(c.points ?? []), ...(i ? [] : kept)] };
     }),
   };
-  const outline = normalizeOutline(raw, t);
+  const made = normalizeOutline(raw, t);
+  // 合併出來的段落會帶著好幾段原本的小重點：併到 3 個。沒動到的、另外給了小重點的不碰
+  const untouched = (p: OutlinePart) => list.some((c) => c.from === p.from && c.points) || old.some((o) => o.from === p.from && o.to === p.to);
+  const outline = made && { ...made, parts: made.parts.map((p) => (untouched(p) ? p : { ...p, points: capPoints(p.points, t) })) };
   if (!outline) throw new ToolError("這份章節用不了，檢查 from 和 title。");
 
   const sameSplit = old.length === outline.parts.length && old.every((p, i) => p.from === outline.parts[i].from);

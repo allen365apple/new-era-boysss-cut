@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 08:04（台北時間）
+// 最後更新：2027-01-02 15:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：章節可以按住上下拖，放開就搬到那裡，跟「搬到…」同一段程式
+// 修改摘要：合併 next-cut2 和共用的 Gemini 付費 API
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ListOrdered, MessagesSquare, Paintbrush, Pencil, Play, RefreshCw, Scissors, WandSparkles } from "lucide-react";
 import { coverage, type Cut, type CutRange } from "../analysis/cuts";
@@ -154,7 +154,7 @@ function rowActions({ block, part, at, title, gone, head, mediaId, transcript, s
     return [
       { label: t("從這裡播放"), icon: Play, onClick: () => playFrom(at) },
       // 分成好幾段的一章：搬是整章一起，剪只剪這一段，兩個都寫清楚
-      ...menuOf("edit.moveTo").map((x) => ("label" in x && part ? { ...x, label: t("整章搬到…") } : x)),
+      ...menuOf("edit.moveTo").map((x) => ("label" in x && part ? { ...x, label: t("整章搬移") } : x)),
       { label: part ? t("剪掉這一段") : cutLabel, icon: Scissors, onClick: cut },
       ...(section ? [{ label: t("改名字、換顏色"), icon: Pencil, onClick: name }] : []),
     ];
@@ -174,7 +174,7 @@ export default function ChaptersPanel() {
   const cuts = d.cuts;
   const job = useJobs((s) => s.jobs.filter((j) => j.kind === "outline" && j.mediaId === mediaId).pop() ?? null);
   const busy = job?.status === "running";
-  const noAi = useSettings((x) => ["missing", "login", "unset"].includes(aiState(agentBackend(), x)));
+  const noAi = useSettings((x) => ["missing", "login", "unset", "blocked"].includes(aiState(agentBackend(), x)));
   const joins = useMemo(() => (transcript ? joinsAfter(parts, transcript, cuts) : NO_JOINS), [parts, transcript, cuts]);
   // 塗的範圍跟上次分析時不一樣了
   const stale = useMemo(() => view === "color" && !!transcript && sections.length > 0 && basisOf(sections, transcript) !== outline?.basis, [view, transcript, sections, outline]);
@@ -322,7 +322,7 @@ export default function ChaptersPanel() {
             compact
             className="flex-1"
             icon={noAi ? Bot : ListOrdered}
-            title={busy ? t("AI 正在讀逐字稿") : noAi ? t("分析章節要先接上 AI") : job?.status === "error" ? <span className="break-words text-danger">{job.error}</span> : t("還沒有章節")}
+            title={busy ? t("AI 正在讀逐字稿") : noAi ? t("分析章節要先接上 AI") : job?.status === "error" ? <span className="break-words text-danger-ink">{job.error}</span> : t("還沒有章節")}
             hint={busy ? t("一集大約一分鐘，推理越強越久") : undefined}
             action={
               busy ? undefined : noAi ? (
@@ -500,9 +500,10 @@ function Row({
   const spot = row?.at;
   const here = usePlayback((s) => (spot ? s.outMs >= spot.startMs - 1 && s.outMs < spot.endMs : s.currentMs >= span.startMs - 1 && s.currentMs < until));
   const playing = usePlayback((s) => s.playing);
-  const at = spot?.startMs ?? outStart(d, span);
+  // 寫內容開始的地方，跟時間軸的名條一樣：前面的配樂不算這一章的
+  const at = row?.own?.startMs ?? outStart(d, span);
   // 剪掉的顯示原本多長，其他的是剪完之後的長度
-  const len = spot ? spot.endMs - spot.startMs : gone ? span.endMs - span.startMs : heardIn(d, span);
+  const len = row?.own ? row.heardMs : gone ? span.endMs - span.startMs : heardIn(d, span);
   const part = row && row.of > 1 ? row.own : null;
   const now = here && (!head || folded);
   useEffect(() => {
@@ -521,7 +522,7 @@ function Row({
       data-now={now || undefined}
       onPointerDown={onPress}
       onContextMenu={(e) => {
-        // 選起整章（分成好幾段的也是全部）：看得到「搬到…」會搬哪些
+        // 選起整章（分成好幾段的也是全部）：看得到「搬移」會搬哪些
         act.pick();
         onMenu(e, act.items);
       }}

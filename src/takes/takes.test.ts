@@ -1,12 +1,12 @@
-// 最後更新：2027-01-02 06:15（台北時間）
+// 最後更新：2027-01-02 15:05（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加上片段編號不會重複的測試
+// 修改摘要：接錄音時標題和小字的測試
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MediaProbe } from "../api";
+import { api, type MediaProbe } from "../api";
 
 /** 假的檔案：長度、幾聲道、檔頭。 */
 const files = vi.hoisted(() => new Map<string, { ms: number; ch: number; head?: string }>());
-const calls = vi.hoisted(() => ({ extract: [] as unknown[][], merge: [] as { inputs: { path: string }[]; join_ms: number; out_path: string }[] }));
+const calls = vi.hoisted(() => ({ settle: [] as boolean[], extract: [] as unknown[][], merge: [] as { inputs: { path: string }[]; join_ms: number; out_path: string }[] }));
 const pick = vi.hoisted(() => vi.fn());
 const publish = vi.hoisted(() => vi.fn(async () => "ok"));
 vi.mock("../web/publish", () => ({ openPublishPage: publish, PUBLISH_TAB: "x", isPublishPage: () => false }));
@@ -35,6 +35,7 @@ vi.mock("../api", () => {
       mediaAnalyzeLocal: async () => new ArrayBuffer(0),
       mediaCacheReadTranscript: async () => null,
       mediaCancel: async () => {},
+      jobSettle: async (_: string, keep: boolean) => void calls.settle.push(keep),
       pcmRead: async () => new ArrayBuffer(0),
     },
   };
@@ -47,13 +48,15 @@ import { applySections, basisOf, chapterSpans, transcriptKey, type Outline } fro
 import type { Transcript } from "../analysis/types";
 import { addNextTake, joinMedia, openPaths, openPublish } from "../commands/appActions";
 import { useEdits } from "../store/edits";
+import { useJobs } from "../store/jobs";
 import { useOutline } from "../store/outline";
 import { useProject } from "../store/project";
 import { usePublish } from "../store/shownotes";
 import { useTranscript } from "../store/transcript";
 import { timelineOf } from "../tracks/current";
 import { seek } from "../engine/player";
-import { cueOf, placeBreak, placeOpening } from "../tracks/cues";
+import { placeCue } from "../analysis/cueSpots";
+import { cueOf, placeMusic } from "../tracks/cues";
 import { newTimeline } from "../tracks/model";
 import * as ops from "../tracks/ops";
 import { pickOpenFiles } from "../ui";
@@ -182,6 +185,7 @@ beforeEach(() => {
   files.clear();
   calls.extract = [];
   calls.merge = [];
+  calls.settle = [];
   pick.mockReset();
   useTakes.setState({ busy: false, gap: null });
   useEdits.setState({ timelines: {}, stems: {}, effects: {}, markers: {}, sections: {}, past: [], future: [] });
@@ -197,7 +201,7 @@ beforeEach(() => {
 it("接上的那一段有開頭配樂：音樂還是跟著它的第一句，不會跑到整集最前面", () => {
   const half = (id: string, at: number): Half => ({ timeline: newTimeline(id, 60_000), effects: [], markers: [], sections: [], id, at, endMs: at + 60_000 });
   const [a, b] = [half("a", 0), half("b", 60_000)];
-  b.timeline = placeOpening(b.timeline!, 0, { mediaId: "song", inMs: 0, outMs: 10_000, gainDb: 0, name: "開頭" }, { out: null, in: null }, "配樂");
+  b.timeline = placeMusic(b.timeline!, "opening", 0, { mediaId: "song", inMs: 0, outMs: 10_000, gainDb: 0, name: "開頭" }, { out: null, in: null }, "配樂");
   expect(b.timeline.tracks[0].clips[0].id).toBe(newTimeline("a", 1).tracks[0].clips[0].id);
   const tl = ops.tidy(joinEdits("a", a, b, a).timeline!);
   expect(tl.tracks[0].clips.map((c) => c.startMs)).toEqual([0, 69_800]);
@@ -265,10 +269,10 @@ describe("一個一個加", () => {
     await openPaths(["/r/REC002.wav"]);
     const id = main().id;
     const music = { mediaId: "song", inMs: 0, outMs: 5000, gainDb: 0, name: "中場" };
-    useEdits.getState().commit(id, "配樂", { timeline: placeBreak({ ...timelineOf(id), autoJoin }, 30_000, music, { out: null, in: null }, "配樂") }, false);
+    useEdits.getState().commit(id, "配樂", { timeline: placeCue({ ...timelineOf(id), autoJoin }, "break", { atMs: 30_000, endMs: 30_000, title: "", score: 0 }, music, "配樂") }, false);
     const at = () => cueOf(timelineOf(id), "break")!.clip.startMs;
     const was = at();
-    expect(was).toBe(28_500);
+    expect(was).toBe(28_750);
     await openPaths(["/r/REC001.wav"]);
     expect(at()).toBe(was + 60_000);
     useEdits.getState().undo();
@@ -373,6 +377,34 @@ describe("接上的那一段還沒辨識就按上架", () => {
     await openPublish();
     expect([pick.mock.calls.length, publish.mock.calls.length]).toEqual([0, 1]);
   });
+});
+
+it("算波形的時候，標題還是說在接錄音，波形寫在小字", async () => {
+  await openPaths(["/r/REC001.wav"]);
+  const seen: unknown[] = [];
+  const spy = vi.spyOn(api, "mediaAnalyzeLocal").mockImplementation(async () => {
+    const j = useJobs.getState().jobs.find((x) => x.kind === "merge");
+    seen.push([j?.step, j?.detail]);
+    return new ArrayBuffer(0);
+  });
+  await openPaths(["/r/REC002.wav"]);
+  spy.mockRestore();
+  expect(seen[0]).toEqual(["正在接上下一段錄音", "正在畫出聲音的波形"]);
+});
+
+it("接到一半按取消：時間軸不變，這次寫的檔收掉；再接一次接得上", async () => {
+  await openPaths(["/r/REC001.wav"]);
+  const before = clips();
+  // 第一份波形算到一半的時候按取消
+  const spy = vi.spyOn(api, "mediaAnalyzeLocal").mockImplementationOnce(async () => {
+    useJobs.getState().jobs.find((j) => j.kind === "merge")!.cancel!();
+    throw new Error("ERR_CANCELED");
+  });
+  await openPaths(["/r/REC002.wav"]);
+  spy.mockRestore();
+  expect([calls.settle, main().path, clips(), status(), useJobs.getState().jobs.filter((j) => j.kind === "merge")]).toEqual([[false], "/r/REC001.wav", before, ["single", 1], []]);
+  await openPaths(["/r/REC002.wav"]);
+  expect([calls.settle, status()]).toEqual([[false, true], ["joined", 2]]);
 });
 
 describe("已經分好章節再接一段", () => {

@@ -1,8 +1,9 @@
-// 最後更新：2027-01-02 06:07（台北時間）
+// 最後更新：2027-01-02 15:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接在前面時，配樂的位置已經算好，不再重算一次
+// 修改摘要：接錄音從頭到尾都說在接錄音，算波形寫在小字
 // 做法：主要錄音的代號不變，只把底下的檔案換成接好的那一份。逐字稿、剪輯、章節、復原紀錄、對話都認代號，
 // 所以都留著；復原就是把檔案換回原本那一份。接好的檔放在錄音旁邊，原本的檔都不動。
+import { undoToast } from "../commands/undoToast";
 import { listen } from "@tauri-apps/api/event";
 import { api, errMessage, type MediaProbe, type MediaProgress, type StemPick, type StemsProgress } from "../api";
 import { parseAnalysis, type LocalAnalysis } from "../analysis/peaks";
@@ -21,6 +22,7 @@ import { emptyReport, sanitizeEffects, sanitizeMarkers, sanitizeSections, saniti
 import { micsOf, MULTI, openMulti } from "../stems/import";
 import { writePatch, type Patch, type Stem, type Stems } from "../stems/model";
 import { keepable, useEdits, type Side as Extra } from "../store/edits";
+import { sayFailed } from "../store/intake";
 import { newJobId, useJobs } from "../store/jobs";
 import { useNoisePrint } from "../store/noisePrint";
 import { useOutline } from "../store/outline";
@@ -164,7 +166,7 @@ async function write(plan: Plan, job: string, stopped: () => boolean): Promise<n
     if (gap <= 2 && alike(a, b)) {
       if (!(await api.stemsExtract(job, [l.first!, l.second!], [{ channels: Array.from({ length: a.audio!.channels }, (_, k) => k), out: l.out, base: l.first! }]))) return null;
     } else {
-      await api.mergeFiles({ inputs: [{ path: l.first!, gain_db: 0 }, { path: l.second!, gain_db: 0 }], join: "gap", join_ms: gap > 2 ? gap : 0, channels: ch, out_path: l.out });
+      await api.mergeFiles({ inputs: [{ path: l.first!, gain_db: 0 }, { path: l.second!, gain_db: 0 }], join: "gap", join_ms: gap > 2 ? gap : 0, channels: ch, out_path: l.out }, job);
     }
   }
   return stopped() ? null : at;
@@ -368,10 +370,14 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
   const jobs = useJobs.getState();
   const job = newJobId();
   let stop = false;
+  let done = false;
+  /** 開始寫檔了。之前在聽哪幾個聲道有聲音，那個進度不算，不然數字會走到一半又退回來。 */
+  let writing = false;
   const canceled = () => stop;
-  jobs.upsert({ id: job, kind: "merge", mediaId: mainId, step: t("接錄音"), pct: null, status: "running", cancel: () => ((stop = true), void api.mediaCancel(job).catch(() => {})) });
+  const title = side === "after" ? t("正在接上下一段錄音") : t("正在接上前一段錄音");
+  jobs.upsert({ id: job, kind: "merge", mediaId: mainId, step: title, pct: null, status: "running", cancel: () => ((stop = true), void api.mediaCancel(job).catch(() => {})) });
   const unlisten = await listen<StemsProgress>("stems-progress", (ev) => {
-    if (ev.payload.job_id === job) useJobs.getState().upsert({ id: job, pct: halfOf(ev.payload.pct) });
+    if (ev.payload.job_id === job && writing) useJobs.getState().upsert({ id: job, pct: halfOf(ev.payload.pct) });
   });
   // 長的錄音算波形跟寫檔差不多久：寫檔是前一半，波形是後一半，數字一路走到底
   const unlistenWave = await listen<MediaProgress>("media-progress", (ev) => {
@@ -384,6 +390,7 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
         const m = itemOf(mainId);
         if (!m) throw new Gone();
         if (m.analysis !== "analyzing" || stop) return m;
+        useJobs.getState().upsert({ id: job, step: t("等聽寫完就接上") });
         await wait(300);
       }
     };
@@ -397,12 +404,15 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
       b = await pieceOf(itemOf(id)?.path ?? "", id);
     }
     const plan = stop ? null : await planOf(a, b, side, job);
+    writing = true;
+    useJobs.getState().upsert({ id: job, step: title });
     const at = plan && !stop ? await write(plan, job, canceled) : null;
     if (!plan || at === null || stop) return false;
     const probes = await Promise.all(plan.lanes.map((l) => api.mediaProbe(l.out)));
     const mix = probes[0];
     const total = mix.duration_ms;
-    useJobs.getState().upsert({ id: job, step: t("計算波形 / 響度"), pct: 50 });
+    // 算波形是接錄音的後半段：標題不換，不然看起來像沒在接
+    useJobs.getState().upsert({ id: job, detail: t("正在畫出聲音的波形"), pct: 50 });
     // 波形先算好再換上，時間軸才不會先空一陣子
     const local = parseAnalysis(await api.mediaAnalyzeLocal(job, mix.path, mix.fingerprint, total));
     const own = await ownWork(b);
@@ -444,28 +454,28 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
     // 先換剪輯再換檔案，跟復原、重做走的順序一樣：章節要照平移好的顏色去對
     if (!useEdits.getState().commit(mainId, LABEL, next, false, undefined, sideOf)) useEdits.getState().note(mainId, LABEL, sideOf);
     sideOf.on();
+    done = true;
     if (useProject.getState().activeMediaId === mainId) seek(side === "before" ? heard + (next.timeline ? shift : at) : heard);
     sayJoined(say(a.names.length + b.names.length));
     return true;
   } catch (err) {
     if (err instanceof Gone) toast.info(t("主要錄音換過了，這次先不接"));
-    else if (!stop) toast.error(t("沒接成：{why}", { why: errMessage(err) }));
+    else if (!stop) sayFailed(t("沒接成：{why}", { why: errMessage(err) }));
     return false;
   } finally {
     unlisten();
     unlistenWave();
+    // 沒接上：這次新寫的檔沒有人用，不要留在錄音旁邊占空間
+    await api.jobSettle(job, done).catch(() => {});
     useJobs.getState().remove(job);
   }
 }
 
 /** 說一聲接好了，按一下就退回去。之後又做了別的事，那顆就不能亂退。 */
 function sayJoined(text: string): void {
-  const top = () => {
-    const { past } = useEdits.getState();
-    return past[past.length - 1];
-  };
-  const mine = top();
-  toast.undo(text, () => (top() === mine ? useEdits.getState().undo() : toast.info(t("後面還有別的修改，請用「復原」一步一步退回"))));
+  const { past } = useEdits.getState();
+  const mine = past[past.length - 1];
+  if (mine) undoToast(text, mine);
 }
 
 /** 已經在專案裡的，或還沒加進來的檔（好幾個要是同一台錄音機的多聲道檔，照順序）。 */

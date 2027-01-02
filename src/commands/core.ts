@@ -1,10 +1,9 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加開頭配樂、加中場配樂兩個指令
-import { ArrowLeftFromLine, ArrowRightFromLine, Unlink2, ArchiveRestore, PanelBottom, ArrowLeftToLine, BookMarked, Bot, Bug, ListChecks, ArrowRightToLine, AppWindow, PanelTop, Captions, ChevronsLeft, ChevronsRight, Cog, Crop, FileInput, FileMusic, FilePlus, FileText, Flag, GraduationCap, FolderOpen, History, Info, Keyboard, Languages, Layers, LayoutPanelTop, ListOrdered, MoveHorizontal, MoveVertical, Mic, Music, Palette, Play, Redo2, Save, Scissors, Search, Copy, CopyPlus, ClipboardPaste, ArrowUpToLine, ArrowDownToLine, ListPlus, SkipBack, SkipForward, Slice, SquareDashed, Undo2, Volume2, ScanText, ZoomIn, ZoomOut, AudioLines, Music4 } from "lucide-react";
+// 修改摘要：匯入別的軟體的剪接：沒開錄音也可以，改開一個視窗
+import { ArrowLeftFromLine, ArrowRightFromLine, Unlink2, ArchiveRestore, PanelBottom, ArrowLeftToLine, BookMarked, Bot, Bug, ListChecks, ArrowRightToLine, AppWindow, PanelTop, Captions, ChevronsLeft, ChevronsRight, Cog, Crop, FileInput, FileMusic, FilePlus, FileText, Flag, Dumbbell, GraduationCap, FolderOpen, History, Info, Keyboard, Languages, Layers, LayoutPanelTop, ListOrdered, MoveHorizontal, MoveVertical, Mic, Music, Palette, Play, Redo2, Save, Scissors, Search, Copy, CopyPlus, ClipboardPaste, ArrowUpToLine, ArrowDownToLine, ListPlus, SkipBack, SkipForward, Slice, SquareDashed, Undo2, Volume2, ScanText, Wrench, ZoomIn, ZoomOut, AudioLines, Music4 } from "lucide-react";
 import { ExportIcon, PublishIcon } from "../ui/actionIcons";
 import { LANGUAGES, useLang } from "../i18n";
-import { importTimeline } from "../interchange/import";
 import { playAround, playRange, seek, togglePlayback } from "../engine/player";
 import { useEdits } from "../store/edits";
 import { openDialog, useDialogs } from "../store/dialogs";
@@ -13,7 +12,6 @@ import { useProject } from "../store/project";
 import { useSettings } from "../store/settings";
 import { activeRange, hasMarks, useTimeline, ZOOM_STEP } from "../store/timeline";
 import { timelineOf } from "../tracks/current";
-import type { CueKind } from "../tracks/model";
 import { flipPanel, inFront, useDock } from "../store/dock";
 import { useUi, type Density } from "../store/ui";
 import { useTheme } from "../theme";
@@ -27,7 +25,7 @@ import { isWeb } from "../web/env";
 import { canSwitchWindow, isAppWindow } from "../web/window";
 import { t } from "../i18n";
 import * as A from "./appActions";
-import { openGuide } from "../guide/progress";
+import { openGuide, openPractice } from "../guide/progress";
 import { withUndoToast } from "./undoToast";
 import { needsAnalysis, needsClips, needsHistory, needsIdle, needsMedia, needsNotAnalyzing, needsAnyPick, needsClipsOrRange, needsSelection, needsStems } from "./guards";
 import { OK } from "./registry";
@@ -40,10 +38,10 @@ const needsPublish = (): Enabled => {
   return a.ok ? needsIdle() : a;
 };
 
-/** 開頭配樂要把後面往後推，主軌鎖著就做不到；中場只是墊在下面。 */
-const needsCue = (kind: CueKind): Enabled => {
+/** 配樂要把後面往後推，主軌鎖著就做不到。 */
+const needsCue = (): Enabled => {
   const a = needsMedia();
-  if (!a.ok || kind === "break") return a;
+  if (!a.ok) return a;
   return timelineOf(useProject.getState().activeMediaId!).tracks[0].locked ? { ok: false, why: "主軌鎖住了，先解鎖才能改" } : a;
 };
 
@@ -121,8 +119,8 @@ export const CORE_COMMANDS: Command[] = [
     section: "檔案",
     icon: FileInput,
     keywords: ["import", "davinci", "resolve", "premiere", "final cut", "xml", "drt", "timeline", "fcp"],
-    enabled: needsMedia,
-    run: () => void importTimeline(),
+    enabled: () => OK,
+    run: () => openDialog("importTimeline", {}),
   },
   { id: "file.publish", title: "上架台：寫標題、簡介、章節與貼文", group: "file", section: "交付", icon: PublishIcon, surfaces: ["menu", "palette", "toolbar"], keywords: ["publish", "shownotes", "上架", "文案", "標題", "簡介", "貼文", "封面"], enabled: needsPublish, run: () => void A.openPublish() },
   { id: "file.captions", title: "字幕與逐字稿（SRT / VTT / Markdown）", group: "file", section: "交付", icon: Captions, enabled: needsAnalysis, run: () => openDialog("captions") },
@@ -189,7 +187,7 @@ export const CORE_COMMANDS: Command[] = [
   { id: "edit.duplicate", title: "再放一份", group: "edit", section: "剪輯", icon: CopyPlus, shortcuts: ["Ctrl+D"], surfaces: ["menu", "palette", "context"], enabled: needsClipsOrRange, run: () => void T.duplicateSelected() },
   {
     id: "edit.moveTo",
-    title: "搬到…",
+    title: "搬移",
     group: "edit",
     section: "剪輯",
     icon: MoveVertical,
@@ -201,8 +199,11 @@ export const CORE_COMMANDS: Command[] = [
       return typeof runs === "string" ? { ok: false, why: runs } : s;
     },
     run: () => {
+      const s = useTimeline.getState();
+      // 正在挑位置的時候再按一次：不搬了
+      if (s.moving) return s.setMoving(false);
       useDock.getState().raise("transcript");
-      useTimeline.getState().setMoving(true);
+      s.setMoving(true);
     },
   },
   { id: "edit.trackUp", title: "移到上一條軌", group: "edit", section: "軌道", icon: ArrowUpToLine, shortcuts: ["Alt+Up"], enabled: needsClips, run: () => void T.moveToTrack(-1) },
@@ -385,8 +386,8 @@ export const CORE_COMMANDS: Command[] = [
     enabled: needsNotAnalyzing,
     run: () => A.recognize(),
   },
-  { id: "music.opening", title: "加開頭配樂", group: "edit", section: "聲音", icon: Music, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "opening", "intro", "片頭", "音樂"], checked: () => !!cueNow("opening"), enabled: () => needsCue("opening"), run: () => addCue("opening") },
-  { id: "music.break", title: "加中場配樂", group: "edit", section: "聲音", icon: Music4, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "break", "大哉問", "音樂"], checked: () => !!cueNow("break"), enabled: () => needsCue("break"), run: () => addCue("break") },
+  { id: "music.opening", title: "加開頭配樂", group: "edit", section: "聲音", icon: Music, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "opening", "intro", "片頭", "音樂"], checked: () => !!cueNow("opening"), enabled: () => needsCue(), run: () => addCue("opening") },
+  { id: "music.break", title: "加中場配樂", group: "edit", section: "聲音", icon: Music4, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "break", "大哉問", "音樂"], checked: () => !!cueNow("break"), enabled: () => needsCue(), run: () => addCue("break") },
   {
     id: "ai.music.introOutro",
     title: "加片頭 / 片尾音樂",
@@ -420,8 +421,10 @@ export const CORE_COMMANDS: Command[] = [
       else d.open("palette");
     },
   },
-  { id: "help.guide", title: "新手教學", group: "help", section: "說明", icon: GraduationCap, keywords: ["tutorial", "guide", "onboarding", "教學", "練習"], enabled: () => OK, run: () => openGuide() },
+  { id: "help.guide", title: "新手教學", group: "help", section: "說明", icon: GraduationCap, keywords: ["tutorial", "guide", "onboarding", "教學"], enabled: () => OK, run: () => openGuide() },
+  { id: "help.practice", title: "練習快捷鍵", group: "help", section: "說明", icon: Dumbbell, keywords: ["practice", "shortcuts", "練習", "練習場"], enabled: () => OK, run: () => openPractice() },
   { id: "help.shortcuts", title: "快捷鍵", group: "help", section: "說明", icon: Keyboard, shortcuts: ["F1", "Shift+/"], global: true, enabled: () => OK, run: () => openDialog("shortcuts") },
   { id: "help.report", title: "回報問題…", group: "help", section: "說明", icon: Bug, keywords: ["bug", "issue", "report", "feedback"], enabled: () => OK, run: () => openDialog("report") },
+  { id: "help.fix", title: "自己修 Bug…", group: "help", section: "說明", icon: Wrench, keywords: ["bug", "fix", "github", "pull request", "PR"], enabled: () => OK, run: () => openDialog("fixBug") },
   { id: "help.about", title: "關於", group: "help", section: "說明", icon: Info, enabled: () => OK, run: () => openDialog("about") },
 ];

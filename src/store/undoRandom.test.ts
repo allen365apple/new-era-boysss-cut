@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 04:56（台北時間）
+// 最後更新：2027-01-02 17:17（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：人剪、AI 剪、復原、拿回來、重新整理隨機排，復原一定要是真的、人做的不會悄悄不見
+// 修改摘要：重新整理也走變小再展開那一段
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const heard: Record<string, (e: { payload: unknown }) => void> = {};
@@ -21,6 +21,7 @@ import { cutRanges, restoreRange } from "../timeline/actions";
 import { canRedo, canUndo, installChat, offerOf, turnOf, useChat } from "./chat";
 import { useEdits, type Snapshot } from "./edits";
 import { pack, resume } from "./history";
+import { fullHistory, slimHistory } from "./historySlim";
 import { useOutline } from "./outline";
 import { useProject } from "./project";
 import { DEFAULT_SETTINGS, useSettings } from "./settings";
@@ -64,7 +65,7 @@ const reset = () => {
 
 /** 重新整理：剪輯從專案檔讀回來，復原紀錄從瀏覽器讀回來。 */
 const reload = (): boolean => {
-  const h = structuredClone(pack(M));
+  const h = fullHistory(structuredClone(slimHistory(pack(M))));
   const rec = JSON.parse(JSON.stringify(enrichAnalysis({}))) as Record<string, StoredAnalysis>;
   useEdits.setState({ past: [], future: [] });
   ed().clear(M);

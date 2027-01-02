@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:28（台北時間）
+// 最後更新：2027-01-02 14:07（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加：離線時被叫醒就馬上重試、等待歸零；第一次報到不等模型清單
+// 修改摘要：加測文案指定 AI、設定的那一家不能用時別家照寫、額度用完講是哪一家
 use super::*;
 use axum::extract::State as Ax;
 use axum::http::{HeaderMap, StatusCode};
@@ -106,21 +106,78 @@ fn only_known_work_is_accepted() {
 }
 
 #[test]
-fn only_chat_may_pick_a_model() {
+fn a_picked_model_must_be_on_the_menu() {
     assert!(read(chat(KEY)).is_some());
+    // 對話一定要指定，文案可以不指定
     assert!(read(task("chat", "chat")).is_none());
     assert!(read(with(chat(KEY), "lane", json!("quick"))).is_none());
-    assert!(read(with(task("generate", "write"), "pick", chat(KEY)["pick"].clone())).is_none());
+    for (purpose, lane) in [("generate", "write"), ("split_title", "quick")] {
+        assert!(read(task(purpose, lane)).unwrap().pick.is_none());
+        assert!(read(with(task(purpose, lane), "pick", chat(KEY)["pick"].clone())).unwrap().pick.is_some());
+    }
 
     let m = |id: &str, efforts: &[&str]| Model { id: id.into(), name: id.into(), efforts: efforts.iter().map(|e| e.to_string()).collect(), default_effort: None };
     let e = |id, problem, models| Engine { id, name: id, problem, limits: Vec::new(), models };
-    let menu = ChatMenu { engines: vec![e("claude", None, vec![m("m1", &["low"]), m("plain", &[])]), e("codex", Some(Problem::Login), vec![m("g1", &["low"])])], now: Pick::default() };
+    let menu = ChatMenu { engines: vec![e("claude", None, vec![m("m1", &["low"]), m("plain", &[])]), e("codex", Some(Problem::Login), vec![m("g1", &["low"])])], now: Pick::default(), shared: None };
     let ok = |engine: &str, model: &str, effort: &str| menu.allows(&Pick { engine: engine.into(), model: model.into(), effort: effort.into() });
     assert!(ok("claude", "m1", "low") && ok("claude", "plain", ""));
     // 不在清單、沒有那個強度、那一家沒登入，都不收
     for (a, b, c) in [("claude", "--dangerously-skip-permissions", "low"), ("claude", "m1", "max"), ("claude", "m1", ""), ("claude", "g1", "low"), ("codex", "g1", "low"), ("sh", "m1", "low"), ("", "", "")] {
         assert!(!ok(a, b, c), "{a} {b} {c}");
     }
+}
+
+#[test]
+fn only_claude_and_chatgpt_may_write() {
+    let e = |id, problem| Engine { id, name: id, problem, limits: Vec::new(), models: vec![Model { id: "m1".into(), name: "m1".into(), efforts: vec!["low".into()], default_effort: None }] };
+    let menu = |claude, codex| ChatMenu { engines: vec![e("claude", claude), e("codex", codex), e("antigravity", None)], now: Pick::default(), shared: None };
+    let pick = |engine: &str, model: &str| Pick { engine: engine.into(), model: model.into(), effort: "low".into() };
+    let m = menu(Some(Problem::Login), None);
+    let why = |lane, engine: &str, model: &str| m.refuse(lane, &pick(engine, model)).map(|f| f.kind);
+    for lane in [Lane::Write, Lane::Quick] {
+        assert_eq!(why(lane, "codex", "m1"), None);
+        assert_eq!(why(lane, "claude", "m1"), Some(FailKind::Login), "登出了");
+        for (a, b) in [("antigravity", "m1"), ("codex", "--yolo"), ("sh", "m1"), ("", "")] {
+            assert_eq!(why(lane, a, b), Some(FailKind::Failed), "{a} {b}");
+        }
+    }
+    // 對話照舊
+    assert_eq!((why(Lane::Chat, "antigravity", "m1"), why(Lane::Chat, "claude", "m1")), (None, Some(FailKind::Failed)));
+    assert!(m.can_write() && menu(None, Some(Problem::Missing)).can_write());
+    assert!(!menu(Some(Problem::Login), Some(Problem::Missing)).can_write(), "只剩 Gemini 不能寫");
+}
+
+#[test]
+fn a_used_up_plan_says_whose_it_is() {
+    let said = |kind| json!(Fail::new(kind, "x").by("codex"));
+    assert_eq!(said(FailKind::Limit), json!({ "kind": "limit", "message": "x", "engine": "codex" }));
+    assert_eq!(said(FailKind::Login), json!({ "kind": "login", "message": "x" }));
+}
+
+#[test]
+fn the_shared_api_is_listed_apart_and_says_why() {
+    let room = shared_ai::Room { limit_twd: 300, person_twd: 150, left_twd: 42, near: true, spent: false, resets_at: 9.0, models: vec![shared_ai::Model { id: "g".into(), name: "G".into() }] };
+    let menu = |problem: Option<&str>| {
+        let note = problem.map(|_| "原因");
+        let st = shared_ai::Status { on: true, problem: problem.map(Into::into), note, room: Some(room.clone()), ..Default::default() };
+        ChatMenu { shared: Shared::new(st), ..Default::default() }
+    };
+    assert!(Shared::new(shared_ai::Status::default()).is_none());
+    assert_eq!(ChatMenu::default().writes(), WRITERS);
+    let ok = menu(None);
+    assert!(ok.can_write() && ok.engines.is_empty() && ok.writes().contains(&"shared-gemini"));
+    let pick = |model: &str, effort: &str| Pick { engine: "shared-gemini".into(), model: model.into(), effort: effort.into() };
+    assert!(ok.refuse(Lane::Write, &pick("g", "")).is_none() && ok.refuse(Lane::Chat, &pick("g", "")).is_none());
+    assert_eq!(ok.refuse(Lane::Write, &pick("別的", "")).unwrap().kind, FailKind::Failed);
+    assert!(ok.refuse(Lane::Write, &pick("g", "high")).is_some());
+    for (p, shown, kind) in [("login", "code", FailKind::Login), ("mine", "spent", FailKind::Limit), ("off", "closed", FailKind::Failed), ("busy", "offline", FailKind::Failed)] {
+        let m = menu(Some(p));
+        assert_eq!((m.shared.as_ref().unwrap().problem, m.can_write()), (Some(shown), false));
+        let f = m.refuse(Lane::Write, &pick("g", "")).unwrap();
+        assert_eq!((f.kind, f.message.as_str(), f.engine.as_deref(), f.resets_at), (kind, "原因", Some("shared-gemini"), (kind == FailKind::Limit).then_some(9.0)));
+    }
+    let v = serde_json::to_value(&ok.shared).unwrap();
+    assert_eq!((&v["problem"], &v["left_twd"], &v["near"], &v["models"][0]), (&Value::Null, &json!(42), &json!(true), &json!({ "id": "g", "name": "G", "efforts": [], "default_effort": null })));
 }
 
 #[test]
@@ -374,6 +431,9 @@ struct Fake {
     /// 完整的選單一直問不到。
     no_menu: AtomicBool,
     dropped: Arc<AtomicBool>,
+    /// 設定裡選的那一家、選單上的 Claude 各有什麼問題。
+    set: Option<Problem>,
+    claude: Option<Problem>,
     /// 真的開程式來做（外面一層、裡面一層），兩個的編號寫在這個資料夾。
     #[cfg(unix)]
     real: Option<Scratch>,
@@ -391,7 +451,7 @@ impl Desk for Fake {
         self.busy.load(SeqCst)
     }
     async fn health(&self) -> Health {
-        Health { engine: "假", ..Default::default() }
+        Health { engine: "假", problem: self.set, ..Default::default() }
     }
     fn quotas(&self) -> Vec<Quota> {
         Vec::new()
@@ -401,7 +461,7 @@ impl Desk for Fake {
             std::future::pending::<()>().await;
         }
         let models = vec![Model { id: "m1".into(), name: "假".into(), efforts: vec!["low".into()], default_effort: None }];
-        ChatMenu { engines: vec![Engine { id: "claude", name: "假", problem: None, limits: Vec::new(), models }], now: Pick::default() }
+        ChatMenu { engines: vec![Engine { id: "claude", name: "假", problem: self.claude, limits: Vec::new(), models: models.clone() }, Engine { id: "antigravity", name: "假", problem: None, limits: Vec::new(), models }], now: Pick::default(), shared: None }
     }
     async fn answer(&self, t: Task, tell: Tell) -> Result<Answer, Fail> {
         let _flag = Flag(self.dropped.clone());
@@ -561,6 +621,28 @@ async fn stop_on_the_page_stops_the_ai() {
     }
 }
 
+/// 設定選了 Gemini（或那一家登出了），網頁指定 Claude 寫：照領、照寫。
+#[tokio::test]
+async fn another_ai_can_write_when_the_chosen_one_cannot() {
+    let job = with(task("generate", "write"), "pick", chat(KEY)["pick"].clone());
+    let r = rig(vec![job], Fake { set: Some(Problem::Engine), ..Default::default() }).await;
+    until("寫好了", || !r.site.results.lock().is_empty()).await;
+    assert_eq!(r.site.results.lock()[0]["text"], "答：題目");
+    let p = r.site.polls.lock().last().unwrap().clone();
+    assert_eq!((&p["status"]["problem"], &p["status"]["ready"], &p["status"]["chat"]["writes"]), (&json!("engine"), &json!(false), &json!(["claude", "codex"])));
+    // 在忙比「選的那一家不能用」優先：那時候真的哪一家都不寫
+    r.desk.busy.store(true, SeqCst);
+    until("說在忙", || r.site.polls.lock().last().is_some_and(|p| p["status"]["problem"] == "busy" && p["lanes"] == json!([]))).await;
+    r.task.abort();
+
+    // 兩家都不能寫：只領對話
+    let r = rig(vec![], Fake { set: Some(Problem::Login), claude: Some(Problem::Login), ..Default::default() }).await;
+    until("報到過", || r.site.polls.lock().len() >= 3).await;
+    let p = r.site.polls.lock().last().unwrap().clone();
+    assert_eq!((&p["status"]["problem"], &p["lanes"]), (&json!("login"), &json!(["chat"])));
+    r.task.abort();
+}
+
 /// 寫文案的工作領到了，剪輯台剛好開始忙：還在等的時候按停止，要馬上放掉，不能等到忙完。
 #[tokio::test]
 async fn stop_works_while_it_waits_for_the_editor() {
@@ -632,6 +714,30 @@ async fn hands_an_episode_over_and_says_where_to_look() {
     let api = Api::new(base.clone(), "ec_x".into()).unwrap();
     assert_eq!(hand_over(&api, &json!({ "srt": "字幕" })).await, Ok(format!("{base}?from=abc_DEF-123")));
     assert_eq!(seen.lock()[0]["srt"], "字幕");
+}
+
+#[tokio::test]
+async fn asks_what_was_changed_there() {
+    let app = Router::new().route(
+        "/api/connector/back",
+        post(|Json(b): Json<Value>| async move {
+            if b["id"] == "abc_DEF-123" {
+                (StatusCode::OK, Json(json!({ "episode_no": { "was": "70", "now": "71" }, "chapters": [] })))
+            } else {
+                (StatusCode::NOT_FOUND, Json(json!({ "error": "找不到這一集。" })))
+            }
+        }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = Url::parse(&format!("http://{}/", l.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await });
+    let api = Api::new(base, "ec_x".into()).unwrap();
+    assert_eq!(changed_there(&api, "abc_DEF-123").await.unwrap()["episode_no"]["now"], "71");
+    assert_eq!(changed_there(&api, "gone-gone").await, None, "那邊沒有這一集");
+    assert_eq!(changed_there(&api, "../../x").await, None, "奇怪的編號不送");
+    // 舊的工作台沒有這個網址
+    let (old, _) = site_that_says(StatusCode::OK, json!({})).await;
+    assert_eq!(changed_there(&Api::new(old, "ec_x".into()).unwrap(), "abc_DEF-123").await, None);
 }
 
 #[tokio::test]

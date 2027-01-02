@@ -1,11 +1,14 @@
-// 最後更新：2026-12-29 05:36（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：新增：打開時看 GitHub 上有沒有新的一版，按一下就換上（只有發給夥伴的版本會檢查）
+// 最後更新：2027-01-02 13:43（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：程式包裡放了「不更新」標記的那一份，不檢查更新、也不讓更新蓋掉
 //! 發給夥伴的版本怎麼更新：打開時問 GitHub「最新一版是哪一個」，比手上的新就告訴介面；
 //! 使用者按了更新，就跑跟第一次安裝同一支安裝程式，它會換掉程式再打開。
 //!
 //! 版本編號與下載來源都在編譯時寫好（`AICUT_BUILD`、`AICUT_UPDATE_REPO`），介面不能指定。
 //! 沒寫這兩樣的（自己編的、開發中的）不檢查也不能更新。
+//!
+//! 有人裝的是同一份程式、但自己改過設定，更新會整份蓋掉。那一份在程式包裡放一個 `no-update` 檔
+//! （Mac 在 `….app/Contents/Resources/`，其他系統跟主程式同一層），就不檢查也不能更新。
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -20,6 +23,8 @@ const BUILD: Option<&str> = option_env!("AICUT_BUILD");
 /// 只能在編譯時換，執行時換不了。
 const TEST_API: Option<&str> = option_env!("AICUT_UPDATE_API");
 const TEST_BASE: Option<&str> = option_env!("AICUT_UPDATE_BASE");
+/// 放了這個檔的那一份不更新。內容不看，有就算。
+const PIN: &str = "no-update";
 /// GitHub 回的那一筆 JSON 幾 KB；超過就不是我們要的。
 const MAX_BYTES: usize = 1024 * 1024;
 
@@ -37,8 +42,26 @@ fn valid_repo(repo: &str) -> bool {
     matches!(repo.split_once('/'), Some((a, b)) if ok(a) && ok(b))
 }
 
+/// 從哪裡更新、手上是哪一版。`at` = 正在跑的這一份裝在哪裡。
+fn source_of<'a>(repo: Option<&'a str>, build: Option<&'a str>, at: Option<&Path>) -> Option<(&'a str, &'a str)> {
+    if at.is_some_and(pinned) {
+        return None;
+    }
+    Some((repo.filter(|r| valid_repo(r))?, build.filter(|b| !b.trim().is_empty())?))
+}
+
 fn source() -> Option<(&'static str, &'static str)> {
-    Some((REPO.filter(|r| valid_repo(r))?, BUILD.filter(|b| !b.trim().is_empty())?))
+    source_of(REPO, BUILD, here().as_deref())
+}
+
+/// 看不到標記才算沒有；讀不到（權限之類）也當成有，寧可不更新，不要蓋掉。
+fn pinned(at: &Path) -> bool {
+    let dir = if cfg!(target_os = "macos") { at.join("Contents/Resources") } else { at.to_path_buf() };
+    dir.join(PIN).try_exists().unwrap_or(true)
+}
+
+fn here() -> Option<PathBuf> {
+    std::env::current_exe().ok().and_then(|e| installed_at(&e))
 }
 
 /// 版本編號最後那個數字（`cut-12` → 12）。
@@ -103,7 +126,7 @@ fn installed_at(exe: &Path) -> Option<PathBuf> {
 /// 所以要放它自己跑：不接輸出、不跟著這個程式一起結束。過程寫在 `log_dir/update.log`。
 pub fn apply(log_dir: &Path) -> AppResult<()> {
     let (repo, _) = source().ok_or_else(|| AppError::Invalid("這一版不能自動更新".into()))?;
-    let at = std::env::current_exe().ok().and_then(|e| installed_at(&e)).ok_or_else(|| AppError::Invalid("這一版不能自動更新".into()))?;
+    let at = here().ok_or_else(|| AppError::Invalid("這一版不能自動更新".into()))?;
     let base = TEST_BASE.map(str::to_string).unwrap_or_else(|| format!("https://github.com/{repo}/releases/latest/download"));
     let _ = std::fs::create_dir_all(log_dir);
     let log = std::fs::File::create(log_dir.join("update.log")).map_err(|e| AppError::Storage(format!("寫不了更新紀錄：{e}")))?;
@@ -173,7 +196,24 @@ mod tests {
     }
 
     #[test]
+    fn a_marked_copy_never_updates_and_others_still_do() {
+        let app = std::env::temp_dir().join(format!("aicut-pin-{}.app", uuid::Uuid::new_v4()));
+        let dir = if cfg!(target_os = "macos") { app.join("Contents/Resources") } else { app.clone() };
+        std::fs::create_dir_all(&dir).unwrap();
+        let from = |at: Option<&Path>| source_of(Some("someone/tool"), Some("cut-1"), at);
+        // 夥伴裝的：沒有標記，照常更新
+        assert_eq!(from(Some(&app)), Some(("someone/tool", "cut-1")));
+        assert_eq!(from(None), Some(("someone/tool", "cut-1")));
+        std::fs::write(dir.join(PIN), "").unwrap();
+        assert_eq!(from(Some(&app)), None);
+        let _ = std::fs::remove_dir_all(&app);
+    }
+
+    #[test]
     fn a_build_without_a_source_never_checks() {
+        assert_eq!(source_of(Some("someone/tool"), None, None), None);
+        assert_eq!(source_of(None, Some("cut-1"), None), None);
+        assert_eq!(source_of(Some("someone/tool"), Some(" "), None), None);
         // 測試是沒帶那兩個變數編的
         if source().is_none() {
             assert!(apply(Path::new("/nonexistent")).is_err());

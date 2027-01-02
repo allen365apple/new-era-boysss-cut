@@ -1,16 +1,18 @@
-// 最後更新：2027-01-02 04:46（台北時間）
+// 最後更新：2027-01-02 17:17（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：練習場的復原紀錄不留
-// 存在 IndexedDB：同一次寫入裡共用的物件只存一份，幾十步的時間軸不會變成幾十倍大。
+// 修改摘要：每一步只存差異，剪愈多刀也不會愈存愈慢
+// 存在 IndexedDB：每一步的時間軸只記跟前一步差在哪（historySlim.ts），存的時間不會隨著剪過幾刀變長。
 // 不進專案檔。放回去之前先對：開回來的剪輯跟紀錄裡哪一步之後的樣子一模一樣，才從那一步接；都對不上就不用。
 // 對的是「專案檔裡寫的」，不是「讀進來整理過的」：讀檔會補編號、去小數，整理過的跟紀錄永遠差一點。
 import { practicing } from "../guide/flag";
 import { linkNotes, notesOf } from "../journal/store";
+import { fullHistory, slimHistory, type SlimHistory } from "./historySlim";
 import { sideFrom, useEdits, type Kept, type Patch, type Snapshot } from "./edits";
 import type { Turn } from "./turns";
 
 /** 重新整理之後最多退得回這麼多步。更早的靠「回到舊版本」。 */
 export const KEEP_STEPS = 60;
+/** 等一下才寫，不是因為慢（寫一次約 2 毫秒）：拉拉桿、按著方向鍵一秒會改好幾十次，合成一次寫進硬碟。 */
 const SAVE_MS = 150;
 /** 留幾集的紀錄。 */
 const KEEP_FILES = 8;
@@ -165,14 +167,14 @@ const store = (x: IDBDatabase, mode: IDBTransactionMode) => x.transaction("histo
 /** 資料庫已經開著的話，這一行跑完就已經交給瀏覽器了：頁面正要關也來得及。 */
 function put(x: IDBDatabase, mediaId: string): IDBObjectStore {
   const s = store(x, "readwrite");
-  s.put(pack(mediaId));
+  s.put(slimHistory(pack(mediaId)));
   return s;
 }
 async function write(mediaId: string): Promise<void> {
   const s = put(await box(), mediaId);
   const all = await ask(s.getAllKeys());
   if (all.length <= KEEP_FILES) return;
-  const list = ((await ask(s.getAll())) as History[]).sort((a, b) => b.at - a.at);
+  const list = ((await ask(s.getAll())) as { mediaId: string; at: number }[]).sort((a, b) => b.at - a.at);
   for (const x of list.slice(KEEP_FILES)) s.delete(x.mediaId);
 }
 
@@ -186,7 +188,8 @@ export async function bringBack(mediaId: string, file: Partial<Snapshot> | undef
   if (typeof indexedDB === "undefined" || useEdits.getState().past.length) return;
   const was = nowOf(mediaId);
   try {
-    const h = (await ask(store(await box(), "readonly").get(mediaId))) as History | undefined;
+    const kept = (await ask(store(await box(), "readonly").get(mediaId))) as History | SlimHistory | undefined;
+    const h = kept && fullHistory(kept);
     const now = nowOf(mediaId);
     const moved = (Object.keys(was) as (keyof Snapshot)[]).some((k) => was[k] !== now[k]);
     if (h && !moved && !useEdits.getState().past.length) resume(h, [file ?? {}, was]);

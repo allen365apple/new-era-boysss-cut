@@ -1,8 +1,8 @@
-// 最後更新：2027-01-02 05:26（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：開頭的「試音」不當成精華
+// 修改摘要：加「離播放線最近的停頓」
 // 純函式，不碰 store。「放」本身在 tracks/cues.ts。
-import { cueOf, cutAt, placeBreak, placeOpening, type CueMusic, type CueRoom } from "../tracks/cues";
+import { cueOf, cutAt, placeMusic, type CueMusic, type CueRoom } from "../tracks/cues";
 import type { Derived } from "../tracks/derive";
 import { endOf, mainOf, type CueKind, type Timeline } from "../tracks/model";
 import { namedParts } from "../tracks/parts";
@@ -143,6 +143,26 @@ export function openingSpots(d: Derived, t: Transcript | undefined, parts: reado
 /** 指定的時間：挪到最近的停頓，不會切在字中間。 */
 export const spotHere = (d: Derived, t: Transcript | undefined, ms: number): CueSpot => spotAt(saidIn(d, t), ms, { title: "", score: 0, ...(ms < 1 ? { at: "start" as const } : {}) });
 
+/** 一句話講到一半停這麼久才算停頓，再短的只是換氣。 */
+const PAUSE_MS = 400;
+/** 停頓離播放線再遠就不算「這裡」了。 */
+const REACH_MS = 10_000;
+const farFrom = (r: CutRange, ms: number): number => Math.max(0, r.startMs - ms, ms - r.endMs);
+
+/**
+ * 播放線這裡：挪到最近的停頓（一句話的開頭，或講到一半停得夠久的地方），不把一句話切成兩半。
+ * quiet：還沒有逐字稿的時候，波形上安靜的地方。附近都沒有停頓，就放在兩個字中間。
+ */
+export function pauseSpot(d: Derived, t: Transcript | undefined, ms: number, quiet: readonly CutRange[] = []): CueSpot {
+  const said = saidIn(d, t);
+  const gaps = said.length ? said.flatMap((w, i): CutRange[] => (!i || w.first || w.startMs - said[i - 1].endMs >= PAUSE_MS ? [{ startMs: said[i - 1]?.endMs ?? 0, endMs: w.startMs }] : [])) : quiet;
+  const best = gaps.reduce<CutRange | null>((a, b) => (!a || farFrom(b, ms) < farFrom(a, ms) ? b : a), null);
+  const last = said[said.length - 1];
+  // 最後一個字之後：後面沒有講話了，就是播放線那裡
+  if (!best || farFrom(best, ms) > REACH_MS || (last && ms > last.endMs)) return { ...spotAt(said, ms, { title: "", score: 0 }), at: "playhead" };
+  return { atMs: Math.max(best.startMs, best.endMs), endMs: Math.min(best.startMs, best.endMs), title: "", at: best === gaps[0] && best.startMs <= 0 ? "start" : "playhead", score: 0 };
+}
+
 /** 離播放線最近的一句話開頭；沒有逐字稿就是播放線。 */
 function sentenceNear(said: readonly Said[], ms: number): number {
   let best = Infinity;
@@ -204,12 +224,15 @@ const BREAK_IN_MS = 500;
 const SAFE_MS = 30;
 
 /** 接點左右兩段可以補多長的淡化：只用沒有字的那一小段。沒有接點就不補。 */
-function roomAt(tl: Timeline, ms: number, spot: CueSpot, inMs: number): CueRoom {
+function roomAt(tl: Timeline, ms: number, spot: CueSpot, kind: CueKind): CueRoom {
   const list = mainOf(tl).clips;
   const k = list.findIndex((c) => Math.abs(c.startMs - ms) < 2);
   const [left, right] = [k > 0 ? list[k - 1] : undefined, k >= 0 ? list[k] : undefined];
   const fade = (id: string | undefined, max: number, free: number) => (id && Math.min(max, free - SAFE_MS) >= 20 ? { id, ms: Math.round(Math.min(max, free - SAFE_MS)) } : null);
-  return { out: fade(left?.id, OUT_MS, left ? endOf(left) - spot.endMs : 0), in: fade(right?.id, inMs, spot.atMs - ms) };
+  const quiet = spot.atMs - ms;
+  // 中場的新話題是在音樂裡慢慢進來：字前面留 0.1 秒就淡入半秒，留得更少就淡短一點，第一個字才聽得清楚
+  const into = kind === "break" ? fade(right?.id, BREAK_IN_MS, quiet * 5 + SAFE_MS) : fade(right?.id, IN_MS, quiet);
+  return { out: fade(left?.id, OUT_MS, left ? endOf(left) - spot.endMs : 0), in: into };
 }
 
 /** 兩段講話中間的接點：本來就剪過的用原來的，沒有就切在下一句前面一點點。 */
@@ -221,9 +244,11 @@ function seamIn(tl: Timeline, spot: CueSpot): number | null {
 
 /** 把配樂放到那個位置。一樣的時間軸進去、一樣的結果出來，預覽和真的放下去用同一份。 */
 export function placeCue(tl: Timeline, kind: CueKind, spot: CueSpot, music: CueMusic, trackName: string): Timeline {
+  if (spot.at === "start") return placeMusic(tl, kind, 0, music, { out: null, in: null }, trackName, { in: 0, out: spot.atMs });
   const seam = seamIn(tl, spot);
-  if (kind === "break") return placeBreak(tl, spot.atMs, music, seam === null ? { out: null, in: null } : roomAt(tl, seam, spot, BREAK_IN_MS), trackName);
-  if (spot.at === "start") return placeOpening(tl, 0, music, { out: null, in: null }, trackName, { in: 0, out: spot.atMs });
   const cut = seam === null ? cutAt(tl, Math.max((spot.endMs + spot.atMs) / 2, spot.atMs - 250)) : { tl, ms: seam };
-  return placeOpening(cut.tl, cut.ms, music, roomAt(cut.tl, cut.ms, spot, IN_MS), trackName, { in: cut.ms - spot.endMs, out: spot.atMs - cut.ms });
+  // 那裡本來就有自己留的空白：安靜只算到前一段結束，空白本身不算，不然音樂會提早蓋到前一句
+  const left = mainOf(cut.tl).clips.filter((c) => c.startMs < cut.ms - 1).pop();
+  const end = Math.min(cut.ms, left ? endOf(left) : 0);
+  return placeMusic(cut.tl, kind, cut.ms, music, { ...roomAt(cut.tl, cut.ms, spot, kind), cut: cut.tl !== tl }, trackName, { in: end - spot.endMs, out: spot.atMs - cut.ms });
 }

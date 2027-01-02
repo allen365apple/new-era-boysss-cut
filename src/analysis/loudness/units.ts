@@ -1,6 +1,6 @@
-// 最後更新：2026-12-26 05:45（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：改用多軌時間軸的資料
+// 修改摘要：找安靜處改成二分找起點
 // 響度平衡單元：每個保留段在 VAD 靜音處再切成 ≤ maxUnitMs 的小段，各自量測 / 套增益。單元不跨保留段。
 import type { Keep } from "../../tracks/derive";
 import type { VadRegion } from "../types";
@@ -12,11 +12,19 @@ export interface Unit {
   endMs: number;
 }
 
-/** 保留段內的 VAD 靜音（≥ minSilenceMs）中點，供切割。 */
-function silencePoints(vad: readonly VadRegion[], fromMs: number, toMs: number, minSilenceMs: number): number[] {
+/** 保留段內的 VAD 靜音（≥ minSilenceMs）中點，供切割。ends[i] 是 vad 前 i + 1 段裡最晚的結尾。 */
+function silencePoints(vad: readonly VadRegion[], ends: Float64Array, fromMs: number, toMs: number, minSilenceMs: number): number[] {
   const pts: number[] = [];
   let prevEnd = fromMs;
-  for (const r of vad) {
+  // 前面整批都在 fromMs 之前結束的直接跳過：保留段有好幾百個，不能每次從頭看
+  let first = 0;
+  for (let hi = vad.length; first < hi; ) {
+    const mid = (first + hi) >> 1;
+    if (ends[mid] <= fromMs) first = mid + 1;
+    else hi = mid;
+  }
+  for (let i = first; i < vad.length; i++) {
+    const r = vad[i];
     if (r.endMs <= fromMs) continue;
     if (r.startMs >= toMs) break;
     const s = Math.max(fromMs, prevEnd);
@@ -35,10 +43,12 @@ function silencePoints(vad: readonly VadRegion[], fromMs: number, toMs: number, 
  */
 export function splitUnits(keeps: readonly Keep[], vad: readonly VadRegion[], maxUnitMs = 15_000, minSilenceMs = 150, minUnitMs = 200): Unit[] {
   const out: Unit[] = [];
+  const ends = new Float64Array(vad.length);
+  vad.forEach((r, i) => (ends[i] = Math.max(r.endMs, i ? ends[i - 1] : 0)));
   for (const k of keeps) {
     const spans: { start: number; end: number }[] = [];
     let cur = k.srcStartMs;
-    const pts = silencePoints(vad, k.srcStartMs, k.srcEndMs, minSilenceMs);
+    const pts = silencePoints(vad, ends, k.srcStartMs, k.srcEndMs, minSilenceMs);
     let pi = 0;
     while (k.srcEndMs - cur > maxUnitMs) {
       // 找 cur+maxUnit 之前最後一個靜音點；沒有就硬切

@@ -1,13 +1,13 @@
-# 最後更新：2026-12-29 07:38（台北時間）
-# 誰幫忙的：Claude Code（Claude Fable 5.2）
-# 修改摘要：macOS 多開幾個系統介面：知道程式被切到前面、之前在用哪個程式
+# 最後更新：2027-01-02 14:33（台北時間）
+# 誰幫忙的：Claude Code（Claude Opus 5.6）
+# 修改摘要：共用 Gemini 的通行碼要算 PBKDF2：直接用 rustls 本來就帶著的 ring
 [package]
 name = "ai-podcast-cut"
 version = "0.136.1"
 description = "AI Podcast Cut — Smart podcast editing desktop tool"
 license = "MIT"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.89"
 
 [lib]
 name = "ai_podcast_cut_lib"
@@ -35,6 +35,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 # 媒體指紋（size ‖ 首尾 4 MiB）：同檔重開免重跑 ASR。
 blake3 = "1"
+# 通行碼的驗證值（PBKDF2）。rustls 本來就帶著它，沒有多裝東西。
+ring = "0.17"
 # Windows 路徑正規化不帶 \\?\ 前綴（ffmpeg / asset protocol 都吃不下 verbatim path）。
 dunce = "1"
 rand = "0.8"

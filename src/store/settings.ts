@@ -1,10 +1,13 @@
-// 最後更新：2026-12-29 01:09（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：設定多一欄：詞表的錯字寫法
+// 最後更新：2027-01-02 14:37（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：多一種 AI：共用的 Gemini 付費 API
 import { create } from "zustand";
 import { setFillerRules } from "../analysis/lexicon";
-import { api, errMessage, type AiModels, type AppPaths, type AppSettings, type ClaudeStatus, type FfmpegStatus, type LlmStatus } from "../api";
+import { api, errMessage, type AiModels, type AppPaths, type AppSettings, type ClaudeStatus, type FfmpegStatus, type LlmStatus, type SharedAi } from "../api";
 import { isApiBackendId, LLM_BACKENDS } from "../llm/presets";
+import { t } from "../i18n";
+import { toast } from "../ui";
+import { SHARED_ID, SHARED_MODEL, SHARED_NAME } from "../llm/shared";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   ffmpeg_path: null,
@@ -18,6 +21,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   llm_anthropic_model: "claude-sonnet-5",
   llm_openai_base_url: "https://api.openai.com/v1",
   llm_openai_model: "",
+  shared_ai_model: "",
   assistant_skills: [],
   assistant_skills_on: [],
   // 新安裝預設走本機辨識：ttls 是作者自架的伺服器，新使用者拿不到金鑰
@@ -53,6 +57,8 @@ interface SettingsStore {
   agy: ClaudeStatus | null;
   /** HTTP AI 後端的狀態（key = "anthropic-api" / "openai-api"）。不開 process，隨時可重探。 */
   llm: Record<string, LlmStatus>;
+  /** 共用的 Gemini 付費 API：能不能用、還剩多少。 */
+  shared: SharedAi | null;
   /** 各家能用的模型（ChatGPT、Gemini）。打開選單時才問。 */
   models: Record<string, AiModels>;
   /** 正在幫忙安裝或登入哪一家。選單關掉也會繼續。 */
@@ -71,6 +77,8 @@ interface SettingsStore {
   connectAi: (backend: string) => Promise<void>;
   /** 重探一個 HTTP 後端（改完 Base URL / 金鑰 / 模型之後呼叫）。 */
   probeLlm: (kind: string) => Promise<void>;
+  probeShared: () => Promise<void>;
+  setShared: (st: SharedAi) => void;
 }
 
 export const useSettings = create<SettingsStore>((set, get) => ({
@@ -83,6 +91,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   codex: null,
   agy: null,
   llm: {},
+  shared: null,
   models: {},
   setup: null,
   setupError: null,
@@ -124,6 +133,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     if (backend === "codex") void get().probeCodex();
     if (backend === "antigravity") void get().probeAgy();
     if (isApiBackendId(backend)) void get().probeLlm(backend);
+    if (backend === SHARED_ID) void get().probeShared();
   },
   probeCodex: async () => {
     set({ codex: await api.codexDetect().catch(() => null) });
@@ -137,7 +147,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       const m = await api.aiModels(b).catch(() => null);
       if (m?.models.length) set({ models: { ...get().models, [b]: m } });
     });
-    await Promise.all([claude, get().probeCodex(), get().probeAgy(), ...models, ...LLM_BACKENDS.map((b) => get().probeLlm(b))]);
+    await Promise.all([claude, get().probeCodex(), get().probeAgy(), get().probeShared(), ...models, ...LLM_BACKENDS.map((b) => get().probeLlm(b))]);
   },
   connectAi: async (backend) => {
     if (get().setup) return;
@@ -163,19 +173,35 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     const st = await api.llmStatus(kind).catch(() => null);
     if (st) set({ llm: { ...get().llm, [kind]: st } });
   },
+  probeShared: async () => {
+    const st = await api.sharedAiStatus().catch(() => null);
+    if (st) get().setShared(st);
+  },
+  setShared: (st) => {
+    const { shared: was, s } = get();
+    if (st.room?.near && !st.room.spent && s.agent_backend === SHARED_ID && !was?.room?.near) toast.info(t("這個 API 這個月只剩 NT${left}，用完就會停。有自己的訂閱的話先換過去。", { left: st.room.left_twd }));
+    const models = st.room?.models.map((m) => ({ ...m, efforts: [], default_effort: null }));
+    set({ shared: st, ...(models?.length ? { models: { ...get().models, [SHARED_ID]: { models, model: null, effort: null } } } : {}) });
+  },
 }));
 
-export type AiState = "ready" | "login" | "missing" | "unset" | "checking";
+/** `blocked`：接好了，但現在不能用（額度用完、連不上、停用）。 */
+export type AiState = "ready" | "login" | "missing" | "unset" | "checking" | "blocked";
 
 /** 這個 AI 現在能不能用。 */
-export function aiState(backend: string, st: Pick<SettingsStore, "claude" | "codex" | "agy" | "llm">): AiState {
+export function aiState(backend: string, st: Pick<SettingsStore, "claude" | "codex" | "agy" | "llm" | "shared">): AiState {
+  if (backend === SHARED_ID) {
+    const p = st.shared?.problem;
+    if (!st.shared) return "checking";
+    return !st.shared.on ? "blocked" : !p ? "ready" : ["login", "wrong", "locked"].includes(p) ? "login" : "blocked";
+  }
   if (isApiBackendId(backend)) return st.llm[backend]?.ready ? "ready" : "unset";
   const cli = backend === "codex" ? st.codex : backend === "antigravity" ? st.agy : st.claude;
   if (!cli) return "checking";
   return !cli.installed ? "missing" : cli.logged_in ? "ready" : "login";
 }
 
-const AI_NAME: Record<string, string> = { claude: "Claude", codex: "ChatGPT", antigravity: "Gemini" };
+const AI_NAME: Record<string, string> = { claude: "Claude", codex: "ChatGPT", antigravity: "Gemini", [SHARED_ID]: SHARED_NAME };
 
 export function aiName(backend: string): string {
   return AI_NAME[backend] ?? "API 金鑰";
@@ -192,9 +218,9 @@ export function agentBackend(): string {
   return useSettings.getState().s.agent_backend || "claude";
 }
 
-/** 目前後端是 HTTP API 供應商嗎。 */
+/** 走 HTTP 的：對話記在後端的記憶體裡，工具迴圈也在後端跑。共用的 Gemini 付費 API 也是。 */
 export function isApiBackend(backend = agentBackend()): boolean {
-  return isApiBackendId(backend);
+  return isApiBackendId(backend) || backend === SHARED_ID;
 }
 
 /**
@@ -229,6 +255,7 @@ export function modelLabel(): string {
   const b = s.agent_backend || "claude";
   if (b === "anthropic-api") return s.llm_anthropic_model || "anthropic-api";
   if (b === "openai-api") return s.llm_openai_model || "openai-api";
+  if (b === SHARED_ID) return s.shared_ai_model || SHARED_MODEL;
   if (b === "codex" || b === "antigravity") return b;
   return s.claude_model || "sonnet";
 }

@@ -1,16 +1,19 @@
-// 最後更新：2027-01-02 05:32（台北時間）
+// 最後更新：2027-01-02 20:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：照第一輪盲測改：教框字剪聲音；第一章真的是試音才圈剪刀；聽寫時寫跑了多久；輸出完關掉視窗就算走完
-import { AudioLines, Bot, Captions, Keyboard, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
+// 修改摘要：放錄音之前先問剪過了沒，剪過的從時間軸檔開始；配樂那課講明音樂已經內建
+import { AudioLines, Bot, Captions, Keyboard, LifeBuoy, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
+import { REPORT_SAY } from "../assistant/starters";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
 import { shuttle } from "../commands/appActions";
 import { seek, pause, isPlaying } from "../engine/player";
 import { t } from "../i18n";
+import { useChat } from "../store/chat";
 import { useCuePlace } from "../store/cuePlace";
-import { useDialogs } from "../store/dialogs";
+import { openDialog, useDialogs, type DialogId } from "../store/dialogs";
 import { docked, useDock, type PanelId } from "../store/dock";
 import { useEdits, type Patch } from "../store/edits";
+import { useIntake } from "../store/intake";
 import { useJobs } from "../store/jobs";
 import { outlineOf } from "../store/outline";
 import { usePlayback } from "../store/playback";
@@ -30,8 +33,9 @@ import { setLap } from "../tracks/ops";
 import { ExportIcon } from "../ui/actionIcons";
 import { XfadeIcon } from "../ui/icons";
 import { sourceMs } from "../tracks/current";
+import { useDrill, type Drill } from "./drill";
 import { practiceMedia } from "./practice";
-import type { Road } from "./progress";
+import { useGuide, type Road } from "./progress";
 import type { Box, Side } from "./place";
 import { glide, press, wait } from "./show";
 import { isSoundcheck } from "./material";
@@ -44,6 +48,9 @@ type Spot = Element | Box | null;
 export interface Base {
   /** 復原清單那時候最上面的那一筆。 */
   top: Patch | undefined;
+  /** 準備好的時候有幾筆（enter 自己剪的也算進去）。 */
+  len: number;
+  at: number;
   note: unknown;
 }
 
@@ -59,9 +66,11 @@ export interface Step {
   /** 卡片靠著誰，沒有就是 at。 */
   by?: () => Spot;
   side?: Side;
-  /** 進這一步先準備好。回傳的東西之後給 done 比。 */
-  enter?: () => unknown;
-  done: (b: Base) => boolean;
+  /** 進這一步先準備好。回傳的東西之後給 done 比。rep：同一步第幾次（從 0 算）。 */
+  enter?: (rep: number) => unknown;
+  done: (b: Base, rep: number) => boolean;
+  /** 練快捷鍵：卡片上畫大鍵帽，要用鍵盤按、按好幾次。 */
+  drill?: Drill;
   /** 看完按一下就好的那種：按鈕上的字。 */
   next?: string;
   /** 機器在做，等它。 */
@@ -69,11 +78,15 @@ export interface Step {
   /** 做一次給他看。做完會自己退回去。 */
   demo?: () => Promise<void>;
   /** demo 動到的不是剪輯的話，怎麼退。 */
-  back?: () => void;
+  back?: (rep: number) => void;
+  /** 卡片裡畫一張示範用的回報卡片（按不動，不會送出）。 */
+  sample?: boolean;
+  /** 幾條路選一條：卡片上一條一顆按鈕。 */
+  choices?: { id: string; label: string; go: () => void }[];
   /** 可以只跳過這一步。 */
   skip?: boolean;
-  /** 剪到一半的地方：可以先去練習場，或把教學收起來慢慢剪。 */
-  extra?: "practice";
+  /** 剪到一半的地方：可以把教學收起來慢慢剪。 */
+  slow?: boolean;
 }
 
 export interface Lesson {
@@ -88,6 +101,8 @@ export interface Lesson {
   /** 來之前就做好了。 */
   already?: () => boolean;
   start?: () => void;
+  /** 這一課做完先停下來給總整理，不直接接下一課。 */
+  end?: boolean;
   steps: () => Step[];
 }
 
@@ -121,6 +136,7 @@ const trimmed = (b: Base, end: "head" | "tail") =>
 const key = (cmd: string, n = 0) => `⟦${formatShortcut(command(cmd)?.shortcuts?.[n] ?? "")}⟧`;
 /** 鍵盤上印的是 Delete，不是 ⌦；兩顆刪除鍵按哪顆都行。 */
 const DEL = "⟦Delete⟧";
+const shortcut = (cmd: string) => command(cmd)?.shortcuts?.[0] ?? "";
 const keyName = (cmd: string, n = 0) => formatShortcut(command(cmd)?.shortcuts?.[n] ?? "");
 
 /** 播放線放到第 i 段的幾分之幾。 */
@@ -165,26 +181,37 @@ const FIRST: Lesson[] = [
     icon: Mic,
     name: () => t("放錄音"),
     live: true,
-    start: () => useUi.getState().setAiOpen(false),
+    start: () => {
+      useUi.getState().setAiOpen(false);
+      way = null;
+    },
     steps: () => [
       {
-        id: "record.add",
-        title: t("把錄音拖進來"),
-        text: t("也可以點一下選檔。分成好幾段錄的，一起選，會接成一個。"),
-        at: () => el("[data-testid=timeline-empty] [data-zone=voice] > *") ?? el("[data-testid=timeline-empty] [data-zone=voice]"),
+        id: "record.ask",
+        title: t("這集剪過了嗎？"),
+        at: () => null,
+        by: () => el("[data-testid=timeline-empty] [data-zone=voice]"),
         side: "top",
-        done: () => !!id(),
+        choices: [
+          { id: "raw", label: t("只有錄音檔，還沒剪"), go: () => void (way = "raw") },
+          {
+            id: "cut",
+            label: t("在 DaVinci 或別的軟體剪了一些"),
+            go: () => {
+              way = "cut";
+              openDialog("importTimeline", {});
+            },
+          },
+        ],
+        done: () => {
+          // 自己把時間軸檔拖進來的，也算選了那條路
+          if (shown("importTimeline")) way = "cut";
+          // 匯入的視窗關掉了、什麼都沒放進來：回來再問一次
+          if (way === "cut" && !shown("importTimeline") && !placed() && !useIntake.getState().running) way = null;
+          return way !== null || !!id() || useIntake.getState().running > 0;
+        },
       },
-      {
-        id: "record.more",
-        title: takes()?.takes === "missing" ? t("好像少了幾段") : t("同一場還有別段嗎？"),
-        text: takes()?.takes === "missing" ? t("從這裡把少的那幾段加進來，會接在對的位置。") : t("有就從這裡加，會自動接在後面。"),
-        at: () => el("[data-testid=add-take]"),
-        side: "right",
-        next: t("沒有了"),
-        // 沒有這顆按鈕、或已經接好幾段了，就不用問
-        done: () => !el("[data-testid=add-take]") || (takes()?.takes === "joined" && takes()?.busy === undefined),
-      },
+      ...(way === "cut" ? importSteps() : rawSteps()),
     ],
   },
   {
@@ -252,19 +279,23 @@ const FIRST: Lesson[] = [
     live: true,
     can: () => !!transcript() || !id(),
     start: () => {
-      snipped = false;
+      snipped = heard = nudged = false;
       picked = null;
+      old = new Set(past());
+      stale = openBar();
     },
     steps: () => [
       {
         id: "cut.pick",
-        title: t("框一句不要的話"),
-        text: t("在逐字稿上按住拖過去，跟選文件的字一樣。"),
-        // 不圈哪一句：圈了會以為就是要剪那一句
+        title: t("框起不要的幾個字"),
+        text: t("按住滑過去就好，例如「那個」「然後」。整句也可以。"),
+        // 不圈哪幾個字：圈了會以為就是要剪那裡
         at: () => null,
         by: () => el('[data-panel="transcript"]'),
         side: "right",
         done: (b) => snipped || useTimeline.getState().words !== null || cutIn(b),
+        demo: frameWords,
+        back: () => useTimeline.getState().clearSelection(),
       },
       {
         id: "cut.go",
@@ -278,7 +309,7 @@ const FIRST: Lesson[] = [
         side: "bottom",
         done: (b) => (snipped ||= cutIn(b)),
       },
-      { id: "cut.back", title: t("劃掉的字就是剪掉的"), text: t("後悔了，點它一下再按「放回來」，或按 {k}。", { k: key("edit.undo") }), at: struck, side: "bottom", next: t("知道了"), done: () => false },
+      ...joinSteps(),
     ],
   },
   {
@@ -292,7 +323,7 @@ const FIRST: Lesson[] = [
       {
         id: "sound.auto",
         title: t("按這顆就好"),
-        text: t("下面那些都不用動，它聽完整集會幫你調。"),
+        text: t("下面那些先不用動，它聽完整集會幫你調。"),
         at: () => el("[data-testid=sound-auto]"),
         side: "left",
         enter: () => raise("tools"),
@@ -301,6 +332,22 @@ const FIRST: Lesson[] = [
         done: () => tuned() && useSound.getState().step === null,
       },
       { id: "sound.hear", title: t("調好了"), text: t("按 {k} 播放，邊聽邊換「處理前」「處理後」。", { k: key("playback.toggle") }), at: () => byText('[data-panel="tools"]', t("處理前"))?.parentElement ?? null, side: "left", next: t("知道了"), done: () => false },
+      // 逐段平衡關著的時候拉不動，就不教這一步
+      ...(useProject.getState().leveling || !tuned()
+        ? [
+            {
+              id: "sound.lift",
+              title: t("小聲的地方還是太小聲？"),
+              text: t("按 {k} 播放，把「小聲拉大」往右拉。", { k: key("playback.toggle") }),
+              at: () => el("[data-testid=sound-range]"),
+              side: "left" as const,
+              // 停在「處理前」的話，拉了聽不出差別
+              enter: () => (raise("tools"), useSound.setState({ dry: false })),
+              next: t("這樣就好"),
+              done: () => false,
+            },
+          ]
+        : []),
     ],
   },
   {
@@ -311,8 +358,8 @@ const FIRST: Lesson[] = [
     live: true,
     can: () => !!command("music.opening"),
     steps: () => [
-      placing("opening") ?? { id: "music.opening", title: t("按「開頭」，加片頭音樂"), text: t("會放在正片前面，音量也調好了。"), at: () => cueButton("opening"), side: "top", skip: true, done: () => cue("opening") },
-      placing("break") ?? { id: "music.break", title: t("按「中場」，加中間的音樂"), text: t("換話題的地方，用音樂隔開。"), at: () => cueButton("break"), side: "top", skip: true, done: () => cue("break") },
+      placing("opening") ?? { id: "music.opening", title: t("按「開頭」，加片頭音樂"), text: t("音樂已經內建，按一下就加好，不用自己找檔案。"), at: () => cueButton("opening"), side: "top", skip: true, enter: toFront, done: () => cue("opening") },
+      placing("break") ?? { id: "music.break", title: t("按「中場」，加中間的音樂"), text: t("這段也內建好了，會幫你找換話題的地方。"), at: () => cueButton("break"), side: "top", skip: true, enter: toFront, done: () => cue("break") },
     ],
   },
   {
@@ -327,15 +374,123 @@ const FIRST: Lesson[] = [
       exported = false;
     },
     steps: () => [
-      { id: "export.open", title: t("剪好了，按輸出"), text: t("不急，想再剪就慢慢剪，這裡會等你。"), at: () => el('[data-cmd="file.export"]'), side: "bottom", extra: "practice", done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
+      { id: "export.open", title: t("剪好了，按輸出"), at: () => el('[data-cmd="file.export"]'), side: "bottom", slow: true, done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
       { id: "export.go", title: t("照預設就好"), text: t("聲音和字幕會一起存好。"), at: () => el("[data-testid=render-go]"), by: () => el("[data-testid=render-go]") ?? el("[data-testid=render-busy]"), side: "right", busy: () => (working("render") ? { title: t("正在輸出"), text: t("等一下就好。"), pct: working("render")!.pct } : null), done: () => (exported ||= !!el("[data-testid=render-open]")) },
       // 沒有逐字稿就沒有上架那顆按鈕，改指檔案在哪裡
       !el("[data-testid=render-publish]") && el("[data-testid=render-open]")
-        ? { id: "export.publish", title: t("檔案在這裡"), text: t("想寫標題和簡介，先做逐字稿，再去上架台。"), at: () => el("[data-testid=render-open]"), side: "top", next: t("完成"), done: closed }
-        : { id: "export.publish", title: t("接著去上架台"), text: t("在那裡寫標題、簡介和貼文。"), at: () => el("[data-testid=render-publish]"), side: "top", next: t("完成"), done: closed },
+        ? { id: "export.publish", title: t("檔案在這裡"), text: t("想寫標題和簡介，先做逐字稿，再去上架台。"), at: () => el("[data-testid=render-open]"), side: "bottom", next: t("知道了"), done: closed }
+        : { id: "export.publish", title: t("接著去上架台"), text: t("在那裡寫標題、簡介和貼文。"), at: () => el("[data-testid=render-publish]"), side: "bottom", next: t("知道了"), done: closed },
     ],
   },
+  {
+    id: "help",
+    road: "first",
+    icon: LifeBuoy,
+    name: () => t("遇到問題"),
+    live: true,
+    start: () => {
+      asked = formed = fixing = false;
+    },
+    steps: helpSteps,
+  },
 ];
+
+// ---- 放錄音：只有錄音檔，或從剪到一半的時間軸檔開始 ----
+
+/** 他說剪過了沒。還沒說是 null。 */
+let way: "raw" | "cut" | null = null;
+const placed = () => !!id() && !useIntake.getState().running;
+const getting = () => (useIntake.getState().running ? { title: t("錄音收到了"), text: t("正在準備，馬上就好。"), pct: null } : null);
+
+/** 視窗裡自己有寫要做什麼，這裡只指下一個要按的。 */
+function importSteps(): Step[] {
+  const box = el("[data-testid=import-timeline]");
+  const by = () => el("[data-testid=import-timeline]")?.closest("[role=dialog]") ?? null;
+  const [missing, odd] = [Number(box?.dataset.missing ?? 0), Number(box?.dataset.odd ?? 0)];
+  const ready = () => !!el("[data-testid=import-go]");
+  return [
+    { id: "record.pick", title: t("選你剪到一半的時間軸檔"), text: t("還沒匯出的話，照視窗裡的三步做。"), at: () => el("[data-testid=import-pick]"), by, side: "right", done: () => ready() || placed() || !!getting() },
+    missing && el("[data-testid=import-folder]")
+      ? { id: "record.bring", title: t("還缺幾個錄音檔"), text: box?.dataset.some === undefined ? t("選它們在的資料夾。換過電腦、放在外接硬碟都沒關係。") : t("選它們在的資料夾。真的找不到，就「先匯入找到的」。"), at: () => el("[data-testid=import-folder]"), by, side: "right", busy: getting, done: placed }
+      : odd
+        ? { id: "record.bring", title: t("有檔案長度不一樣"), text: t("可能選到別的檔。按「選檔案」換一個，確定是它就「還是匯入」。"), at: () => el("[data-testid=import-file]"), by, side: "right", busy: getting, done: placed }
+        : { id: "record.bring", title: t("錄音都找到了，按匯入"), text: t("帶得過來、帶不過來的都列在這裡。"), at: () => el("[data-testid=import-go]"), by, side: "right", busy: getting, done: placed },
+  ];
+}
+
+function rawSteps(): Step[] {
+  return [
+    {
+      id: "record.add",
+      title: t("把錄音拖進來"),
+      text: t("也可以點一下選檔。分成好幾段錄的，一起選，會接成一個。"),
+      at: () => el("[data-testid=timeline-empty] [data-zone=voice] > *") ?? el("[data-testid=timeline-empty] [data-zone=voice]"),
+      side: "top",
+      // 已經放進來、還在處理：不要再叫他拖一次
+      busy: getting,
+      done: placed,
+    },
+    {
+      id: "record.more",
+      title: takes()?.takes === "missing" ? t("好像少了幾段") : t("同一場還有別段嗎？"),
+      text: takes()?.takes === "missing" ? t("從這裡把少的那幾段加進來，會接在對的位置。") : t("有就從這裡加，會自動接在後面。"),
+      at: () => el("[data-testid=add-take]"),
+      side: "right",
+      next: t("沒有了"),
+      // 沒有這顆按鈕、或已經接好幾段了，就不用問
+      done: () => !el("[data-testid=add-take]") || (takes()?.takes === "joined" && takes()?.busy === undefined),
+    },
+  ];
+}
+
+// ---- 遇到問題 ----
+
+/** 選過「回報 Bug」了、打開過回報視窗了、打開過「自己修 Bug」了。之後關掉也不倒退。 */
+let asked = false;
+let formed = false;
+let fixing = false;
+const draft = () => (id() ? (useChat.getState().drafts[id()!] ?? "") : "");
+const chose = () => (asked ||= draft().includes(t(REPORT_SAY)));
+const shown = (d: DialogId) => useDialogs.getState().isOpen(d);
+/** ☰ → 說明 裡的某一項：選單開到哪，就亮哪。 */
+const inHelp = (cmd: string) => el(`[data-cmd="${cmd}"]`) ?? byText("[role=menu]", t("說明")) ?? el("[data-testid=menubar]");
+
+/**
+ * 先教回報，再教自己修。接了 AI 的從常用指令，沒接的從「說明」選單。
+ * 都停在送出之前：這一課裡就算按了送出，report/send.ts 也會擋下來。
+ */
+function helpSteps(): Step[] {
+  // 沒有開錄音的時候，AI 窗格裡沒有常用指令
+  const ai = aiReady() && !!id();
+  const report: Step[] = ai
+    ? [
+        { id: "help.open", title: t("遇到問題，跟 AI 說"), text: t("哪裡壞了、怪怪的，都可以。"), at: () => el("[data-testid=ai-toggle]"), side: "bottom", done: () => chose() || useUi.getState().aiOpen },
+        { id: "help.cmds", title: t("打開「常用指令」"), at: () => el("[data-testid=ai-commands]"), side: "left", done: () => chose() || !!el('[data-cmd="ai.report"]') },
+        { id: "help.pick", title: t("選「回報 Bug」"), at: () => el('[data-cmd="ai.report"]'), side: "left", done: chose },
+        { id: "help.report", title: t("寫一句，它會整理成這樣"), text: t("你看過、按「送出」才會送。送出後是公開的，誰都看得到。這次先不用送。"), at: () => el("[data-ai-box]"), side: "left", sample: true, next: t("知道了"), done: () => false },
+      ]
+    : [
+        { id: "help.menu", title: t("遇到問題就回報"), text: t("☰ → 說明 →「回報問題…」"), at: () => inHelp("help.report"), side: el("[role=menu]") ? "right" : "bottom", done: () => (formed ||= shown("report")) },
+        { id: "help.report", title: t("寫一句發生什麼事"), text: t("按「送出」才會送。送出後是公開的，誰都看得到。這次先不用送。"), at: () => el("[data-testid=report-title]"), by: () => el("[data-testid=report-title]")?.closest("[role=dialog]") ?? null, side: "right", next: t("知道了"), done: () => formed && !shown("report") },
+      ];
+  const fix: Step = {
+    id: "help.fix",
+    title: t("想自己修，也可以"),
+    text: ai ? t("再打開「常用指令」，選「自己修 Bug」。不想就跳過。") : t("☰ → 說明 →「自己修 Bug…」。不想就跳過。"),
+    at: () => (ai ? (el('[data-cmd="ai.fix"]') ?? el("[data-testid=ai-commands]") ?? el("[data-testid=ai-toggle]")) : inHelp("help.fix")),
+    side: ai ? "left" : el("[role=menu]") ? "right" : "bottom",
+    skip: true,
+    enter: () => {
+      // 練習留下來的收乾淨：回報視窗關掉，輸入框裡沒改過的那一段拿掉
+      useDialogs.getState().close("report");
+      const say = t(REPORT_SAY);
+      if (id() && draft().endsWith(say)) useChat.getState().setDraft(id()!, draft().slice(0, -say.length).trimEnd());
+    },
+    done: () => (fixing ||= shown("fixBug")),
+  };
+  const copy: Step = { id: "help.copy", title: t("整段複製，貼給你的 AI"), text: t("貼到 Claude Code 或 Codex。修好你試過，它才會送出去。"), at: () => el("[data-testid=fix-copy]"), by: () => el("[data-testid=fix-copy]")?.closest("[role=dialog]") ?? null, side: "right", next: t("完成"), done: () => fixing && !shown("fixBug") };
+  return useGuide.getState().acks.includes("help.fix") && !fixing ? [...report, fix] : [...report, fix, copy];
+}
 
 /** 第一章是開錄前的試音：它的剪刀。是正片的開場就沒有。 */
 const soundcheck = () => {
@@ -345,21 +500,115 @@ const soundcheck = () => {
 /** 這次輸出成功過了；之後把視窗關掉、或按了「去上架」，就是做完，不要倒退回「按輸出」。 */
 let exported = false;
 const closed = () => exported && !el("[data-testid=render-open]");
-/** 這一課剪過一句了；按復原放回來也算學會，不用重來。 */
+/** 這一課剪過字了；按復原放回來也算學會，不用重來。 */
 let snipped = false;
-/** 剛剛框的那一句從哪裡開始（錄音上的毫秒）。 */
+/** 按過播放聽接點了、按過小箭頭了。 */
+let heard = false;
+let nudged = false;
+/** 開始之前就有的：再做一次的時候，上次挪過的、上次點開的都不算。 */
+let old = new Set<Patch>();
+let stale: string | null = null;
+/** 剛剛框的那幾個字從哪裡開始（錄音上的毫秒）。 */
 let picked: number | null = null;
-/** 剛剛剪掉的那幾個字。 */
-const struck = (): Element | null => {
+/** 逐字稿裡現在看得到的，捲到外面的不算。 */
+const onPage = (q: string): HTMLElement[] => {
   const box = el("[data-testid=transcript]")?.getBoundingClientRect();
-  const words = transcript()?.words ?? [];
-  const marks = [...document.querySelectorAll<HTMLElement>("[data-testid=transcript] [data-cut]")].filter((x) => {
+  if (!box) return [];
+  return [...document.querySelectorAll<HTMLElement>(`[data-testid=transcript] ${q}`)].filter((x) => {
     const r = x.getBoundingClientRect();
-    return box && r.width > 0 && r.top >= box.top && r.bottom <= box.bottom;
+    return r.width > 0 && r.top >= box.top && r.bottom <= box.bottom;
   });
+};
+/** 剛剛剪掉的那幾個字收成的記號。 */
+const struck = (): HTMLElement | null => {
+  const words = transcript()?.words ?? [];
+  const marks = onPage("[data-cut]");
   return marks.filter((x) => (words[Number(x.dataset.cut)]?.startMs ?? 0) <= (picked ?? Infinity)).pop() ?? marks[0] ?? null;
 };
+/** 記號點開之後，下面那一列：聽接點、小箭頭、放回來。 */
+const bar = () => onPage("[data-cutbar]")[0] ?? null;
+const openBar = () => document.querySelector<HTMLElement>("[data-testid=transcript] [data-cutbar]")?.dataset.cutbar ?? null;
+const barOpen = () => {
+  const now = openBar();
+  // 上次那一列收起來過了：之後再點開就是這次點的
+  if (now !== stale) stale = null;
+  return now !== null && now !== stale;
+};
+/** 從第一個小箭頭到最後一個。 */
+const arrows = (): Box | null => {
+  const all = [...(bar()?.querySelectorAll("[data-nudge]") ?? [])].map((x) => x.getBoundingClientRect());
+  return all.length ? { left: all[0].left, top: all[0].top, width: all[all.length - 1].right - all[0].left, height: all[0].height } : null;
+};
 
+/** 剪完之後：點開記號，聽接得順不順，再用小箭頭挪一下。 */
+function joinSteps(): Step[] {
+  const mark = struck();
+  const inside = t("點開它，可以聽、可以挪，也能放回來。");
+  const passed = useGuide.getState().acks.includes("cut.open");
+  // 剛剪的捲到外面去了、又放回來了：沒有東西可以點，講一聲就好，不要卡在這裡
+  if (snipped && !passed && !nudged && !mark && !barOpen()) return [{ id: "cut.back", title: t("剪掉的字會收成「⋯」"), text: inside, at: () => null, by: () => el('[data-panel="transcript"]'), side: "right", next: t("知道了"), done: () => false }];
+  const open: Step = {
+    id: "cut.open",
+    // 剪掉一整句的，記號上寫的是那一句的開頭，不是「⋯」
+    title: !mark || mark.textContent === "⋯" ? t("剪掉的字收進「⋯」了") : t("劃掉的字就是剪掉的"),
+    text: inside,
+    at: struck,
+    by: () => struck() ?? el('[data-panel="transcript"]'),
+    side: "bottom",
+    skip: true,
+    done: () => nudged || barOpen(),
+  };
+  // 沒點開就跳過的，裡面的也不用教
+  return passed && !nudged && !barOpen() ? [open] : [open, nudgeStep()];
+}
+
+function nudgeStep(): Step {
+  const row = bar();
+  const step = {
+    id: "cut.nudge",
+    by: () => bar() ?? el('[data-panel="transcript"]'),
+    side: "bottom" as const,
+    // 一定要真的按過小箭頭；按過了再讓他自己說好了，想多按幾下也可以
+    done: () => {
+      heard ||= usePlayback.getState().preview !== null;
+      nudged ||= past().some((p) => !old.has(p) && p.merge?.startsWith("nudge:"));
+      return false;
+    },
+  };
+  const hear = () => bar()?.querySelector("[data-hear]") ?? null;
+  if (nudged) return { ...step, title: t("挪好了，就是這樣"), text: t("每按一下都會再播一次。不滿意按 {k} 就回來。", { k: key("edit.undo") }), at: arrows, next: t("知道了") };
+  // 前後兩段沒有直接連著的接點（seam.ts）沒有小箭頭
+  if (row && !row.querySelector("[data-nudge]")) return { ...step, title: t("聽聽看接得順不順"), text: t("按播放聽。這個接點不能挪，其他的點開會有小箭頭。"), at: hear, next: t("知道了") };
+  if (!heard) return { ...step, title: t("聽聽看接得順不順"), text: t("按播放，會播前後各兩秒。"), at: hear, skip: true };
+  return { ...step, title: t("切到字了，就挪一點"), text: t("按一下小箭頭試試：往左是早一點，往右是晚一點。"), at: arrows, skip: true };
+}
+
+/** 示範：小手從一個字滑到後面幾個字，框起來。 */
+async function frameWords(): Promise<void> {
+  const words = transcript()?.words ?? [];
+  const seen = onPage("[data-wid]:not(.word-chip--cut)").filter((x) => words[Number(x.dataset.wid)]);
+  const top = (x: HTMLElement) => Math.round(x.getBoundingClientRect().top);
+  // 從中間開始找同一行、連著的三個字
+  const from = [...seen.keys()].slice(Math.floor(seen.length / 3)).concat([...seen.keys()]);
+  const i = from.find((n) => [1, 2].every((k) => seen[n + k] && top(seen[n + k]) === top(seen[n]) && Number(seen[n + k].dataset.wid) === Number(seen[n].dataset.wid) + k));
+  if (i === undefined) return;
+  const three = seen.slice(i, i + 3);
+  const at = three.map((x) => words[Number(x.dataset.wid)]);
+  const box = (x: HTMLElement) => x.getBoundingClientRect();
+  await Promise.all([
+    glide(box(three[0]), box(three[2])),
+    (async () => {
+      await wait(600);
+      for (const w of at) {
+        useTimeline.getState().setWords({ startMs: at[0].startMs, endMs: w.endMs });
+        await wait(300);
+      }
+    })(),
+  ]);
+}
+
+/** 配樂放在播放線那裡：前面幾課播放線早就移走了，先回最前面，讓它自己找位置。 */
+const toFront = () => seek(0);
 /** 配樂的按鈕；時間軸太窄的時候收在「更多」裡。 */
 const cueButton = (kind: CueKind) => el(`[data-testid=transport] [data-cmd="music.${kind}"]`) ?? el("[data-testid=transport-more]");
 /** 音樂先畫在時間軸上讓他看：等他換位置、放下。 */
@@ -385,6 +634,12 @@ function byLabel(row: string, ...names: string[]): HTMLElement | null {
 
 // ---- 練習場 ----
 
+/** 示範聲音裡的幾個字：第三句開頭。 */
+const fewWords = () => {
+  const w = transcript()?.sentences[2]?.wordIds.slice(0, 3).map((i) => transcript()!.words[i]);
+  return w?.length ? { startMs: w[0].startMs, endMs: w[w.length - 1].endMs } : null;
+};
+
 const mine = () => practiceMedia() ?? "";
 const sections = () => useEdits.getState().sections[mine()] ?? [];
 const strip = (i: number) => el(`[data-section="${sections()[i]?.id}"]`);
@@ -399,125 +654,169 @@ const layoutKey = () => {
 };
 const stacked = () => useDock.getState().layout.groups.some((g) => g.includes("chapters"));
 
+/** 靠著整條時間軸，不指哪一塊。 */
+const onLine = { at: () => null, by: () => el("[data-testid=timeline-panel]"), side: "top" } as const;
+const last = () => Math.max(1, (main()?.clips.length ?? 2) - 1);
+const rewind = (at: number) => {
+  stop();
+  seek((useProject.getState().media.find((m) => m.id === mine())?.probe?.duration_ms ?? 0) * at);
+};
+/** 要按的那幾個鍵。練習和複習用同一套，差在複習先不給看是哪個鍵。 */
+const KEYS = {
+  play: () => ({
+    title: useDrill.getState().rep ? t("再按一次，停下來") : t("播放"),
+    text: t("最常用的一顆，播放和停都是它。"),
+    at: () => el('[data-testid="play"]') ?? el('[data-testid="transport-play"]'),
+    side: "top" as const,
+    drill: { key: shortcut("playback.toggle"), times: 2 },
+    done: (_: Base, rep: number) => usePlayback.getState().playing === (rep === 0),
+    demo: async () => {
+      await press(keyName("playback.toggle"));
+      await runCommand("playback.toggle");
+    },
+    back: (rep: number) => {
+      if (usePlayback.getState().playing !== (rep === 1)) void runCommand("playback.toggle");
+    },
+  }),
+  fast: () => ({
+    ...onLine,
+    title: t("連按三下，快轉到兩倍"),
+    text: t("邊快轉邊找要剪的地方，不用整集聽完。"),
+    drill: { key: "L", times: 1, taps: { of: 3, now: () => (usePlayback.getState().shuttle.dir > 0 ? Math.min(3, Math.round((usePlayback.getState().shuttle.rate - 1) * 2) + 1) : 0) } },
+    enter: () => rewind(0),
+    done: () => usePlayback.getState().shuttle.dir > 0 && usePlayback.getState().shuttle.rate >= 2,
+    demo: async () => {
+      for (let i = 0; i < 4 && usePlayback.getState().shuttle.rate < 2; i++) {
+        await press("L");
+        shuttle("L", { slow: false });
+      }
+      await wait(900);
+    },
+    back: stop,
+  }),
+  stop: () => ({
+    ...onLine,
+    // 停過一次之後會自己再播，讓他再停一次：講清楚，不然會以為剛剛沒停成
+    title: useDrill.getState().rep ? t("又開始播了，再停一次") : t("停下來"),
+    text: t("⟦J⟧ 往回、⟦K⟧ 停、⟦L⟧ 往前，三顆排在一起。"),
+    drill: { key: "K", or: [] as string[], times: 2 },
+    enter: () => {
+      if (usePlayback.getState().playing || usePlayback.getState().shuttle.dir) return;
+      rewind(0.1);
+      shuttle("L", { slow: false });
+    },
+    done: () => !usePlayback.getState().playing && !usePlayback.getState().shuttle.dir,
+    demo: async () => {
+      await press("K");
+      stop();
+    },
+  }),
+  reverse: () => ({
+    ...onLine,
+    title: t("往回聽"),
+    text: t("聽過頭了就往回，不用拿滑鼠。"),
+    drill: { key: "J", times: 2 },
+    enter: () => rewind(0.6),
+    done: () => usePlayback.getState().shuttle.dir < 0,
+    demo: async () => {
+      await press("J");
+      shuttle("J", { slow: false });
+      await wait(900);
+    },
+    back: stop,
+  }),
+  blade: () => ({
+    title: t("切一刀"),
+    text: t("切在播放線那裡，一段變兩段。"),
+    at: () => {
+      const ms = usePlayback.getState().outMs;
+      const b = onTrack(ms, ms);
+      return b && { ...b, left: b.left - 10, width: 20 };
+    },
+    side: "top" as const,
+    drill: { key: shortcut("edit.blade"), times: 2 },
+    // 第一刀之後後面的段數都加一
+    enter: (rep: number) => park(Math.min(1 + rep * 2, last()), 0.4),
+    done: (b: Base) => since(b).some((p) => clips(p.after).length > clips(p.before).length),
+    demo: async () => {
+      await press(keyName("edit.blade"));
+      await runCommand("edit.blade");
+    },
+  }),
+  head: () => ({
+    title: t("剪掉前面"),
+    text: t("亮著的這塊會不見：播放線往前，到上一刀為止。"),
+    at: () => going("before"),
+    side: "top" as const,
+    drill: { key: shortcut("edit.trimStart"), times: 2 },
+    enter: (rep: number) => park(Math.min(2 + rep, last()), 0.5),
+    done: (b: Base) => trimmed(b, "head"),
+    demo: async () => {
+      await press(keyName("edit.trimStart"));
+      trimToPlayhead("before");
+    },
+  }),
+  tail: () => ({
+    title: t("剪掉後面"),
+    text: t("換另一邊：播放線往後，到下一刀為止。"),
+    at: () => going("after"),
+    side: "top" as const,
+    drill: { key: shortcut("edit.trimEnd"), times: 2 },
+    enter: (rep: number) => park(Math.max(0, last() - 1 - rep), 0.5),
+    done: (b: Base) => trimmed(b, "tail"),
+    demo: async () => {
+      await press(keyName("edit.trimEnd"));
+      trimToPlayhead("after");
+    },
+  }),
+  undo: () => ({
+    ...onLine,
+    title: t("復原，剛剛剪的回來了"),
+    text: t("剪錯都救得回來，原本的錄音不會動到。"),
+    drill: { key: shortcut("edit.undo"), times: 2 },
+    enter: () => {
+      // 前面都跳過的話還沒有東西可以復原：先剪一下給他救
+      if (!past().length) {
+        park(1, 0.5);
+        trimToPlayhead("before");
+      }
+      return useEdits.getState().future.length;
+    },
+    done: (b: Base) => useEdits.getState().future.length > (b.note as number),
+    demo: async () => {
+      await press(keyName("edit.undo"));
+      await runCommand("edit.undo");
+    },
+    back: () => useEdits.getState().redo(),
+  }),
+};
+/** 複習：只講要做什麼，不講按哪個鍵。停下來按空白鍵也對。 */
+const quiz = (k: keyof typeof KEYS, title: string, or: string[] = []): Step => {
+  const { demo: _demo, drill, ...x } = KEYS[k]();
+  return { ...x, id: `review.${k}`, title, text: t("還記得按哪個鍵嗎？"), drill: { ...drill, or, times: 1, quiz: true } };
+};
+
 const PRACTICE: Lesson[] = [
   {
     id: "keys",
     road: "practice",
     icon: Keyboard,
     name: () => t("快捷鍵"),
+    steps: () => (["play", "fast", "stop", "reverse", "blade", "head", "tail", "undo"] as const).map((k): Step => ({ id: `keys.${k}`, ...KEYS[k]() })),
+  },
+  {
+    id: "review",
+    road: "practice",
+    icon: ListChecks,
+    name: () => t("小複習"),
+    end: true,
     steps: () => [
-      {
-        id: "keys.play",
-        title: t("按 {k} 播放", { k: key("playback.toggle") }),
-        text: t("這是一小段練習用的聲音，怎麼剪都沒關係。"),
-        at: () => el('[data-testid="play"]') ?? el('[data-testid="transport-play"]'),
-        side: "top",
-        done: () => usePlayback.getState().playing,
-        demo: async () => {
-          await press(keyName("playback.toggle"));
-          await runCommand("playback.toggle");
-        },
-        back: pause,
-      },
-      {
-        id: "keys.fast",
-        title: t("連按 ⟦L⟧，快轉到兩倍"),
-        text: t("每按一下快一點。邊快轉邊找要剪的地方。"),
-        at: () => null,
-        by: () => el("[data-testid=timeline-panel]"),
-        side: "top",
-        done: () => usePlayback.getState().shuttle.dir > 0 && usePlayback.getState().shuttle.rate >= 2,
-        demo: async () => {
-          for (let i = 0; i < 4 && usePlayback.getState().shuttle.rate < 2; i++) {
-            await press("L");
-            shuttle("L", { slow: false });
-          }
-          await wait(900);
-        },
-        back: stop,
-      },
-      {
-        id: "keys.stop",
-        title: t("按 ⟦K⟧ 停下來"),
-        text: t("⟦J⟧ 往回、⟦K⟧ 停、⟦L⟧ 往前，三顆排在一起。"),
-        at: () => null,
-        by: () => el("[data-testid=timeline-panel]"),
-        side: "top",
-        enter: () => {
-          if (!usePlayback.getState().playing && !usePlayback.getState().shuttle.dir) shuttle("L", { slow: false });
-        },
-        done: () => !usePlayback.getState().playing && !usePlayback.getState().shuttle.dir,
-        demo: async () => {
-          await press("K");
-          stop();
-        },
-        back: () => shuttle("L", { slow: false }),
-      },
-      {
-        id: "keys.blade",
-        title: t("按 {k} 切一刀", { k: key("edit.blade", 1) }),
-        text: t("切在播放線那裡，一段變兩段。"),
-        at: () => {
-          const ms = usePlayback.getState().outMs;
-          const b = onTrack(ms, ms);
-          return b && { ...b, left: b.left - 10, width: 20 };
-        },
-        side: "top",
-        enter: () => park(1, 0.4),
-        done: (b) => since(b).some((p) => clips(p.after).length > clips(p.before).length),
-        demo: async () => {
-          await press(keyName("edit.blade", 1));
-          await runCommand("edit.blade");
-        },
-      },
-      {
-        id: "keys.head",
-        title: t("按 {k}，剪掉前面", { k: key("edit.trimStart") }),
-        text: t("亮著的這塊會不見：播放線往前，到上一刀為止。"),
-        at: () => going("before"),
-        side: "top",
-        enter: () => park(2, 0.5),
-        done: (b) => trimmed(b, "head"),
-        demo: async () => {
-          await press(keyName("edit.trimStart"));
-          trimToPlayhead("before");
-        },
-      },
-      {
-        id: "keys.tail",
-        title: t("按 {k}，剪掉後面", { k: key("edit.trimEnd") }),
-        text: t("換另一邊：播放線往後，到下一刀為止。"),
-        at: () => going("after"),
-        side: "top",
-        enter: () => park(Math.max(0, (main()?.clips.length ?? 1) - 2), 0.5),
-        done: (b) => trimmed(b, "tail"),
-        demo: async () => {
-          await press(keyName("edit.trimEnd"));
-          trimToPlayhead("after");
-        },
-      },
-      {
-        id: "keys.undo",
-        title: t("按 {k}，剛剛剪的回來了", { k: key("edit.undo") }),
-        text: t("剪錯都救得回來，原本的錄音不會動到。"),
-        at: () => null,
-        by: () => el("[data-testid=timeline-panel]"),
-        side: "top",
-        enter: () => {
-          // 前面都跳過的話還沒有東西可以復原：先剪一下給他救
-          if (!past().length) {
-            park(1, 0.5);
-            trimToPlayhead("before");
-          }
-          return useEdits.getState().future.length;
-        },
-        done: (b) => useEdits.getState().future.length > (b.note as number),
-        demo: async () => {
-          await press(keyName("edit.undo"));
-          await runCommand("edit.undo");
-        },
-        back: () => useEdits.getState().redo(),
-      },
+      quiz("blade", t("切一刀")),
+      quiz("undo", t("切錯了，復原")),
+      quiz("fast", t("快轉到兩倍")),
+      quiz("stop", t("停下來"), [shortcut("playback.toggle")]),
+      quiz("tail", t("剪掉後面")),
+      quiz("head", t("剪掉前面")),
     ],
   },
   {
@@ -697,32 +996,28 @@ const PRACTICE: Lesson[] = [
     steps: () => [
       {
         id: "text.pick",
-        title: t("在字上面拖，選一句"),
+        title: t("在字上面拖，選幾個字"),
         text: t("跟在文件裡選字一樣。"),
         at: () => el("[data-testid=transcript] [data-sid]"),
         side: "right",
         done: () => useTimeline.getState().words !== null,
-        demo: async () => {
-          const s = transcript()?.sentences[2];
-          if (s) useTimeline.getState().setWords({ startMs: s.startMs, endMs: s.endMs });
-        },
+        demo: frameWords,
         back: () => useTimeline.getState().clearSelection(),
       },
       {
         id: "text.cut",
         title: t("按 {k}，聲音也剪掉了", { k: DEL }),
-        text: t("字上劃了線就是剪掉。時間軸會跟著變短。"),
+        text: t("剪掉的字會收起來，時間軸也跟著變短。"),
         at: () => el("[data-testid=pick-cut]"),
         by: () => el("[data-testid=pick-bar]") ?? el("[data-testid=transcript]"),
         side: "bottom",
         enter: () => {
-          const s = transcript()?.sentences[2];
-          if (s && !useTimeline.getState().words) useTimeline.getState().setWords({ startMs: s.startMs, endMs: s.endMs });
+          const r = fewWords();
+          if (r && !useTimeline.getState().words) useTimeline.getState().setWords(r);
         },
         done: cutIn,
         demo: async () => {
-          const s = transcript()?.sentences[2];
-          const r = useTimeline.getState().words ?? (s && { startMs: s.startMs, endMs: s.endMs });
+          const r = useTimeline.getState().words ?? fewWords();
           await press("Delete");
           if (r) cutRanges(mine(), [r]);
         },

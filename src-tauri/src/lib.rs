@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:21（台北時間）
+// 最後更新：2027-01-02 14:58（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：掛上看硬碟剩多少的模組（disk）；登記新手教學的示範錄音指令
+// 修改摘要：對著麥克風說話變成文字
 mod agent;
 mod agy;
 mod ai_setup;
@@ -8,6 +8,7 @@ mod align;
 mod clips;
 mod codex;
 mod convert;
+mod dictate;
 mod disk;
 mod asr_models;
 mod local_asr;
@@ -22,6 +23,7 @@ mod hear;
 mod leash;
 mod llm;
 mod mcp;
+mod made;
 mod merge;
 mod media;
 mod pcm;
@@ -36,6 +38,7 @@ mod store;
 mod studio_link;
 mod studio_local;
 mod notes;
+mod shared_ai;
 mod team;
 mod update;
 mod timeline;
@@ -91,6 +94,10 @@ pub fn run() {
                 tauri::async_runtime::block_on(store::read_json(&handle, store::SETTINGS_FILE))
                     .unwrap_or_default();
             *handle.state::<AppState>().settings.write() = loaded;
+            {
+                let app = handle.clone();
+                std::thread::spawn(move || shared_ai::tell_studio(&app));
+            }
             // 安裝檔內建的 ffmpeg（bundle.resources）。dev 時 resource_dir 是 src-tauri，
             // 那裡也剛好有 resources/ffmpeg（fetch-ffmpeg.mjs 放的），所以本機也能測到同一條路徑。
             {
@@ -176,6 +183,7 @@ pub fn run() {
             commands::media_spectrum,
             commands::convert_file,
             commands::merge_files,
+            commands::job_settle,
             commands::stems_scan,
             commands::stems_extract,
             commands::align_render,
@@ -201,13 +209,17 @@ pub fn run() {
             ai_setup::ai_setup_cancel,
             commands::local_asr_ready,
             commands::local_asr_models,
-            commands::local_asr_check_folder,
+            commands::local_asr_find,
             commands::local_separate_detect,
             commands::local_separate_install_command,
             commands::local_separate_install,
             commands::local_separate_run,
             commands::local_asr_transcribe,
             commands::local_asr_align,
+            commands::dictate_open,
+            commands::dictate_finish,
+            commands::dictate_cancel,
+            commands::dictate_setup,
             agent::claude_send,
             agent::claude_cancel,
             agent::claude_structured,
@@ -216,6 +228,9 @@ pub fn run() {
             agent::llm_key_status,
             agent::llm_list_models,
             agent::llm_status,
+            shared_ai::shared_ai_status,
+            shared_ai::shared_ai_login,
+            shared_ai::shared_ai_logout,
             mcp::mcp_set_tools,
             mcp::mcp_tool_result,
             mcp::mcp_info,
@@ -224,6 +239,7 @@ pub fn run() {
             studio_link::studio_link_local,
             studio_link::studio_link_disconnect,
             studio_link::studio_link_handoff,
+            studio_link::studio_link_back,
         ])
         .build(ctx)
         .expect("error while running tauri application")

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 06:05（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：沒有可以重做的不算失敗，對話裡不列
+// 修改摘要：時間軸下面那一區改叫「音效」
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const played = vi.fn();
@@ -286,7 +286,7 @@ describe("AI 用整個剪輯台", () => {
   });
 
   it("錄音區：加軌、放進去是原音量、換順序不跨區", () => {
-    expect(run("get_timeline").text).toMatch(/主軌，錄音區[\s\S]*音效配樂區/);
+    expect(run("get_timeline").text).toMatch(/主軌，錄音區[\s\S]*音效區/);
     once("timeline_option", { action: "add_track", zone: "voice", name: "電話" });
     expect(timelineOf(M).tracks.map((x) => x.kind)).toEqual(["main", "voice", "audio"]);
     once("add_audio", { audio: "ding", at: "0:07", zone: "voice" });

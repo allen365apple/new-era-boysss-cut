@@ -1,6 +1,6 @@
-// 最後更新：2026-12-26 05:45（台北時間）
+// 最後更新：2027-01-02 06:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加上配樂片段的顏色
+// 修改摘要：多一個錯誤訊息的字色，每套主題都算到讀得清楚
 // 主題變體（承襲 db-kit 的寶石色盤，去掉 CodeMirror token 部分）。
 // 整個 app 的表面 6 階由 mix(bg → top) 生成、強調 / 意圖色各變體自帶；由 theme.ts 寫進 --c-* CSS 變數。
 
@@ -78,6 +78,10 @@ export function buildAppVars(def: ThemeDef): Record<string, string> {
     return a > b ? a / b : b / a;
   };
   const wantDark = def.onAccentDark ?? contrast(def.accent, "#1A1A22") >= contrast(def.accent, "#F8F8F2");
+  // 錯誤訊息的字：同一個紅，往字的顏色靠到讀得清楚為止（最難讀的是墊著淡紅底的時候）
+  const readable = (c: string) => steps.every((bg) => contrast(bg, c) >= 4.6 && contrast(mixHex(bg, def.danger, 0.1), c) >= 4.6);
+  let ink = def.danger;
+  for (let k = 0.05; k < 1 && !readable(ink); k += 0.05) ink = mixHex(def.danger, def.fg, k);
   const onAccent = wantDark ? "#1A1A22" : "#F8F8F2";
   return {
     "--c-well": hexToTriple(well),
@@ -92,6 +96,7 @@ export function buildAppVars(def: ThemeDef): Record<string, string> {
     "--c-success": hexToTriple(def.success),
     "--c-warning": hexToTriple(def.warning),
     "--c-danger": hexToTriple(def.danger),
+    "--c-danger-ink": hexToTriple(ink),
     "--c-info": hexToTriple(def.info),
     // 時間軸的顏色各主題共用：紅色播放線、綠色音訊片段、米色字幕，剪片的人一眼就認得
     "--c-playhead": hexToTriple("#E5483D"),

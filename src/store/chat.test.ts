@@ -1,4 +1,4 @@
-// 最後更新：2026-12-31 05:21（台北時間）
+// 最後更新：2027-01-02 15:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
 // 修改摘要：卡片講那句話的字，不講第幾句
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -408,6 +408,14 @@ describe("AI 對話", () => {
     chat().send(M, "第三句");
     expect(sent()[2]).toBeNull();
     expect(sent()[1]).toContain("使用者：第一句");
+  });
+
+  it("講了為什麼錯，後面那句籠統的結束不會蓋掉", () => {
+    chat().send(M, "第一句");
+    ev({ kind: "error", text: "連不上轉送口。" });
+    ev({ kind: "result", is_error: true });
+    ev({ kind: "done", code: 1 });
+    expect(msgs()[1].error).toBe("連不上轉送口。");
   });
 
   it("Claude 的記憶過期（帶著舊編號卻什麼都沒回）：丟掉，整份重新交接一次", () => {

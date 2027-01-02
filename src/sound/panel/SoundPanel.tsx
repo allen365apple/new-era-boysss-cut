@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 04:13（台北時間）
+// 最後更新：2027-01-02 15:09（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：窄的時候「自動調整」和比較鈕換行排，字不會直著掉下來
+// 修改摘要：「自動調整」一直是粉紅色，調過了也一樣
 import { Ear, RotateCcw, WandSparkles } from "lucide-react";
 import EffectPanel from "../../effects/panel/EffectPanel";
 import { useT } from "../../i18n";
@@ -112,7 +112,8 @@ function Panel({ mediaId }: { mediaId: string }) {
         <IconButton icon={RotateCcw} label={t("全部關掉，增益回到自動")} iconSize={14} disabled={!saved} onClick={clearSound} />
       </DockHeader>
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2.5">
-        <Button variant={saved ? "secondary" : "primary"} icon={WandSparkles} loading={step !== null} onClick={() => void autoSound()} title={t("不知道怎麼調就先按\n聽完整集，自動設好下面四項\n逐段平衡和小聲拉大也一起設")} className="flex-1 whitespace-nowrap" data-testid="sound-auto">
+        {/* 調過了也還是粉紅：整個面板最先要按的就是這顆，樣子跟右上角的「輸出」一樣 */}
+        <Button variant="primary" icon={WandSparkles} loading={step !== null} onClick={() => void autoSound()} title={t("不知道怎麼調就先按\n聽完整集，自動設好下面四項\n逐段平衡和小聲拉大也一起設")} className="flex-1 whitespace-nowrap !font-semibold" data-testid="sound-auto">
           {t("自動調整")}
         </Button>
         {saved && (
@@ -129,7 +130,7 @@ function Panel({ mediaId }: { mediaId: string }) {
         )}
       </div>
       {broken && (
-        <p className="px-3 pb-2 text-xs text-danger" title={broken}>
+        <p className="px-3 pb-2 text-xs text-danger-ink" title={broken}>
           {t("聲音處理載不進來，請重新整理頁面")}
         </p>
       )}

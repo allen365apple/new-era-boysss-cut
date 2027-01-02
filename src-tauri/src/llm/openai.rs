@@ -1,3 +1,6 @@
+// 最後更新：2027-01-02 14:33（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：工具呼叫多一欄 Gemini 的記號
 //! OpenAI-compatible：`POST {base}/chat/completions`。
 //!
 //! 相容端點的差異幾乎都落在三個欄位上，這裡各給一條降級路徑（一次請求最多重試兩次）：
@@ -213,6 +216,7 @@ pub async fn stream_turn(http: &reqwest::Client, cfg: &LlmConfig, req: &TurnRequ
             id: if c.id.is_empty() { format!("call_{i}") } else { c.id },
             name: c.name,
             args: if c.args.trim().is_empty() { json!({}) } else { serde_json::from_str(&c.args).unwrap_or_else(|_| json!({})) },
+            sign: None,
         })
         .collect();
 
@@ -319,7 +323,7 @@ mod tests {
     fn messages_shape_with_tools() {
         let msgs = vec![
             Message::User("hi".into()),
-            Message::Assistant { text: "".into(), tool_calls: vec![ToolCall { id: "c1".into(), name: "blade_at".into(), args: json!({"ms":1}) }] },
+            Message::Assistant { text: "".into(), tool_calls: vec![ToolCall { id: "c1".into(), name: "blade_at".into(), args: json!({"ms":1}), sign: None }] },
             Message::ToolResults(vec![ToolOutput { id: "c1".into(), name: "blade_at".into(), content: "ok".into(), is_error: false }]),
         ];
         let built = build_messages(Some("sys"), &msgs);

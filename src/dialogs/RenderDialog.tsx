@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：還沒逐字稿的那一段可以從輸出視窗去辨識
+// 修改摘要：輸出完的音量說明分得出是不是配樂的關係
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderOpen, TriangleAlert, Volume1, Volume2 } from "lucide-react";
 import { api, errMessage, type RenderProgress } from "../api";
@@ -21,7 +21,8 @@ import { effectiveBitDepth } from "../analysis/convertPlan";
 import { FORMATS, hasRates, rateKbps, RATES, RENDER_FORMATS, type BitDepth, type Rate } from "../analysis/formats";
 import { alreadyRepaired, repairsForQc, type RepairPlan } from "../analysis/fx/repairs";
 import { loudnessNote, lufsText, TRUE_PEAK_DBTP, type LoudnessNote } from "../analysis/loudness/compliance";
-import { hasBlocker, loudTracks, preflight, type PreflightFinding } from "../analysis/preflight";
+import { hasBlocker, loudTracks, preflight, type PreflightFinding, maybeShow } from "../analysis/preflight";
+import { showSongs } from "../pipeline/showSongs";
 import { openPublish, recognizeRest } from "../commands/appActions";
 import { withUndoToast } from "../commands/undoToast";
 import { pause } from "../engine/player";
@@ -35,7 +36,7 @@ import { buildRenderPlan, defaultOutPath, runRender, withSuffix, type RenderForm
 import { readSrt, rememberSrt, saveSrt, srtOf } from "../pipeline/subtitles";
 import { renderStems, stemsOf, type StemProgress } from "../pipeline/stems";
 import { fileSafe } from "../project/format";
-import { missesTarget, outlook, START } from "../sound/spec";
+import { missesTarget, outlook, START, voiceOnTarget } from "../sound/spec";
 import type { Pending } from "../takes/join";
 import { useEdits } from "../store/edits";
 import { useJobs } from "../store/jobs";
@@ -202,7 +203,18 @@ export default function RenderDialog({
   // 點了聽到的就是輸出的聲音
   useEffect(() => useSound.setState({ asExport: { leveling } }), [leveling]);
   useEffect(() => () => useSound.setState({ asExport: null }), []);
-  const findings = useMemo(() => preflight(d, qc?.all ?? null, range, what === "audio" ? [] : pending), [d, qc, range, what, pending]);
+  // 自己拖進來的音樂，哪些就是節目的開頭、中場
+  const maybe = useMemo(() => maybeShow(d).join(), [d]);
+  const [show, setShow] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    let on = true;
+    void showSongs(maybe ? maybe.split(",") : []).then(
+      (x) => on && setShow(x),
+      () => on && setShow(new Set()),
+    );
+    return () => void (on = false);
+  }, [maybe]);
+  const findings = useMemo(() => preflight(d, qc?.all ?? null, range, what === "audio" ? [] : pending, show), [d, qc, range, what, pending, show]);
   const blocked = hasBlocker(findings);
   // 聲音體檢的一鍵修：削波 → 去削波效果、DC → 整檔 DC 修正（輸出時才套，可 undo）
   const repairPlans = useMemo(() => (qc ? repairsForQc(qc.all, media?.probe?.duration_ms ?? 0) : []), [qc, media]);
@@ -227,7 +239,7 @@ export default function RenderDialog({
       return {
         done: false,
         label: t("幫我調好"),
-        run: () => void withUndoToast(t("有人說話時，配樂會自動變小聲"), () => void editTimeline(mediaId, "自動變小聲", (tl) => loudTracks(d).reduce((x, k) => ops.setTrack(x, k, { duck: true }), tl))),
+        run: () => void withUndoToast(t("有人說話時，配樂會自動變小聲"), () => void editTimeline(mediaId, "自動變小聲", (tl) => loudTracks(d, show ?? undefined).reduce((x, k) => ops.setTrack(x, k, { duck: true }), tl))),
       };
     if (id === "qc-jump") {
       if (jumpsLeveled !== null && jumpsLeveled < jumps({ leveling: false }))
@@ -284,6 +296,12 @@ export default function RenderDialog({
     }
   };
 
+  /** 說話對準了沒。量的是整集、照平常的做法，所以只輸出一段、不壓縮，或跟輸出時開的音量對不上就不說。 */
+  const voiceNow = (gain: number | null) => {
+    const now = useSound.getState().fits[mediaId];
+    return range || preserveDynamics || gain === null || !now || Math.abs(now.gain_db - gain) > 1 ? null : voiceOnTarget(gainDb, now, target);
+  };
+
   const start = async () => {
     if (!ready || !built) return;
     setBusy(true);
@@ -317,7 +335,7 @@ export default function RenderDialog({
         stems: split?.labels.slice(1) ?? [],
         episode,
         srt: srtFile,
-        loud: loudnessNote({ outputLufs: r.output_lufs, outputTp: r.output_tp, targetLufs: target, truePeakDbtp: ceiling, manual }),
+        loud: loudnessNote({ outputLufs: r.output_lufs, outputTp: r.output_tp, targetLufs: target, truePeakDbtp: ceiling, manual, voiceLufs: voiceNow(r.gain_db) }),
       });
       // 這一集的成品：記下在哪裡、是哪一段。上架台帶人去找檔案，也只讀那一段
       if (r.out_path && episode) usePublish.getState().setOutput(mediaId, { path: r.out_path, at: new Date().toISOString(), outMs: d.outMs, ...(range ? { range } : {}) });
@@ -398,7 +416,7 @@ export default function RenderDialog({
         <div role="alert" className="flex gap-2 rounded-md border border-danger/40 px-3 py-2" data-testid="render-failed">
           <Icon icon={TriangleAlert} size={14} className="mt-[3px] shrink-0 text-danger" />
           <div className="min-w-0 space-y-0.5">
-            <div className="font-medium text-danger">{t("沒有輸出成功")}</div>
+            <div className="font-medium text-danger-ink">{t("沒有輸出成功")}</div>
             <div className="text-fg/85">{t(failHelp(failed))}</div>
             <div className="select-text break-words text-xs text-fg/45">{failed}</div>
           </div>

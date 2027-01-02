@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 01:36（台北時間）
+// 最後更新：2027-01-02 14:29（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：可以指定往上展開
+// 修改摘要：右邊的數字跟名稱同一行，提示也讀得到
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronRight } from "lucide-react";
@@ -27,6 +27,12 @@ export interface MenuItem {
   separator?: boolean;
   /** 滑鼠停留提示；停用原因放這裡。 */
   title?: string;
+  /** 第二行小字；有的話這一列變成兩行高。 */
+  detail?: ReactNode;
+  /** 跟名稱同一行、靠右的內容，比 shortcut 醒目。 */
+  trailing?: ReactNode;
+  /** 一段說明，不能點、鍵盤會跳過。其他欄位都不看。 */
+  note?: ReactNode;
   /** 子選單（靜態陣列或延遲產生）。慣例最多兩層。 */
   children?: MenuItem[] | (() => MenuItem[]);
   /** 自動化 / 測試用的識別（例如指令 id）。 */
@@ -145,7 +151,7 @@ function Panel({ items, onClose, anchor, level = 0, onCloseSub, autoFocus = fals
 
   const navigable = (i: number) => {
     const it = items[i];
-    return !!it && !it.separator && !it.disabled;
+    return !!it && !it.separator && !it.note && !it.disabled;
   };
 
   // 註冊到 root：子選單的 DOM 也要算「在選單裡面」
@@ -220,7 +226,7 @@ function Panel({ items, onClose, anchor, level = 0, onCloseSub, autoFocus = fals
 
   const activate = (i: number) => {
     const it = items[i];
-    if (!it || it.separator || it.disabled) return;
+    if (!it || it.separator || it.note || it.disabled) return;
     if (it.children) {
       // 滑過就會先打開；接著那一下點擊不能又把它關掉
       if (openChild !== i) openSub(i, false);
@@ -327,6 +333,10 @@ function Panel({ items, onClose, anchor, level = 0, onCloseSub, autoFocus = fals
         {items.map((it, i) =>
           it.separator ? (
             <div key={i} className="mx-2 my-1 h-px bg-fg/10" />
+          ) : it.note ? (
+            <div key={i} className={`${gutter ? "pl-[34px]" : "pl-2.5"} pb-0.5 pr-2.5 pt-1 text-left text-[11px] leading-4 text-fg/55`}>
+              {it.note}
+            </div>
           ) : (
             <button
               key={i}
@@ -339,6 +349,8 @@ function Panel({ items, onClose, anchor, level = 0, onCloseSub, autoFocus = fals
               tabIndex={-1}
               disabled={it.disabled}
               title={it.title}
+              // 有右邊的數字時，提示裡是數字怎麼來的：螢幕閱讀器也要讀得到（滑過去時 title 會暫時拿掉）
+              aria-description={it.trailing ? it.title : undefined}
               data-cmd={it.dataId}
               aria-haspopup={it.children ? "menu" : undefined}
               aria-expanded={it.children ? openChild === i : undefined}
@@ -353,7 +365,7 @@ function Panel({ items, onClose, anchor, level = 0, onCloseSub, autoFocus = fals
                 }
               }}
               onClick={() => activate(i)}
-              className={`w-full flex items-center gap-2 px-2.5 h-7 rounded text-left disabled:opacity-40 disabled:cursor-default ${
+              className={`w-full flex items-center gap-2 px-2.5 ${it.detail ? "py-1" : it.trailing ? "h-8" : "h-7"} rounded text-left disabled:opacity-40 disabled:cursor-default ${
                 it.danger ? "text-danger hover:bg-danger/12" : "text-fg/85 hover:bg-fg/10"
               } ${it.muted ? "opacity-45" : ""} ${hi === i && !it.disabled ? (it.danger ? "bg-danger/12" : "bg-fg/10") : ""}`}
             >
@@ -362,7 +374,13 @@ function Panel({ items, onClose, anchor, level = 0, onCloseSub, autoFocus = fals
                   {it.checked ? <Icon icon={Check} size={14} className="text-fg" /> : it.icon ? <Icon icon={it.icon} size={14} /> : null}
                 </span>
               )}
-              <span className="flex-1 truncate">{it.label}</span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-3">
+                  <span className="min-w-0 flex-1 truncate">{it.label}</span>
+                  {it.trailing && <span className="shrink-0">{it.trailing}</span>}
+                </span>
+                {it.detail && <span className="block truncate text-[11px] leading-4 text-fg/45">{it.detail}</span>}
+              </span>
               {it.shortcut && !it.children && <span className="mono text-[11px] text-fg/35 ml-4">{it.shortcut}</span>}
               {it.children && <ChevronRight size={13} className="text-fg/40 ml-3" aria-hidden />}
             </button>

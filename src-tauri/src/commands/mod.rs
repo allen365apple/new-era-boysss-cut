@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 14:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：內建的開頭、中場配樂
+// 修改摘要：對著麥克風說話變成文字
 //! Tauri command 薄層：`AppState` + 設定 / ffmpeg / 媒體 / 專案 / 開啟路徑。
 use std::path::PathBuf;
 use std::collections::HashMap;
@@ -34,6 +34,8 @@ pub struct AppState {
     pub bundled_ffmpeg: Arc<RwLock<Option<std::path::PathBuf>>>,
     /// 進行中的錄音（key = job_id）：WebView 逐包送 PCM，這裡寫 wav。
     pub record_jobs: Arc<crate::record::RecordRegistry>,
+    /// 每件工作新寫出來的檔：沒用上就收掉。
+    pub made: Arc<crate::made::Made>,
 }
 
 impl AppState {
@@ -51,6 +53,7 @@ impl AppState {
             mcp: Arc::new(crate::mcp::McpBridge::new()),
             bundled_ffmpeg: Arc::new(RwLock::new(None)),
             record_jobs: Arc::new(crate::record::RecordRegistry::default()),
+            made: Arc::default(),
         }
     }
 
@@ -497,11 +500,26 @@ pub async fn convert_file(state: State<'_, AppState>, spec: crate::convert::Conv
     crate::convert::convert_file(&bins, &spec, probe.as_ref().and_then(|p| p.audio.as_ref()), has_chapters).await
 }
 
-/// 幾個檔接成一個（48k 24-bit wav）。
+/// 幾個檔接成一個（48k 24-bit wav）。有給 job_id 的可以用 `media_cancel` 取消，寫好的檔也會記著（`job_settle`）。
 #[tauri::command]
-pub async fn merge_files(state: State<'_, AppState>, spec: crate::merge::MergeSpec) -> AppResult<crate::merge::MergeDone> {
+pub async fn merge_files(state: State<'_, AppState>, spec: crate::merge::MergeSpec, job_id: Option<String>) -> AppResult<crate::merge::MergeDone> {
     let bins = state.ffmpeg_bins().await?;
-    crate::merge::merge_files(&bins, &spec).await
+    let Some(id) = job_id else { return crate::merge::merge_files(&bins, &spec, &AtomicBool::new(false)).await };
+    let flag = state.cancel_flag(&id);
+    let new = crate::made::fresh(std::iter::once(spec.out_path.as_str()));
+    let r = crate::merge::merge_files(&bins, &spec, &flag).await;
+    state.clear_flag(&id);
+    if r.is_ok() {
+        state.made.note(&id, new);
+    }
+    r
+}
+
+/// 接錄音結束了：keep = 接上了，這次寫的檔留著；不然（取消、沒接成）把這次新寫的收掉。
+#[tauri::command]
+pub async fn job_settle(state: State<'_, AppState>, job_id: String, keep: bool) -> AppResult<()> {
+    let made = state.made.clone();
+    tokio::task::spawn_blocking(move || made.settle(&job_id, keep)).await.map_err(|e| AppError::Io(e.to_string()))
 }
 
 #[derive(Serialize, Clone)]
@@ -536,9 +554,14 @@ pub async fn stems_scan(app: AppHandle, state: State<'_, AppState>, job_id: Stri
 pub async fn stems_extract(app: AppHandle, state: State<'_, AppState>, job_id: String, paths: Vec<String>, picks: Vec<crate::stems::Pick>) -> AppResult<Option<Vec<String>>> {
     let flag = state.cancel_flag(&job_id);
     let id = job_id.clone();
+    let new = crate::made::fresh(picks.iter().map(|p| p.out.as_str()));
     let r = tokio::task::spawn_blocking(move || crate::stems::extract(&paths, &picks, &flag, stems_progress(app, id))).await.map_err(|e| AppError::Io(e.to_string()));
     state.clear_flag(&job_id);
-    r?
+    let r = r?;
+    if matches!(r, Ok(Some(_))) {
+        state.made.note(&job_id, new);
+    }
+    r
 }
 
 /// 時間對齊：把 dub 依分段速率扭到 guide 的時間軸，輸出 wav。
@@ -664,10 +687,10 @@ pub async fn local_asr_models(state: State<'_, AppState>, app: AppHandle) -> App
     crate::local_asr::list_models(&app, &s).await
 }
 
-/// 使用者選的資料夾能不能用；回真正放模型的那一層。
+/// 把電腦裡的語音模型都找出來；給了資料夾就只看那裡。
 #[tauri::command]
-pub async fn local_asr_check_folder(path: String) -> AppResult<String> {
-    crate::asr_models::find_in(std::path::Path::new(&path)).map(|p| p.to_string_lossy().into_owned())
+pub async fn local_asr_find(app: AppHandle, dir: Option<String>) -> AppResult<Vec<crate::asr_models::Seen>> {
+    crate::local_asr::find_models(&app, dir.as_deref().map(std::path::Path::new)).await
 }
 
 /// 本機分離（demucs）：python 與套件就緒了嗎。
@@ -705,6 +728,36 @@ pub async fn local_asr_transcribe(state: State<'_, AppState>, app: AppHandle, jo
     let cancel = state.cancel_flag(&job_id);
     let job = crate::local_asr::Job { app, id: job_id.clone(), settings: state.settings.read().clone(), cancel: &cancel };
     let r = crate::local_asr::transcribe(job, audio_path).await;
+    state.clear_flag(&job_id);
+    r
+}
+
+/// 按下麥克風：先把模型載入好。缺東西就回還缺什麼。
+#[tauri::command]
+pub async fn dictate_open(state: State<'_, AppState>, app: AppHandle, job_id: String, hint: String) -> AppResult<Option<crate::dictate::Need>> {
+    let s = state.settings.read().clone();
+    crate::dictate::open(app, s, job_id, hint).await
+}
+
+/// 說完了：16 kHz 單聲道 16-bit 的聲音（raw body），job id 在 `x-job` header。回文字，沒聽到人說話回空的。
+#[tauri::command]
+pub async fn dictate_finish(request: tauri::ipc::Request<'_>) -> AppResult<String> {
+    let id = request.headers().get("x-job").and_then(|v| v.to_str().ok()).ok_or_else(|| AppError::Invalid("缺 x-job header".into()))?.to_string();
+    let tauri::ipc::InvokeBody::Raw(pcm) = request.body() else { return Err(AppError::Invalid("dictate_finish 要 raw body".into())) };
+    crate::dictate::finish(&id, pcm.clone()).await
+}
+
+#[tauri::command]
+pub fn dictate_cancel(job_id: String) {
+    crate::dictate::cancel(&job_id);
+}
+
+/// 下載麥克風要用的辨識程式和模型；用 `media_cancel` 取消，進度走 `local-asr`。
+#[tauri::command]
+pub async fn dictate_setup(state: State<'_, AppState>, app: AppHandle, job_id: String) -> AppResult<()> {
+    let cancel = state.cancel_flag(&job_id);
+    let job = crate::local_asr::Job { app, id: job_id.clone(), settings: state.settings.read().clone(), cancel: &cancel };
+    let r = crate::dictate::setup(job).await;
     state.clear_flag(&job_id);
     r
 }

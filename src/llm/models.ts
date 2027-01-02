@@ -1,17 +1,19 @@
-// 最後更新：2026-12-29 18:25（台北時間）
+// 最後更新：2027-01-02 17:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：標出聽得到聲音的模型
+// 修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
 // 選單上的模型與推理強度。
 //
 // ChatGPT 與 Gemini 的清單跟著帳號走，由官方程式回報（Rust 的 `ai_models`）；
 // Claude 沒有列清單的指令，寫在這裡，新模型出來時加一行。
 import type { AiModel, AiModels, AppSettings } from "../api";
+import { isApiBackendId } from "./presets";
+import { SHARED_ID, SHARED_MODEL } from "./shared";
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 export const EFFORT_LABEL: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高" };
 
-const all = (id: string, name: string, efforts: readonly string[] = EFFORTS, def = "medium"): AiModel => ({ id, name, efforts: [...efforts], default_effort: def });
+const all = (id: string, name: string, efforts: readonly string[] = EFFORTS, def = "medium"): AiModel => ({ id, name, efforts: [...efforts], default_effort: efforts.length ? def : null });
 
 const CLAUDE: AiModel[] = [
   all("claude-opus-5-6", "Claude Opus 5.6"),
@@ -33,6 +35,7 @@ const FALLBACK: Record<string, AiModel[]> = {
     { ...all("gemini-4-neon", "Gemini Neon", ["low", "medium", "high", "xhigh"]), hears: true },
     all("gemini-4-carbon", "Gemini Carbon", ["low", "medium", "high"]),
   ],
+  [SHARED_ID]: [all(SHARED_MODEL, "Gemini Helium", [])],
 };
 
 /** 同一集實測：Helium 約 40 秒、Neon 100 秒、Carbon 450 秒。 */
@@ -51,6 +54,7 @@ export interface Choice {
 
 /** 清單＋現在選了什麼。沒選過的就是官方程式自己現在的設定。 */
 export function choiceOf(backend: string, s: AppSettings, live: AiModels | undefined): Choice {
+  if (isApiBackendId(backend)) return { models: [], model: undefined, effort: null };
   const models = backend === "claude" ? CLAUDE : live?.models.length ? live.models : (FALLBACK[backend] ?? []);
   let id: string | null;
   let effort: string | null;
@@ -60,6 +64,9 @@ export function choiceOf(backend: string, s: AppSettings, live: AiModels | undef
   } else if (backend === "codex") {
     id = s.codex_model || live?.model || "gpt-6.2-sol";
     effort = s.codex_effort || (!s.codex_model ? live?.effort : null) || null;
+  } else if (backend === SHARED_ID) {
+    id = s.shared_ai_model || SHARED_MODEL;
+    effort = null;
   } else {
     // agy 的模型名稱最後一段就是推理強度
     const m = /^(.*)-(low|medium|high|xhigh|max)$/.exec(s.gemini_model || "gemini-helium-medium");
@@ -75,6 +82,7 @@ export function pickModel(backend: string, model: AiModel, effort: string | null
   const e = effort && model.efforts.includes(effort) ? effort : (model.default_effort ?? model.efforts[0] ?? "");
   if (backend === "claude") return { claude_model: model.id, claude_effort: e };
   if (backend === "codex") return { codex_model: model.id, codex_effort: e };
+  if (backend === SHARED_ID) return { shared_ai_model: model.id };
   return { gemini_model: e ? `${model.id}-${e}` : model.id };
 }
 

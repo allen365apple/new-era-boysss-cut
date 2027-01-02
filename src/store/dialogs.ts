@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 03:23（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：轉檔、合併、片頭片尾、字幕視窗也可以帶著先設好的選項打開
+// 修改摘要：新視窗：匯入別的軟體的剪接
 import { create } from "zustand";
 import type { CutRange } from "../analysis/cuts";
 import type { CaptionFormat } from "../analysis/captions";
@@ -33,9 +33,12 @@ export type DialogId =
   | "merge"
   | "versions"
   | "report"
+  | "fixBug"
+  | "importTimeline"
   | "aiPick"
   | "glossary"
-  | "glossaryCheck";
+  | "glossaryCheck"
+  | "speechModels";
 
 // 先設好的選項（AI 助手幫忙設的）：每一樣都還可以改，最後一下還是人按。沒給的照視窗自己的預設。
 export type ConvertDraft = Partial<ConvertOptions>;
@@ -68,6 +71,8 @@ export interface DialogPropMap {
   effect: { specId: string; initial?: Record<string, number | string | boolean>; ranges?: CutRange[] };
   palette: { query?: string };
   report: Record<string, never>;
+  /** 匯入別的軟體的剪接。file：已經選好的時間軸檔；files：跟它一起拖進來的錄音。 */
+  importTimeline: { file?: string; files?: string[] };
   /** 分析章節之前確認 AI。free：不看顏色，AI 自己從頭分。task = "proof"：改成確認用哪個 AI 校對逐字稿；"shownotes"：寫上架文案。 */
   aiPick: { free?: boolean; task?: "proof" | "shownotes" };
 }

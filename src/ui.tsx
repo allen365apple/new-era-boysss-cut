@@ -1,12 +1,13 @@
-// 最後更新：2027-01-02 04:50（台北時間）
+// 最後更新：2027-01-02 14:06（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增「挑一條路」的視窗（uiPick）：好幾個選項，最可能的排第一
+// 修改摘要：確認、輸入視窗改用共用的 Modal，教學卡和快捷鍵才知道有視窗開著
 import { noteTrouble } from "./report/log";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { t, useT } from "./i18n";
+import Button from "./ui/Button";
 import Icon from "./ui/Icon";
 import Modal from "./ui/Modal";
 
@@ -55,6 +56,8 @@ export interface Toast {
   id: number;
   kind: "success" | "error" | "info";
   text: string;
+  /** 不見的時候（時間到、按掉、被收掉都算）。 */
+  onGone?: () => void;
   /** 右側一顆按鈕（例如「復原」）；按了就關掉這則。 */
   action?: { label: string; onClick: () => void };
 }
@@ -110,7 +113,7 @@ interface UiStore {
   pickReq: PickReq | null;
   confirmReq: ConfirmReq | null;
   promptReq: PromptReq | null;
-  pushToast: (kind: Toast["kind"], text: string, opts?: { action?: Toast["action"]; ttlMs?: number }) => void;
+  pushToast: (kind: Toast["kind"], text: string, opts?: { action?: Toast["action"]; ttlMs?: number; onGone?: () => void }) => number;
   dismissToast: (id: number) => void;
   requestConfirm: (req: ConfirmReq) => void;
   resolveConfirm: (ok: boolean) => void;
@@ -139,11 +142,17 @@ export const useUi = create<UiStore>((set, get) => ({
   pushToast: (kind, text, opts) => {
     const id = toastSeq++;
     if (kind === "error") noteTrouble(text);
-    set((s) => ({ toasts: [...s.toasts, { id, kind, text, action: opts?.action }] }));
+    set((s) => ({ toasts: [...s.toasts, { id, kind, text, action: opts?.action, onGone: opts?.onGone }] }));
     const ttl = opts?.ttlMs ?? (kind === "error" ? 6000 : 3200);
     setTimeout(() => get().dismissToast(id), ttl);
+    return id;
   },
-  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((n) => n.id !== id) })),
+  dismissToast: (id) => {
+    const gone = get().toasts.find((n) => n.id === id);
+    if (!gone) return;
+    set((s) => ({ toasts: s.toasts.filter((n) => n.id !== id) }));
+    gone.onGone?.();
+  },
   // 若已有待回應的請求，先以「取消」結束它（resolve），避免其 Promise 永遠懸而不決。
   requestConfirm: (req) => {
     const prev = get().confirmReq;
@@ -172,8 +181,15 @@ export const toast = {
   error: (text: string) => useUi.getState().pushToast("error", text),
   /** 可以多給一顆按鈕，有按鈕的留久一點。 */
   info: (text: string, action?: Toast["action"]) => useUi.getState().pushToast("info", text, action && { action, ttlMs: 7000 }),
-  /** 做完一件事 + 一顆「復原」。小白不知道 Ctrl+Z，做錯了要按得到。 */
-  undo: (text: string, onUndo: () => void) => useUi.getState().pushToast("success", text, { action: { label: t("復原"), onClick: onUndo }, ttlMs: 7000 }),
+  /**
+   * 做完一件事 + 一顆「復原」。小白不知道 Ctrl+Z，做錯了要按得到。
+   * watch：盯著這件事還在不在，不在了就叫 close 收掉；回傳怎麼停止盯。
+   */
+  undo: (text: string, onUndo: () => void, watch?: (close: () => void) => () => void) => {
+    let stop = () => {};
+    const id = useUi.getState().pushToast("success", text, { action: { label: t("復原"), onClick: onUndo }, ttlMs: 7000, onGone: () => stop() });
+    if (watch) stop = watch(() => useUi.getState().dismissToast(id));
+  },
 };
 
 /** 以 Promise 取代瀏覽器 confirm()，配合 <UiHost /> 的樣式化對話框。 */
@@ -267,28 +283,12 @@ export async function pickSaveFile(defaultPath?: string, filters?: Filter[]): Pr
 
 export function UiHost() {
   const t = useT();
-  const { toasts, dismissToast, confirmReq, resolveConfirm, promptReq, resolvePrompt, pickReq, resolvePick } = useUi();
-  const skipBox = useRef<HTMLInputElement>(null);
-
-  // Esc 取消最上層的 confirm / prompt：用 capture 階段，先於 Modal 的 bubble 監聽並 stopPropagation，
-  // 避免 Esc 關掉底下的對話框（confirm/prompt 不在 Modal 堆疊內，否則會被 Modal 攔走）。
-  useEffect(() => {
-    if (!confirmReq && !promptReq) return;
-    const h = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      if (promptReq) resolvePrompt(null);
-      else resolveConfirm(false);
-    };
-    window.addEventListener("keydown", h, true);
-    return () => window.removeEventListener("keydown", h, true);
-  }, [confirmReq, promptReq, resolveConfirm, resolvePrompt]);
-
+  const { toasts, dismissToast, confirmReq, resolveConfirm, promptReq, pickReq, resolvePick } = useUi();
   const kindStyle = (k: Toast["kind"]) =>
     k === "success"
       ? "border-fg/15 bg-elevated text-fg"
       : k === "error"
-      ? "border-danger/50 bg-elevated text-danger"
+      ? "border-danger/50 bg-elevated text-danger-ink"
       : "border-fg/15 bg-elevated text-fg/80";
 
   return (
@@ -333,62 +333,54 @@ export function UiHost() {
         })}
       </div>
 
-      {confirmReq && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-[110]"
-          onClick={() => resolveConfirm(false)}
-        >
-          <div
-            className="bg-elevated w-[380px] max-w-[92vw] rounded-lg border border-fg/10 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-3 border-b border-fg/10 font-medium text-sm">
-              {confirmReq.title ?? t("確認")}
-            </div>
-            <div className="p-5 text-sm text-fg/80 whitespace-pre-wrap break-words">
-              {confirmReq.message}
-            </div>
-            <div className="px-5 py-3 border-t border-fg/10 flex items-center justify-end gap-2">
-              {confirmReq.skipKey && (
-                <label className="mr-auto flex items-center gap-1.5 text-xs text-fg/70">
-                  <input ref={skipBox} type="checkbox" data-testid="confirm-skip" />
-                  {t("下次不用再提醒")}
-                </label>
-              )}
-              <button
-                type="button"
-                onClick={() => resolveConfirm(false)}
-                className="px-3 py-1.5 text-sm rounded border border-fg/15 hover:bg-fg/5"
-              >
-                {confirmReq.cancelText ?? t("取消")}
-              </button>
-              <button
-                type="button"
-                data-testid="confirm-ok"
-                onClick={() => {
-                  if (confirmReq.skipKey && skipBox.current?.checked) {
-                    try {
-                      localStorage.setItem(confirmReq.skipKey, "1");
-                    } catch {
-                      // 無痕視窗不能存，下次再問一次就好
-                    }
-                  }
-                  resolveConfirm(true);
-                }}
-                className={`px-3 py-1.5 text-sm rounded ${
-                  confirmReq.danger ? "bg-danger text-white hover:bg-danger/90" : "bg-accent text-on-accent hover:bg-accent/90"
-                }`}
-              >
-                {confirmReq.confirmText ?? t("確定")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
+      {confirmReq && <ConfirmDialog req={confirmReq} onAnswer={resolveConfirm} />}
       {pickReq && <PickDialog req={pickReq} onPick={resolvePick} />}
       {promptReq && <PromptDialog key={promptReq.message + (promptReq.title ?? "")} />}
     </>
+  );
+}
+
+// 三個問話的視窗都用 ui/Modal：教學卡、快捷鍵靠它的 aria-modal 和計數知道有視窗開著，要讓開。
+function ConfirmDialog({ req, onAnswer }: { req: ConfirmReq; onAnswer: (ok: boolean) => void }) {
+  const t = useT();
+  const skipBox = useRef<HTMLInputElement>(null);
+  const close = useCallback(() => onAnswer(false), [onAnswer]);
+  const ok = () => {
+    if (req.skipKey && skipBox.current?.checked) {
+      try {
+        localStorage.setItem(req.skipKey, "1");
+      } catch {
+        // 無痕視窗不能存，下次再問一次就好
+      }
+    }
+    onAnswer(true);
+  };
+  return (
+    <Modal
+      title={req.title ?? t("確認")}
+      size="sm"
+      zClass="z-[110]"
+      className="!w-[380px]"
+      onClose={close}
+      footer={
+        <>
+          {req.skipKey && (
+            <label className="mr-auto flex items-center gap-1.5 text-xs text-fg/70">
+              <input ref={skipBox} type="checkbox" data-testid="confirm-skip" />
+              {t("下次不用再提醒")}
+            </label>
+          )}
+          <Button size="md" onClick={close}>
+            {req.cancelText ?? t("取消")}
+          </Button>
+          <Button size="md" variant={req.danger ? "dangerSolid" : "primary"} onClick={ok} data-testid="confirm-ok">
+            {req.confirmText ?? t("確定")}
+          </Button>
+        </>
+      }
+    >
+      <p className="whitespace-pre-wrap break-words text-sm text-fg/80">{req.message}</p>
+    </Modal>
   );
 }
 
@@ -433,52 +425,39 @@ function PromptDialog() {
   const [text, setText] = useState(promptReq?.defaultValue ?? "");
   // 新請求（即使 message+title 相同）也要重設輸入內容，避免沿用上一個的殘留文字。
   useEffect(() => { setText(promptReq?.defaultValue ?? ""); }, [promptReq]);
+  const close = useCallback(() => resolvePrompt(null), [resolvePrompt]);
   if (!promptReq) return null;
   return (
-    <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-[110]"
-      onClick={() => resolvePrompt(null)}
-    >
-      <div
-        className="bg-elevated w-[380px] max-w-[92vw] rounded-lg border border-fg/10 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-3 border-b border-fg/10 font-medium text-sm">
-          {promptReq.title ?? t("輸入")}
-        </div>
-        <div className="p-5 space-y-3">
-          <div className="text-sm text-fg/80 whitespace-pre-wrap break-words">
-            {promptReq.message}
-          </div>
-          <input
-            autoFocus
-            value={text}
-            placeholder={promptReq.placeholder}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") resolvePrompt(text);
-              else if (e.key === "Escape") resolvePrompt(null);
-            }}
-            className="w-full bg-inset border border-fg/10 rounded px-2 py-1.5 text-sm mono outline-none focus:border-accent"
-          />
-        </div>
-        <div className="px-5 py-3 border-t border-fg/10 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => resolvePrompt(null)}
-            className="px-3 py-1.5 text-sm rounded border border-fg/15 hover:bg-fg/5"
-          >
+    <Modal
+      title={promptReq.title ?? t("輸入")}
+      size="sm"
+      zClass="z-[110]"
+      className="!w-[380px]"
+      onClose={close}
+      footer={
+        <>
+          <Button size="md" onClick={close}>
             {t("取消")}
-          </button>
-          <button
-            type="button"
-            onClick={() => resolvePrompt(text)}
-            className="px-3 py-1.5 text-sm rounded bg-accent text-on-accent hover:bg-accent/90"
-          >
+          </Button>
+          <Button size="md" variant="primary" onClick={() => resolvePrompt(text)}>
             {promptReq.confirmText ?? t("確定")}
-          </button>
-        </div>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p className="whitespace-pre-wrap break-words text-sm text-fg/80">{promptReq.message}</p>
+        <input
+          autoFocus
+          value={text}
+          placeholder={promptReq.placeholder}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") resolvePrompt(text);
+          }}
+          className="w-full bg-inset border border-fg/10 rounded px-2 py-1.5 text-sm mono outline-none focus:border-accent"
+        />
       </div>
-    </div>
+    </Modal>
   );
 }

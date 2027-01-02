@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 14:24（台北時間）
+// 最後更新：2027-01-02 15:09（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：小聲拉大每一集都能拉到 12
+// 修改摘要：「小聲拉大」的提示先講什麼時候用
 import { useRef } from "react";
 import { LOUDNESS_TARGETS } from "../../analysis/exportPresets";
 import { SILENCE_LUFS } from "../../analysis/meter";
@@ -12,7 +12,7 @@ import { useSound } from "../../store/sound";
 import { useTranscript } from "../../store/transcript";
 import { Select, Slider, Spinner, Switch } from "../../ui/index";
 import { evened, liftBase, spreadOf, targetOf, type Evened } from "../live";
-import { levelsOfLift, LIFT_RANGE, liftOf, outlook, START } from "../spec";
+import { levelsOfLift, LIFT_RANGE, liftOf, outlook, START, voiceOnTarget } from "../spec";
 import { regrab, setLift } from "../tune";
 import { NumberBox, signed, useFrame } from "./controls";
 
@@ -62,11 +62,12 @@ export default function Loudness({ mediaId }: { mediaId: string }) {
   const { lufs } = outlook(spec.gainDb, fit, target);
   const known = lufs > SILENCE_LUFS;
   const off = known ? lufs - target : 0;
+  const music = known && voiceOnTarget(spec.gainDb, fit, target) !== null;
   return (
     <div className="space-y-1.5">
       <div className="flex items-end gap-2">
         <div
-          title={`${t("整集的響度")}${known ? `\n${t("跟目標差")} ${signed(off, 1)} LU` : ""}`}
+          title={`${t("整集的響度")}${known ? `\n${t("跟目標差")} ${signed(off, 1)} LU` : ""}${music ? `\n${t("說話已經對準了，是配樂比較小聲。不用再調")}` : ""}`}
         >
           <div className="flex h-4 items-center gap-1.5 text-[11px] text-fg/55">
             {t("整體")}
@@ -75,7 +76,7 @@ export default function Loudness({ mediaId }: { mediaId: string }) {
           <div className="flex items-baseline gap-1">
             <span
               data-testid="sound-overall"
-              className={`mono text-[28px] font-semibold leading-8 tabular-nums ${!known ? "text-fg/30" : Math.abs(off) <= CLOSE ? "text-success" : off < 0 ? "text-warning" : "text-danger"}`}
+              className={`mono text-[28px] font-semibold leading-8 tabular-nums ${!known ? "text-fg/30" : music || Math.abs(off) <= CLOSE ? "text-success" : off < 0 ? "text-warning" : "text-danger"}`}
             >
               {known ? signed(lufs, 1) : "—"}
             </span>
@@ -157,7 +158,7 @@ function LevelRange({ mediaId }: { mediaId: string }) {
   return (
     <div
       data-testid="sound-range"
-      title={t("小聲拉大\n往右：說話小聲的地方拉得越大\n0＝不另外拉，只做逐段平衡\n前幾格一段一段拉齊，不夠的由壓縮器補上（會改壓縮器的設定）\n再往右，只補說話小聲的那幾個字，換氣聲和底噪不跟著拉\n實際拉了多少看下面那行（原本差多少、調完約差多少）")}
+      title={t("小聲拉大\n小聲的地方還是太小聲，就往右拉，越右拉得越大\n0＝不另外拉，只做逐段平衡\n前幾格一段一段拉齊，不夠的由壓縮器補上（會改壓縮器的設定）\n再往右，只補說話小聲的那幾個字，換氣聲和底噪不跟著拉\n實際拉了多少看下面那行（原本差多少、調完約差多少）")}
     >
       {/* 每抓一次滑桿是一筆復原 */}
       <div onPointerDownCapture={regrab} className={`grid h-7 grid-cols-[5.5rem_minmax(0,1fr)_3.75rem] items-center gap-2 transition-opacity ${can ? "" : "pointer-events-none opacity-45"}`}>

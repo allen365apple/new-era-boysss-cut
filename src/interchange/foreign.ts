@@ -1,6 +1,6 @@
-// 最後更新：2026-12-28 20:54（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：新增：把 DaVinci 的 .drt 與 Final Cut Pro 7 XML 讀成同一種「別人的時間軸」（片段與淡化）
+// 最後更新：2027-01-02 20:47（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：選到 fcpxml 時，寫清楚要改選哪個格式
 // 別的剪輯軟體的時間軸，讀成同一種樣子：哪幾條軌、每條上面有哪幾段（用哪個檔的哪裡、放在哪裡）。
 // 兩種來源：
 // - Final Cut Pro 7 XML（xmeml）：公開的格式，Premiere、DaVinci 都能匯出。
@@ -66,25 +66,36 @@ export class ForeignError extends Error {
 }
 
 export const E_UNKNOWN = "這個檔案不是認得的時間軸檔。可以匯入：DaVinci 的 .drt，或 Premiere、DaVinci 匯出的 XML（Final Cut Pro 7 XML）";
-export const E_FCPX = "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請改匯出「Final Cut Pro 7 XML」";
+export const E_FCPX = "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請重新匯出，格式選「FCP 7 XML V5 Files」";
 export const E_EMPTY = "時間軸裡沒有聲音的片段";
 export const E_DRT = "這個 DRT 的樣子跟認得的不一樣（DaVinci {ver}）。請改匯出 XML 再匯入";
 
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 const ms = (frames: number, fps: number) => (frames * 1000) / fps;
 
-/** file:// 網址 → 本機路徑。 */
+/** 一段一段解：檔名裡本來就有 % 的（「100%.wav」）不會害整個路徑都解不開。 */
+const decode = (s: string) =>
+  s.replace(/(?:%[0-9a-f]{2})+/gi, (x) => {
+    try {
+      return decodeURIComponent(x);
+    } catch {
+      return x;
+    }
+  });
+
+/** file:// 網址 → 本機路徑。有些軟體直接寫路徑，也認。 */
 export function pathOfUrl(url: string): string | undefined {
-  const m = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(url.trim());
+  const raw = url.trim();
+  if (/^(?:\/(?!\/)|[A-Za-z]:[\\/]|\\\\)/.test(raw)) return raw;
+  const m = /^file:(?:\/\/([^/]*))?(\/.*)$/i.exec(raw);
   if (!m) return undefined;
-  let p = m[1];
-  try {
-    p = decodeURIComponent(p);
-  } catch {
-    // 不是合法的 % 編碼就照原樣
-  }
+  const p = decode(m[2]);
   // Windows：/C:/a/b → C:/a/b
-  return /^\/[A-Za-z]:\//.test(p) ? p.slice(1) : p;
+  if (/^\/+[A-Za-z]:[\\/]/.test(p)) return p.replace(/^\/+/, "").replace(/\\/g, "/");
+  const host = decode(m[1] ?? "");
+  if (/^[A-Za-z]:$/.test(host)) return host + p;
+  // 區域網路上的共用資料夾：file://server/share/a.wav
+  return host && !/^(?:localhost|127\.0\.0\.1)$/i.test(host) ? `//${host}${p}` : p.replace(/^\/+/, "/");
 }
 
 // ---- Final Cut Pro 7 XML ----
@@ -136,11 +147,14 @@ function readXmeml(root: XmlNode, fallbackName: string): Foreign {
       const file = kid(c, "file");
       const id = file?.attrs.id || val(file, "pathurl") || val(file, "name");
       const [start, end, inF, outF] = [num(c, "start"), num(c, "end"), num(c, "in"), num(c, "out")];
+      // 裡面包著另一條時間軸的（沒有檔案）：帶不過來，但要算進去，才講得出少了幾段
+      if (!file && start !== null && end !== null && start >= 0 && end > start) return void out.clips.push({ source: "", inMs: 0, outMs: ms(end - start, fps), startMs: ms(start, fps), warp: true });
       if (!file || !id || start === null || end === null || inF === null || outF === null) return;
       // 同一個檔第二次出現只有代號，內容在第一次那裡
       if (!sources.has(id) || kid(file, "pathurl") || kid(file, "name")) {
         const path = pathOfUrl(val(file, "pathurl"));
-        const name = val(file, "name") || (path ? baseName(path) : "") || val(c, "name");
+        // 那邊改過片段的名字也沒關係：檔名看位置的最後一截
+        const name = (path ? baseName(path) : "") || val(file, "name") || val(c, "name");
         const [dur, fileFps] = [num(file, "duration"), rateOf(file)];
         if (name && !sources.get(id)?.name) sources.set(id, { id, name, ...(path ? { path } : {}), ...(dur && fileFps ? { durMs: ms(dur, fileFps) } : {}) });
       }
@@ -218,7 +232,7 @@ function readDrt(docs: readonly Doc[], roots: readonly (XmlNode | null)[], fallb
       if (start === null || dur === null || inF === null || !rate || !id || start < 0 || dur <= 0 || inF < 0) throw odd();
       fps ??= rate;
       const sec = drtSourceSec(val(c, "MediaTimemapBA"));
-      if (!sources.has(id)) sources.set(id, { id, name: val(c, "Name") || baseName(path), ...(path ? { path } : {}), ...(sec ? { durMs: sec * 1000 } : {}) });
+      if (!sources.has(id)) sources.set(id, { id, name: baseName(path) || val(c, "Name"), ...(path ? { path } : {}), ...(sec ? { durMs: sec * 1000 } : {}) });
       out.clips.push({ source: id, inMs: ms(inF, rate), outMs: ms(inF + dur, rate), startMs: ms(start, rate), ...(sec ? {} : { warp: true }) });
     }
     out.clips.sort((a, b) => a.startMs - b.startMs);

@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-# 最後更新：2026-12-26 06:38（台北時間）
+# 最後更新：2027-01-02 14:19（台北時間）
 # 誰幫忙的：Claude Code（Claude Opus 5.6）
-# 修改摘要：從 local_asr.rs 搬出來；改用 Mac 的 GPU、一次算好幾段、帶提示詞、字界對齊停頓
+# 修改摘要：回報辨識本身花了幾秒（不含載入模型）
 #
 # 由 AI Podcast Cut 在執行期寫出（每次都會覆寫）。用法：
 #   local_asr.py '{"audio","model","name","language","terms"}' 輸出.json
 # 輸出格式與 ttls /v1/transcribe 相同，前端才不必分兩套解析。
-import json, re, sys
+import json, re, sys, time
 
 from asr_common import SR, emit, load_model, loudness, tidy
 
@@ -95,28 +95,29 @@ def main():
     language = None if job["language"] in ("", "auto") else job["language"]
 
     def run(model):
-        got = []
+        # 載入模型、解音檔不算：長短錄音都差不多久，混進來的話短的會看起來特別慢
+        got, t0 = [], time.monotonic()
         for s, lang, off in transcribe(model, audio, language, job["terms"]):
             words = [[full_width(w.word) if lang == "zh" else w.word, float(w.start) + off, float(w.end) + off] for w in s.words or []]
             if words:
                 got.append((s, lang, words, [float(w.probability or 0) for w in s.words]))
                 emit(event="progress", pct=min(99, int(words[-1][2] / total * 100)))
-        return got
+        return got, time.monotonic() - t0
 
     try:
         try:
-            got = run(load_model(job["model"]))
+            got, spent = run(load_model(job["model"]))
         except Exception as e:
             # 顯示卡或驅動對不上很常見（實測過 CUBLAS_STATUS_NOT_SUPPORTED），CPU 慢但一定跑得動
             emit(event="status", message="GPU 跑不動（%s），改用 CPU 重跑一次" % type(e).__name__)
-            got = run(load_model(job["model"], gpu=False))
+            got, spent = run(load_model(job["model"], gpu=False))
     except Exception as e:
         emit(event="error", message="模型跑不起來：%s" % e)
         return 3
 
     tidy([w for g in got for w in g[2]], loudness(audio, np), np)
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(as_doc(got, job["name"], total), f, ensure_ascii=False)
+        json.dump({**as_doc(got, job["name"], total), "spent_sec": spent}, f, ensure_ascii=False)
     emit(event="done", segments=len(got))
     return 0
 

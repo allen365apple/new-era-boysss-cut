@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:20（台北時間）
+// 最後更新：2027-01-02 15:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拆聲道可以接著之前拆好的那一份往後寫；內建配樂的指令
+// 修改摘要：對著麥克風說話變成文字
 import { invoke } from "@tauri-apps/api/core";
 import type { Heard as HeardTone } from "./sound/spec";
 import type { RenderFxRegion, RenderRangeFx } from "./analysis/fx/regions";
@@ -67,6 +67,8 @@ export interface AppSettings {
   /** OpenAI 相容端點（金鑰在 OS keychain，不在這裡）。 */
   llm_openai_base_url: string;
   llm_openai_model: string;
+  /** 共用的 Gemini 付費 API 用哪個模型；空＝預設的那個。 */
+  shared_ai_model: string;
   /** 助手技能：使用者自訂的那幾條（JSON 字串；形狀見 assistant/skills.ts）。內建的不存。 */
   assistant_skills: string[];
   /** 勾選中的技能 id（含內建）。 */
@@ -104,6 +106,18 @@ export interface AppSettings {
 }
 
 /** HTTP AI 後端的狀態（Base URL 正規化與地端判定都由 Rust 端算，前端不重複實作）。 */
+/** 共用的 Gemini 付費 API 現在能不能用、這個月還剩多少。 */
+export interface SharedAi {
+  /** 這個版本有沒有接；沒有就不顯示這個選項。 */
+  on: boolean;
+  problem: string | null;
+  /** 為什麼不能用、接下來怎麼做。`{n}` 是要等幾分鐘。 */
+  note: string | null;
+  minutes: number;
+  resets_at: number | null;
+  room: { limit_twd: number; person_twd: number; left_twd: number; near: boolean; spent: boolean; resets_at: number; models: { id: string; name: string }[] } | null;
+}
+
 export interface LlmStatus {
   base: string;
   model: string;
@@ -311,22 +325,43 @@ export interface SoundFit {
 /** 一個語音模型（Rust 的 asr_models::ModelRow）。 */
 export interface SpeechModel {
   name: string;
-  /** 已經在電腦裡：資料夾；null = 要下載。 */
+  /** 已經在電腦裡：資料夾，或 whisper.cpp 的 ggml 檔；null = 要下載。 */
   path: string | null;
-  /** 已經有的是佔多少，還沒有的是要下載多少。 */
+  /** 模型檔多大；還沒有的是要下載多少。 */
   size_mb: number;
+  /** 硬碟上實際佔多少；還沒有的是下載完會佔多少（舊的主程式沒有這一欄）。 */
+  disk_mb?: number;
+  /** 直接用哪個程式的（Memo AI…），不多佔空間。 */
+  from?: string | null;
   /** 下載到一半的，已經有多少。 */
   partial_mb: number;
   /** 可以下載的那幾個之一；false = 使用者自己的。 */
   known: boolean;
+  /** 在這台電腦上量過的：一小時的錄音要辨識幾分鐘。還沒跑過是 null（舊的主程式沒有這一欄）。 */
+  pace?: number | null;
 }
 
 export interface SpeechModels {
   rows: SpeechModel[];
   /** 按下語音辨識會用哪一個（rows 裡的位置）。 */
   active: number;
-  /** 別的程式的模型，格式不同用不到（完整路徑）。 */
-  foreign: string[];
+  /** 放模型的硬碟還剩多少；問不到就沒有。 */
+  free_mb?: number | null;
+  /** 辨識用什麼跑：Apple 晶片的 GPU、NVIDIA 顯示卡、處理器。舊的主程式沒有這兩欄。 */
+  device?: "apple" | "nvidia" | "cpu";
+  /** 這台電腦建議用哪一個。 */
+  suggested?: string;
+}
+
+/** 「幫我找」找到的一個模型（Rust 的 asr_models::Seen）。 */
+export interface FoundModel {
+  name: string;
+  path: string;
+  /** 哪個程式的；不知道就是 null。 */
+  from: string | null;
+  disk_mb: number;
+  /** 用不到的原因：壓縮過、只會英文、不支援的大小、檔案不完整。null = 能用。 */
+  why: "packed" | "english" | "size" | "broken" | null;
 }
 
 /** `local-asr` 事件：裝程式 → 下載模型 → 辨識。 */
@@ -611,7 +646,10 @@ export const api = {
   /** 轉檔一個檔（格式 / 取樣率 / 聲道 / 位元深度 / 正規化；能複製就不重編）。 */
   convertFile: (spec: ConvertSpec) => invoke<ConvertDone>("convert_file", { spec }),
   /** 幾個檔接成一個 48k 24-bit wav。 */
-  mergeFiles: (spec: MergeSpec) => invoke<MergeDone>("merge_files", { spec }),
+  /** 有給 jobId 的可以用 mediaCancel 取消（會丟 ERR_CANCELED）。 */
+  mergeFiles: (spec: MergeSpec, jobId?: string) => invoke<MergeDone>("merge_files", { spec, jobId: jobId ?? null }),
+  /** 接錄音結束了：keep = 接上了；不然把這件工作新寫的檔收掉。舊的主程式沒有這個指令。 */
+  jobSettle: (jobId: string, keep: boolean) => invoke<void>("job_settle", { jobId, keep }),
   /** 時間對齊：dub 依分段速率（asendcmd 驅動的 atempo）扭到 guide 時間軸。 */
   alignRender: (spec: AlignSpec) => invoke<AlignDone>("align_render", { spec }),
   /** 對齊試聽：guide + 另一軌同一段（sum / split），回 mp3 路徑。 */
@@ -654,6 +692,8 @@ export const api = {
   studioLinkConnect: (code: string) => invoke<StudioLink>("studio_link_connect", { code }),
   /** 按「上架」：把這一集帶過去，回傳要打開的網址。 */
   studioLinkHandoff: (episode: StudioEpisode) => invoke<string>("studio_link_handoff", { episode }),
+  /** 帶過去的那一集，人在工作台改了哪些名字。沒連著、問不到是 null；舊的主程式沒有這個指令，會丟錯。 */
+  studioLinkBack: (id: string) => invoke<unknown>("studio_link_back", { id }),
   studioLinkDisconnect: () => invoke<StudioLink>("studio_link_disconnect"),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   openExternal: (url: string) => invoke<void>("open_external", { url }),
@@ -671,13 +711,20 @@ export const api = {
   speechReady: () => invoke<boolean>("local_asr_ready"),
   /** 電腦裡有哪些語音模型、會用哪一個、可以下載哪些。 */
   speechModels: () => invoke<SpeechModels>("local_asr_models"),
-  /** 選的資料夾能不能用；回真正放模型的那一層。 */
-  speechCheckFolder: (path: string) => invoke<string>("local_asr_check_folder", { path }),
+  /** 把電腦裡的語音模型都找出來；給了資料夾就只看那裡。 */
+  speechFind: (dir?: string) => invoke<FoundModel[]>("local_asr_find", { dir: dir ?? null }),
   /** 用本機模型辨識；缺程式或模型會先裝好。用哪個模型、什麼語言照設定。 */
   localAsrTranscribe: (jobId: string, audioPath: string) => invoke<unknown>("local_asr_transcribe", { jobId, audioPath }),
   /** 匯入現成的 SRT / VTT：文字照用，只算每個字的時間。 */
   localAsrAlign: (jobId: string, audioPath: string, subtitlePath: string) =>
     invoke<unknown>("local_asr_align", { jobId, audioPath, subtitlePath }),
+  /** 按下麥克風：先把語音模型載入好。缺東西回缺什麼，準備好了回 null。 */
+  dictateOpen: (jobId: string, hint: string) => invoke<{ engine: boolean; model_mb: number } | null>("dictate_open", { jobId, hint }),
+  /** 說完了：16 kHz 單聲道 16-bit 的聲音 → 文字。 */
+  dictateFinish: (jobId: string, pcm: Int16Array) => invoke<string>("dictate_finish", new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), { headers: { "x-job": jobId } }),
+  dictateCancel: (jobId: string) => invoke<void>("dictate_cancel", { jobId }),
+  /** 下載麥克風要用的；用 mediaCancel(jobId) 取消，進度走 `local-asr`。 */
+  dictateSetup: (jobId: string) => invoke<void>("dictate_setup", { jobId }),
   claudeSend: (reqId: string, prompt: string, sessionId: string | null, model: string | null, mode: "agent" | "advise", systemPrompt: string | null) =>
     invoke<void>("claude_send", { reqId, prompt, sessionId, model, mode, systemPrompt }),
   claudeCancel: (reqId: string) => invoke<void>("claude_cancel", { reqId }),
@@ -694,6 +741,10 @@ export const api = {
   llmKeySet: (kind: string, key: string) => invoke<void>("llm_key_set", { kind, key }),
   llmKeyStatus: (kind: string) => invoke<boolean>("llm_key_status", { kind }),
   llmStatus: (kind: string) => invoke<LlmStatus>("llm_status", { kind }),
+  sharedAiStatus: () => invoke<SharedAi>("shared_ai_status"),
+  /** 通行碼只在這一次呼叫裡，後端算完就丟，不存。 */
+  sharedAiLogin: (word: string) => invoke<SharedAi>("shared_ai_login", { word }),
+  sharedAiLogout: () => invoke<void>("shared_ai_logout"),
   // 模型清單（同時當「測試連線」）。抓不到回空陣列，UI 退回手填。
   llmListModels: (kind: string, baseUrl?: string | null) => invoke<string[]>("llm_list_models", { kind, baseUrl: baseUrl ?? null }),
   mcpSetTools: (tools: McpToolDef[]) => invoke<number>("mcp_set_tools", { tools }),

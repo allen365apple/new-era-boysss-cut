@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 13:58（台北時間）
+// 最後更新：2027-01-02 13:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錄音軌讀得回來，一定排在音效配樂上面；舊檔不變
+// 修改摘要：兩份錄音各有配樂：開頭和中場重開專案都留著空白
 // 壞掉的專案檔不能讓時間軸靜靜地壞掉：每一條都對應一種進了 store 才發作、而且離原因很遠的資料。
 import { describe, expect, it } from "vitest";
 import { emptyReport, sanitizeEffects, sanitizeMarkers, sanitizeTimeline } from "./sanitize";
@@ -95,6 +95,14 @@ describe("sanitizeTimeline", () => {
     expect(out.tracks[0].clips.map((c) => [c.id, c.inMs, c.outMs, c.startMs])).toEqual([["a", 0, 1000, 0], ["b", 2000, 3000, 1000]]);
   });
 
+  it.each(["opening", "break"])("兩份錄音各有一首配樂（%s）：重開專案，兩塊空白都還在", (kind) => {
+    const main = [{ id: "a", mediaId: "m", inMs: 0, outMs: 60_000, startMs: 9800 }, { id: "b", mediaId: "m", inMs: 60_000, outMs: 120_000, startMs: 79_600 }];
+    const song = (id: string, startMs: number, cue: object) => ({ id, mediaId: "s", inMs: 0, outMs: 10_000, startMs, cue: { kind, leadMs: 9800, gapMs: 9800, ...cue } });
+    const tl = { autoJoin: true, tracks: [{ id: "main", kind: "main", clips: main }, { id: "x", kind: "audio", clips: [song("s1", 0, { next: "a" }), song("s2", 69_800, { next: "b", extra: true })] }] };
+    const back = sanitizeTimeline(JSON.parse(JSON.stringify(tl)), emptyReport())!;
+    expect(back.tracks[0].clips.map((c) => c.startMs)).toEqual([9800, 79_600]);
+    expect(back.tracks[1].clips.map((c) => c.cue?.extra)).toEqual([undefined, true]);
+  });
   it("自己加的交叉淡化留著；壞掉的丟掉", () => {
     const keep = (xfade: unknown) => sanitizeTimeline(tl([clip("a", 0, 1000, 0), { ...clip("b", 2000, 3000, 1000), xfade }]), emptyReport())!.tracks[0].clips[1];
     expect(keep({ src: "m", out: 1000, in: 2000, ms: 400 }).xfade).toEqual({ src: "m", out: 1000, in: 2000, ms: 400 });

@@ -1,6 +1,6 @@
-//! 最後更新：2026-12-29 05:27（台北時間）
-//! 誰幫忙的：Claude Code（Claude Fable 5.2）
-//! 修改摘要：Windows 也用 uv 帶專用的 Python 裝語音辨識，不用先自己裝 Python
+//! 最後更新：2027-01-02 14:58（台北時間）
+//! 誰幫忙的：Claude Code（Claude Opus 5.6）
+//! 修改摘要：辨識的準備步驟也給麥克風（dictate.rs）用
 //!
 //! 本機語音辨識（faster-whisper）：不上傳、不需要金鑰。
 //!
@@ -34,6 +34,8 @@ use crate::proc;
 use crate::store::AppSettings;
 
 const COMMON: &str = include_str!("asr_common.py");
+/// 別的程式的 ggml 模型，載入時換成這裡的排法。
+const ADOPT: &str = include_str!("adopt_ggml.py");
 const TRANSCRIBE: &str = include_str!("local_asr.py");
 /// 匯入現成的 SRT / VTT：文字照用，只算每個字的時間。
 const ALIGN: &str = include_str!("align_transcript.py");
@@ -104,12 +106,14 @@ async fn find_engine(dir: &Path) -> Option<String> {
     None
 }
 
+/// 裝好的辨識程式在哪；還沒裝回 None，不會去裝。
+pub(crate) async fn python(app: &AppHandle) -> Option<String> {
+    find_engine(&engine_dir(app).ok()?).await
+}
+
 /// 語音辨識的程式裝好了沒。
 pub async fn ready(app: &AppHandle) -> bool {
-    match engine_dir(app) {
-        Ok(d) => find_engine(&d).await.is_some(),
-        Err(_) => false,
-    }
+    python(app).await.is_some()
 }
 
 /// 跑一個安裝步驟；失敗時把它自己說的原因帶回來。
@@ -176,7 +180,7 @@ async fn install_engine(dir: &Path, cancel: &AtomicBool) -> AppResult<String> {
 /// 同時按了兩個檔案：第二個等第一個裝完。
 static INSTALLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn engine(job: &Job<'_>) -> AppResult<String> {
+pub(crate) async fn engine(job: &Job<'_>) -> AppResult<String> {
     let dir = engine_dir(&job.app)?;
     if let Some(py) = find_engine(&dir).await {
         return Ok(py);
@@ -223,11 +227,53 @@ fn parse_vram(out: &str) -> Option<u32> {
     out.lines().filter_map(|l| l.trim().parse().ok()).filter(|mb| *mb > 0).max()
 }
 
+/// 辨識會用什麼跑：Apple 晶片的 GPU、NVIDIA 顯示卡，不然就是處理器（慢很多）。
+fn device(vram_mb: Option<u32>) -> &'static str {
+    static APPLE: OnceLock<bool> = OnceLock::new();
+    let apple = || {
+        // 問硬體，不看這個程式是編給哪種晶片的
+        let out = std::process::Command::new("sysctl").args(["-n", "hw.optional.arm64"]).stdin(Stdio::null()).output().ok();
+        out.is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
+    };
+    if cfg!(target_os = "macos") {
+        return if *APPLE.get_or_init(apple) { "apple" } else { "cpu" };
+    }
+    if vram_mb.is_some() { "nvidia" } else { "cpu" }
+}
+
+// ---- 這台電腦跑多快 ----
+
+/// 每個模型在這台電腦上，一小時的錄音要辨識幾分鐘。
+type Paces = std::collections::HashMap<String, f64>;
+const PACE_FILE: &str = "speech-pace.json";
+
+/// 又跑完一次：跟之前的平均，不要因為哪一次電腦特別忙就差很多。太短的量不準，不算。
+fn learn(before: Option<f64>, spent_sec: f64, audio_sec: f64) -> Option<f64> {
+    if !(audio_sec >= 60.0 && spent_sec > 0.0 && spent_sec.is_finite()) {
+        return None;
+    }
+    let now = spent_sec / audio_sec * 60.0;
+    Some(before.filter(|b| b.is_finite() && *b > 0.0).map_or(now, |b| (b + now) / 2.0))
+}
+
+/// 記不起來也沒關係，只是下次的預估照舊。
+async fn remember_pace(app: &AppHandle, name: &str, doc: &mut serde_json::Value) {
+    let spent = doc.as_object_mut().and_then(|o| o.remove("spent_sec")).and_then(|v| v.as_f64());
+    let (Some(spent), Some(audio)) = (spent, doc.get("duration_sec").and_then(|v| v.as_f64())) else { return };
+    let mut all: Paces = crate::store::read_json(app, PACE_FILE).await.unwrap_or_default();
+    if let Some(p) = learn(all.get(name).copied(), spent, audio) {
+        all.insert(name.to_string(), p);
+        if let Err(e) = crate::store::write_json(app, PACE_FILE, &all).await {
+            eprintln!("[asr] 速度沒記起來：{e}");
+        }
+    }
+}
+
 fn models_dir(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(crate::store::app_config_dir(app)?.join("models"))
 }
 
-async fn scan(app: &AppHandle, s: &AppSettings) -> AppResult<(models::Places, Vec<models::Found>)> {
+pub(crate) async fn scan(app: &AppHandle, s: &AppSettings) -> AppResult<(models::Places, Vec<models::Found>)> {
     let p = models::Places::on_this_computer(models_dir(app)?, s.asr_model_dir.as_deref());
     let mut have = models::scan(&p);
     for f in models::spotlight(&proc::home_dir().unwrap_or_default()).await {
@@ -245,15 +291,42 @@ fn want(s: &AppSettings, have: &[models::Found]) -> Want {
 /// 電腦裡有哪些模型、會用哪一個。
 pub async fn list_models(app: &AppHandle, s: &AppSettings) -> AppResult<models::ModelList> {
     let (p, have) = scan(app, s).await?;
-    let w = want(s, &have);
-    Ok(models::list(have, w, &p.own, models::foreign(&p)))
+    let vram = vram_mb();
+    let w = models::choose(&s.asr_model, s.asr_model_dir.as_deref().map(Path::new), &have, ram_gb(), vram);
+    let paces: Paces = crate::store::read_json(app, PACE_FILE).await.unwrap_or_default();
+    Ok(models::list(have, w, &p.own, models::free_bytes(p.own.parent().unwrap_or(&p.own)).await, &paces, device(vram), models::suggested(vram)))
 }
 
-/// 沒有就下載，回傳（名字, 資料夾）。
-async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> AppResult<(String, PathBuf)> {
+/// 把電腦裡的語音模型都找出來（`dir` = 只看這個資料夾），用不到的也說原因。
+pub async fn find_models(app: &AppHandle, dir: Option<&Path>) -> AppResult<Vec<models::Seen>> {
+    let p = models::Places::on_this_computer(models_dir(app)?, None);
+    Ok(models::find(&p, dir, &proc::home_dir().unwrap_or_default()).await)
+}
+
+/// 準備好可以載入的模型。
+pub(crate) struct Loadable {
+    pub name: String,
+    pub path: PathBuf,
+    /// ggml 檔要配的設定檔放在哪。
+    pub parts: Option<PathBuf>,
+}
+
+/// 照 `pick` 挑一個，沒有就下載。
+pub(crate) async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> AppResult<Loadable> {
     let (p, have) = scan(&job.app, &job.settings).await?;
-    match pick(&have) {
-        Want::Ready(f) => Ok((f.name, f.path)),
+    prepare(job, &p, pick(&have)).await
+}
+
+/// 挑好的那一個準備到可以載入。
+pub(crate) async fn prepare(job: &Job<'_>, p: &models::Places, want: Want) -> AppResult<Loadable> {
+    match want {
+        Want::Ready(f) => {
+            let parts = match f.needs_parts() {
+                Some(m) => Some(models::fetch_parts(m, &p.own, &models::hub_url(), job.cancel).await?),
+                None => None,
+            };
+            Ok(Loadable { name: f.name, path: f.path, parts })
+        }
         Want::Download(name) => {
             let spec = models::spec(name).ok_or_else(|| AppError::Invalid(format!("不認得的模型：{name}")))?;
             let on = |done: u64, total: u64| {
@@ -264,8 +337,8 @@ async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> Ap
                 })
             };
             on(0, spec.bytes());
-            let dir = models::fetch(spec, &p.own, &models::hub_url(), job.cancel, on).await?;
-            Ok((name.to_string(), dir))
+            let path = models::fetch(spec, &p.own, &models::hub_url(), job.cancel, on).await?;
+            Ok(Loadable { name: name.to_string(), path, parts: None })
         }
     }
 }
@@ -275,36 +348,39 @@ async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> Ap
 /// 匯入現成的逐字稿：不重新辨識，回傳與 `transcribe` 同一個形狀。
 pub async fn align(job: Job<'_>, audio_path: String, subtitle_path: String) -> AppResult<serde_json::Value> {
     let py = engine(&job).await?;
-    let (_, dir) = model(&job, models::choose_for_align).await?;
+    let m = model(&job, models::choose_for_align).await?;
     let script = write_scripts(&job.app, "align_transcript.py", ALIGN).await?;
-    run_sidecar(&job, &py, script, vec![audio_path, subtitle_path, dir.to_string_lossy().into_owned()]).await
+    run_sidecar(&job, &py, script, &m, vec![audio_path, subtitle_path, m.path.to_string_lossy().into_owned()]).await
 }
 
 /// 跑一次本機轉寫。
 pub async fn transcribe(job: Job<'_>, audio_path: String) -> AppResult<serde_json::Value> {
     let py = engine(&job).await?;
-    let (name, dir) = model(&job, |have| want(&job.settings, have)).await?;
+    let m = model(&job, |have| want(&job.settings, have)).await?;
     let script = write_scripts(&job.app, "local_asr.py", TRANSCRIBE).await?;
     let args = serde_json::json!({
         "audio": audio_path,
-        "model": dir,
-        "name": name,
+        "model": m.path,
+        "name": m.name,
         "language": job.settings.asr_language,
         "terms": terms(&job.settings.hotwords),
     });
-    run_sidecar(&job, &py, script, vec![args.to_string()]).await
+    let mut doc = run_sidecar(&job, &py, script, &m, vec![args.to_string()]).await?;
+    remember_pace(&job.app, &m.name, &mut doc).await;
+    Ok(doc)
 }
 
 /// 領域詞欄位是一行一個或用逗號、頓號隔開。
-fn terms(raw: &str) -> Vec<&str> {
+pub(crate) fn terms(raw: &str) -> Vec<&str> {
     raw.split(['\n', ',', '，', '、', ';', '；']).map(str::trim).filter(|w| !w.is_empty()).collect()
 }
 
-async fn write_scripts(app: &AppHandle, name: &str, body: &str) -> AppResult<PathBuf> {
+pub(crate) async fn write_scripts(app: &AppHandle, name: &str, body: &str) -> AppResult<PathBuf> {
     let dir = crate::store::app_config_dir(app)?;
     let fail = |e: std::io::Error| AppError::Io(format!("寫入語音辨識腳本失敗：{e}"));
     tokio::fs::create_dir_all(&dir).await.map_err(fail)?;
     tokio::fs::write(dir.join("asr_common.py"), COMMON).await.map_err(fail)?;
+    tokio::fs::write(dir.join("adopt_ggml.py"), ADOPT).await.map_err(fail)?;
     let p = dir.join(name);
     tokio::fs::write(&p, body).await.map_err(fail)?;
     Ok(p)
@@ -312,7 +388,7 @@ async fn write_scripts(app: &AppHandle, name: &str, body: &str) -> AppResult<Pat
 
 /// 一行一行讀到沒有為止。壞掉的一行（不是合法 UTF-8）跳過就好，**不能停** ——
 /// 沒有人讀的話管線會塞滿，子程序就卡死在寫入。
-async fn each_line(r: impl AsyncBufRead + Unpin, mut f: impl FnMut(String)) {
+pub(crate) async fn each_line(r: impl AsyncBufRead + Unpin, mut f: impl FnMut(String)) {
     let mut lines = r.lines();
     loop {
         match lines.next_line().await {
@@ -324,10 +400,13 @@ async fn each_line(r: impl AsyncBufRead + Unpin, mut f: impl FnMut(String)) {
 }
 
 /// 跑 sidecar：`python 腳本 參數… 輸出檔`，把進度事件轉給前端，回傳輸出的 JSON。
-async fn run_sidecar(job: &Job<'_>, py: &str, script: PathBuf, args: Vec<String>) -> AppResult<serde_json::Value> {
+async fn run_sidecar(job: &Job<'_>, py: &str, script: PathBuf, m: &Loadable, args: Vec<String>) -> AppResult<serde_json::Value> {
     let out = std::env::temp_dir().join(format!("aicut-asr-{}.json", uuid::Uuid::new_v4()));
     let mut cmd = proc::cmd(py);
     cmd.arg("-B").arg(&script).args(&args).arg(&out).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    if let Some(dir) = &m.parts {
+        cmd.env("AICUT_MODEL_PARTS", dir);
+    }
     let r = watch(cmd, job.cancel, |v| {
         let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
         job.tell(&text("event").unwrap_or_default(), |e| {
@@ -388,7 +467,7 @@ async fn watch(mut cmd: Command, cancel: &AtomicBool, on: impl Fn(&serde_json::V
     Err(AppError::Agent(error_message(status.code(), detail.as_deref())))
 }
 
-fn error_message(code: Option<i32>, detail: Option<&str>) -> String {
+pub(crate) fn error_message(code: Option<i32>, detail: Option<&str>) -> String {
     match detail {
         Some(m) => format!("語音辨識失敗：{m}"),
         None => format!("語音辨識沒有完成（結束碼 {}）", code.map_or("無".into(), |c| c.to_string())),
@@ -399,7 +478,7 @@ fn error_message(code: Option<i32>, detail: Option<&str>) -> String {
 ///
 /// 形狀是 `SomeError: 說明` —— 開頭不縮排、冒號前是一個結尾為 Error / Exception 的識別字。
 /// 縮排的是呼叫堆疊，`Traceback (most recent call last):` 也不算（冒號後面是空的）。
-fn is_exception_line(line: &str) -> bool {
+pub(crate) fn is_exception_line(line: &str) -> bool {
     if line.starts_with(' ') || line.starts_with('\t') {
         return false;
     }
@@ -420,6 +499,21 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn the_pace_follows_what_this_computer_really_does() {
+        assert_eq!(learn(None, 300.0, 3600.0), Some(5.0));
+        // 第二次跟之前的平均
+        assert_eq!(learn(Some(5.0), 540.0, 3600.0), Some(7.0));
+        // 太短、沒有時間、之前記壞了
+        assert_eq!(learn(Some(5.0), 30.0, 20.0), None);
+        assert_eq!(learn(None, 0.0, 3600.0), None);
+        assert_eq!(learn(Some(f64::NAN), 300.0, 3600.0), Some(5.0));
+        assert!(TRANSCRIBE.contains("spent_sec"));
+        if !cfg!(target_os = "macos") {
+            assert_eq!((device(Some(8000)), device(None)), ("nvidia", "cpu"));
+        }
+    }
 
     #[test]
     fn sidecar_gives_the_fields_the_ui_reads() {

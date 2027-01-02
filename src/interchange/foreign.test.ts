@@ -1,6 +1,6 @@
-// 最後更新：2026-12-28 20:54（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：測試：兩種時間軸檔讀出來的樣子
+// 最後更新：2027-01-02 20:25（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：測試：更多種路徑寫法、照 Premiere 樣子寫的 XML
 import { describe, expect, it } from "vitest";
 import { drt, xmeml } from "./fixtures";
 import { E_DRT, E_EMPTY, E_FCPX, E_UNKNOWN, ForeignError, pathOfUrl, readForeign, type Foreign } from "./foreign";
@@ -103,6 +103,25 @@ describe("Final Cut Pro 7 XML", () => {
     expect(pathOfUrl("file:///C:/x/y.wav")).toBe("C:/x/y.wav");
     expect(pathOfUrl("file:///a/100%.wav")).toBe("/a/100%.wav");
     expect(pathOfUrl("https://example.com/a.wav")).toBeUndefined();
+    // Premiere 在 Windows 上的寫法、沒編碼的、區域網路、直接寫路徑的
+    expect(pathOfUrl("file://localhost/C%3a/rec/a%20b.wav")).toBe("C:/rec/a b.wav");
+    expect(pathOfUrl("file:///D:\\rec\\a.wav")).toBe("D:/rec/a.wav");
+    expect(pathOfUrl("file://C:/rec/a.wav")).toBe("C:/rec/a.wav");
+    expect(pathOfUrl("file://nas/show/%E9%8C%84%E9%9F%B3.wav")).toBe("//nas/show/錄音.wav");
+    expect(pathOfUrl("D:\\rec\\a.wav")).toBe("D:\\rec\\a.wav");
+    // 檔名裡本來就有 %，其他的照樣解開
+    expect(pathOfUrl("file:///a%20b/100%/%E9%8C%84.wav")).toBe("/a b/100%/錄.wav");
+  });
+
+  it("照 Premiere 的樣子寫的：29.97 格、立體聲拆成兩條一樣的軌、包著另一條時間軸的片段算少了一段", () => {
+    const rate = "<rate><timebase>30</timebase><ntsc>TRUE</ntsc></rate>";
+    const file = `<file id="file-1"><name>a b.wav</name><pathurl>file://localhost/C%3a/rec/a%20b.wav</pathurl>${rate}<duration>1800</duration></file>`;
+    const item = (n: number, start: number, end: number, body: string) => `<clipitem id="clipitem-${n}" premiereChannelType="stereo"><masterclipid>m1</masterclipid><name>改過的片段名</name><enabled>TRUE</enabled><duration>1800</duration>${rate}<start>${start}</start><end>${end}</end><in>300</in><out>${300 + end - start}</out><pproTicksIn>1</pproTicksIn>${body}</clipitem>`;
+    const track = (i: number, body: string) => `<track currentExplodedTrackIndex="${i}" totalExplodedTrackCount="2" premiereTrackType="Stereo">${body}<enabled>TRUE</enabled></track>`;
+    const nest = '<sequence id="sequence-2"><name>片頭</name></sequence>';
+    const f = read(`<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE xmeml><xmeml version="4"><sequence id="sequence-1"><name>集</name>${rate}<media><video/><audio><numOutputChannels>2</numOutputChannels>${track(0, item(1, 0, 300, file) + item(2, 300, 600, nest))}${track(1, item(3, 0, 300, '<file id="file-1"/>') + item(4, 300, 600, nest))}</audio></media></sequence></xmeml>`);
+    expect(f.sources.map((s) => [s.name, s.path, Math.round(s.durMs!)])).toEqual([["a b.wav", "C:/rec/a b.wav", 60_060]]);
+    expect(f.tracks.map((x) => x.clips.map((c) => [Math.round(c.inMs), Math.round(c.outMs), !!c.warp]))).toEqual(Array(2).fill([[10_010, 20_020, false], [0, 10_010, true]]));
   });
 });
 

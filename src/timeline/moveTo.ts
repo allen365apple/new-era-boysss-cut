@@ -1,8 +1,8 @@
-// 最後更新：2026-12-31 08:28（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：搬動的算法抽成一份：「搬到…」、拖章節、AI 搬都用它
+// 修改摘要：「搬到…」改成「搬移」圖示：點一下挑位置，按住拖可以放到句子中間
 import type { CutRange } from "../analysis/cuts";
-import { cutRangeOf } from "../analysis/outline";
+import { cutRangeOf, headOf } from "../analysis/outline";
 import type { Sentence, Transcript } from "../analysis/types";
 import { seek } from "../engine/player";
 import { t } from "../i18n";
@@ -13,7 +13,7 @@ import { useTranscript } from "../store/transcript";
 import { COPY_AT, sentenceIn } from "../transcript/copies";
 import { startOf } from "../transcript/order";
 import { derivedOf, timelineOf } from "../tracks/current";
-import { hitOf, outRuns, type Derived } from "../tracks/derive";
+import { hitOf, outRuns, srcRanges, type Derived } from "../tracks/derive";
 import { endOf, trackEnd, type Timeline } from "../tracks/model";
 import { moveRuns } from "../tracks/move";
 import type { Section } from "../tracks/sections";
@@ -104,6 +104,16 @@ export function movingText(): string {
   return id && typeof runs !== "string" ? heardAt(id, runs, 24) : "";
 }
 
+/** 正在搬的那一段的前幾個字，拖的時候跟在滑鼠旁邊。 */
+export function movingHead(): string {
+  const id = useProject.getState().activeMediaId;
+  const tr = id ? useTranscript.getState().byMedia[id] : null;
+  const runs = movingRuns();
+  if (!id || !tr || typeof runs === "string") return "";
+  const ids = runs.flatMap((r) => srcRanges(derivedOf(id), r)).flatMap((r) => tr.words.filter((w) => midOf(w) >= r.startMs && midOf(w) < r.endMs));
+  return headOf(ids.slice(0, 40).map((w) => w.text).join(""), 12);
+}
+
 /** 這一句的前面在成品的哪裡。s 是畫面上的那一塊（可能只有半句，或是複製出來的那一份）。 */
 export function beforeSentence(mediaId: string, tr: Transcript, d: Derived, s: Sentence): number {
   if (s.startMs >= COPY_AT) return s.startMs - COPY_AT;
@@ -152,7 +162,7 @@ export interface Move {
 }
 
 /**
- * 把成品的這幾塊搬到 to，只算不存。「搬到…」、拖章節、AI 搬都走這裡，結果才會一樣。
+ * 把成品的這幾塊搬到 to，只算不存。「搬移」、拖章節、AI 搬都走這裡，結果才會一樣。
  * words：搬的是哪些字（來源時間），不是照字選的給 null。本來就在那裡回 "here"，沒有變化回 null。
  */
 export function planMove(mediaId: string, runs: readonly CutRange[], to: Spot, words: CutRange | null): Move | "here" | null {
@@ -170,8 +180,8 @@ export function planMove(mediaId: string, runs: readonly CutRange[], to: Spot, w
   return { next: { timeline: next, ...(sections ? { sections } : {}) }, now: at - (tl.autoJoin ? runs.reduce((n, r) => n + (r.startMs < at ? r.endMs - r.startMs : 0), 0) : 0) };
 }
 
-/** 把選著的那一段搬過去。 */
-export function moveSelected(to: Spot): boolean {
+/** 把選著的那一段搬過去。quiet：用拖的，放回原處就是不搬了，不用講。 */
+export function moveSelected(to: Spot, { quiet = false } = {}): boolean {
   const id = useProject.getState().activeMediaId;
   const runs = movingRuns();
   if (!id || typeof runs === "string" || !runs.length) {
@@ -181,7 +191,7 @@ export function moveSelected(to: Spot): boolean {
   const { words, range } = useTimeline.getState();
   const move = planMove(id, runs, to, words);
   if (move === "here") {
-    toast.info(t("它本來就在那裡，點別的地方"));
+    if (!quiet) toast.info(t("它本來就在那裡，點別的地方"));
     return false;
   }
   if (!move || !useEdits.getState().commit(id, stepName("move", heardAt(id, runs)), move.next, false)) return false;

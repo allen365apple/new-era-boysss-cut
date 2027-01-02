@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:37（台北時間）
+// 最後更新：2027-01-02 06:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：描述欄和左邊的章節一定同一套的測試
+// 修改摘要：加「要你看一眼」寫法的測試（不再說標題和簡介沒寫）
 import { describe, expect, it } from "vitest";
 import type { Keep } from "../tracks/derive";
 import type { Cue } from "./captions";
@@ -159,6 +159,13 @@ describe("shownotesPrompt", () => {
     expect(p).toContain("[00:00]大家好");
     expect(p).not.toContain("開頭判斷");
     expect(p).not.toContain("剪輯時分好的章節");
+  });
+  it("「要你看一眼」怎麼寫：用規則包的格式也帶得到", () => {
+    for (const spec of ["", "# 我們的格式"]) {
+      const p = shownotesPrompt({ pack: pack({ spec }), meta: EMPTY_META, timed });
+      expect(p).toContain("不要說它們「沒寫」");
+      expect(p).toContain("是他決定不填，不用提醒");
+    }
   });
   it("規則包自己有輸出要求就用它的；開頭判斷照規則包取的名字", () => {
     const p = shownotesPrompt({ pack: pack({ spec: "# 我們的格式", teaser: "精華", plain: "開頭" }), meta: EMPTY_META, timed, teaser: true });

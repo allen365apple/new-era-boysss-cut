@@ -1,7 +1,7 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：按上架時，接上的那一段還沒辨識就先講一次
-import { api, errMessage } from "../api";
+// 修改摘要：拖進時間軸檔會開匯入的視窗；新增：把時間軸檔用到的錄音照順序接好、當主要錄音開
+import { api, errKind, errMessage } from "../api";
 import { ScanText } from "lucide-react";
 import { missingWords } from "../analysis/preflight";
 import { MEDIA_EXTENSIONS } from "../brand";
@@ -28,6 +28,7 @@ import { fillTranscript } from "../takes/fill";
 import { pendingOf } from "../takes/join";
 import { useTakes } from "../takes/status";
 import { attachStems, byName, MULTI, openMulti, outPaths } from "../stems/import";
+import { intake, sayFailed, useIntake } from "../store/intake";
 import { useWaiting } from "../store/waiting";
 import { derivedOf, editTimeline, timelineOf } from "../tracks/current";
 import { moveClips } from "../tracks/ops";
@@ -41,6 +42,7 @@ import { isWeb } from "../web/env";
 import { useJournal } from "../journal/store";
 import { earlierProject, isDraftPath } from "../web/session";
 import { openPublishPage } from "../web/publish";
+import { askStudio } from "../web/studioBack";
 import { sendToStudio } from "../web/studioHandoff";
 import { useChat } from "../store/chat";
 import { useNoisePrint } from "../store/noisePrint";
@@ -68,6 +70,16 @@ export function isAudioPath(p: string): boolean {
 }
 
 const isProject = (p: string): boolean => p.endsWith(".aicut.json");
+/** 別的剪輯軟體的時間軸檔。fcpxml 還讀不了，但要讓匯入的視窗跟他講原因。 */
+export const isTimeline = (p: string): boolean => /\.(?:xml|drt|fcpxml)$/i.test(p);
+/** 拖得進來的檔。 */
+export const canDrop = (p: string): boolean => isAudioPath(p) || isProject(p) || isTimeline(p);
+/** 拖進來的裡面有時間軸檔：開匯入的視窗，一起拖的錄音給它找。 */
+function droppedTimeline(paths: readonly string[]): boolean {
+  const file = paths.find(isTimeline);
+  if (file) openDialog("importTimeline", { file, files: paths.filter((p) => isAudioPath(p)) });
+  return !!file;
+}
 const pickAudio = () => pickOpenFiles([{ name: t("音訊 / 影片"), extensions: MEDIA_EXTENSIONS }]);
 const mainId = () => useProject.getState().activeMediaId;
 
@@ -79,18 +91,20 @@ let ahead = 0;
  */
 function inTurn<T>(run: () => Promise<T>): Promise<T> {
   if (ahead++) toast.info(t("前一個好了就接著加"));
-  const mine = line.then(run).finally(() => ahead--);
+  const mine = line.then(() => intake(run)).finally(() => ahead--);
   line = mine.catch(() => {});
   return mine;
 }
 
-/** 開檔。還沒有主要錄音時它就是主要錄音；已經有了就只進媒體清單，等人拖到時間軸的錄音區或音效配樂區。 */
+/** 開檔。還沒有主要錄音時它就是主要錄音；已經有了就只進媒體清單，等人拖到時間軸的錄音區或音效區。 */
 export async function openMedia(path?: string): Promise<void> {
   await openPaths(path ? [path] : await pickAudio().catch((e) => (toast.error(errMessage(e)), [])));
 }
 
+/** 他自己按的取消：不是失敗，不用講。 */
+const canceled = (e: unknown) => errKind(e) === "canceled";
 /** 好幾個檔裡有一個開不了：寫出是哪一個，其他的照樣開。 */
-const notOpened = (p: string, e: unknown) => toast.error(t("{name} 沒開成：{why}", { name: p.split(/[\\/]/).pop() ?? p, why: errMessage(e) }));
+const notOpened = (p: string, e: unknown) => void (canceled(e) || sayFailed(t("{name} 沒開成：{why}", { name: p.split(/[\\/]/).pop() ?? p, why: errMessage(e) })));
 
 /** how：已經有主要錄音時，先看是不是同一場的另一段；null = 剛問過了，直接放清單。 */
 async function openOne(p: string, how: Mode | null = "open"): Promise<void> {
@@ -116,21 +130,21 @@ function listed(): number {
   return useProject.getState().media.filter((m) => !hide.has(m.id)).length;
 }
 
-/** 開檔前後該說、該收尾的：只進了清單要講一聲；剛有了主要錄音，先加的音效配樂就放進去。 */
+/** 開檔前後該說、該收尾的：只進了清單要講一聲；剛有了主要錄音，先加的音效就放進去。 */
 async function opening(run: () => Promise<void>): Promise<void> {
   const main = mainId();
   const had = listed();
   try {
     await run();
   } catch (e) {
-    toast.error(errMessage(e));
+    if (!canceled(e)) sayFailed(errMessage(e));
   }
   const s = useProject.getState();
-  if (main && s.activeMediaId === main && listed() > had) toast.info(t("加進媒體清單了，拖到時間軸的「錄音」或「音效配樂」"));
+  if (main && s.activeMediaId === main && listed() > had) toast.info(t("加進媒體清單了，拖到時間軸的「錄音」或「音效」"));
   if (!main && s.activeMediaId) await placeWaiting(s.activeMediaId);
 }
 
-/** 還沒有錄音時先加的音效配樂：全新的時間軸就一個接一個放進音效配樂區；是以前剪過的就只進媒體清單。 */
+/** 還沒有錄音時先加的音效：全新的時間軸就一個接一個放進音效區；是以前剪過的就只進媒體清單。 */
 async function placeWaiting(main: string): Promise<void> {
   const fresh = !useEdits.getState().timelines[main] && !useProject.getState().analysis[main];
   let at = 0;
@@ -174,8 +188,9 @@ export async function joinMedia(id: string, side: Side): Promise<void> {
   });
 }
 
-/** 時間軸上「加入錄音」「加入音效配樂」：沒給檔案就讓人選。已經有錄音時放在播放線的位置。 */
+/** 時間軸上「加入錄音」「加入音效」：沒給檔案就讓人選。已經有錄音時放在播放線的位置。 */
 export async function addTo(zone: Zone, paths?: readonly string[]): Promise<void> {
+  if (paths && droppedTimeline(paths)) return;
   const list = paths ?? (await pickAudio().catch((e) => (toast.error(errMessage(e)), [])));
   if (list.length) await inTurn(() => putIn(zone, list, !paths));
 }
@@ -228,11 +243,35 @@ function sayPlaced(at: number): void {
 
 /** 一次進來好幾個檔（拖進來的）：跟在「開啟音檔」裡一次選好幾個一樣。 */
 export async function openPaths(paths: string[]): Promise<void> {
+  if (droppedTimeline(paths)) return;
   if (paths.length) await inTurn(() => openAll(paths));
 }
 async function openAll(paths: string[]): Promise<void> {
   await leaveFirst();
   await opening(() => (paths.length === 1 ? openOne(paths[0]) : openSeveral(paths)));
+}
+
+/**
+ * 匯入時間軸檔用：這幾個錄音照給的順序接成一份，當主要錄音開。手上開著別的就先存好、另外開一份。
+ * fresh：不要接著以前剪的那一份。回主要錄音的代號；中途取消、沒開成回 null。
+ */
+export function openRecording(paths: readonly string[], fresh = false): Promise<string | null> {
+  return inTurn(async () => {
+    await leaveFirst();
+    if (mainId()) await newProject();
+    if (mainId()) return null; // 手上那份存不起來：不蓋掉它
+    await opening(async () => {
+      const list = [...paths];
+      const multi = (await Promise.all(list.map(isMulti))).every(Boolean);
+      if (multi && !fresh && (await resume(outPaths(list).mix))) return;
+      if (multi && (await openStems(list))) return;
+      const one = list.length > 1 ? await mergePlain(list) : list[0];
+      if (!fresh && (await resume(one))) return rememberRecent(one);
+      await useProject.getState().openMedia(one, { activate: true });
+      rememberRecent(one);
+    });
+    return mainId();
+  });
 }
 
 /** 瀏覽器版會自動暫存：同一個音檔剪過就接著剪，不要從頭來。 */
@@ -258,7 +297,7 @@ async function openStems(paths: string[]): Promise<boolean> {
   } catch (e) {
     const why = errMessage(e);
     // 舊版後端沒有這個指令：不吵，照舊開
-    if (!/not found|stems_/i.test(why)) toast.error(why);
+    if (!/not found|stems_/i.test(why)) sayFailed(why, "split");
     return false;
   }
 }
@@ -311,7 +350,7 @@ async function openSeveral(paths: string[], how: Mode = "open"): Promise<void> {
   if (good.length < 2) return good.length ? openOne(good[0], how) : undefined;
   const main = mainId();
   const each = async (list: readonly string[], ask: Mode | null) => {
-    for (const p of list) await openOne(p, ask).catch((e) => notOpened(p, e));
+    for (const p of list) if (!useIntake.getState().stopped) await openOne(p, ask).catch((e) => notOpened(p, e));
   };
   if (good.some(isProject)) return each([...good].sort((a, b) => long.get(b)! - long.get(a)!), how);
   const batch = await batchOf(good).catch(() => null);
@@ -347,7 +386,7 @@ export async function addStems(): Promise<void> {
     await attachStems(id);
   } catch (e) {
     const why = errMessage(e);
-    toast.error(/not found|stems_/i.test(why) ? t("這個功能要先換上新版的程式") : why);
+    sayFailed(/not found|stems_/i.test(why) ? t("這個功能要先換上新版的程式") : why);
   }
 }
 
@@ -382,6 +421,7 @@ async function readProject(path: string): Promise<void> {
   // 不然下一次自動儲存會把檔案裡的剪輯清空
   const id = useProject.getState().activeMediaId;
   if (id) await restoreAnalysis(id);
+  void askStudio(); // 在工作台改完，隔天才回來剪
 }
 
 /** 回到某個舊版本。現在的樣子後端會先留一份，換錯了還能換回來。 */

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-29 21:21（台北時間）
+// 最後更新：2027-01-02 15:41（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：鎖住的那一條改不到
+// 修改摘要：拉桿還沒放開時，可以先拿到改好的樣子
 // 分軌的操作：改名、音量、靜音、拿掉。都走剪輯的復原紀錄。
 import { t } from "../i18n";
 import { useEdits } from "../store/edits";
@@ -10,7 +10,7 @@ import { useTimeline, type LaneSelection } from "../store/timeline";
 import { timelineOf } from "../tracks/current";
 import { endOf } from "../tracks/model";
 import { toast } from "../ui";
-import { dropStems, emptyStems, lanesOf, MIX, patchIn, patchLane, setPatches, writePatch, type Patch, type Stems } from "./model";
+import { dropStems, emptyStems, lanesOf, MIX, patchIn, patchLane, setPatches, writePatch, type Lane, type Patch, type Stems } from "./model";
 
 const of = (mediaId: string): Stems | null => useEdits.getState().stems[mediaId] ?? null;
 
@@ -71,6 +71,27 @@ export function laneState(mediaId: string, sel: LaneSelection): { muted: boolean
   return { muted: each.every((x) => x.muted), gainDb: each[0].gainDb, any: each.some((x) => x.any) };
 }
 
+/** 選到的那一段改成 v 的話，分軌會是什麼樣子；鎖住、沒有變化回 null。swap：同一筆裡改成聽各支麥克風。 */
+function patched(mediaId: string, sel: LaneSelection, s: Stems, v: number | null | "clear"): { stems: Stems; lane: Lane; swap: boolean } | "locked" | null {
+  const lanes = lanesOf(mediaId, s);
+  const lane = lanes.find((l) => l.id === sel.lane);
+  if (!lane) return null;
+  if (lane.locked || timelineOf(mediaId).tracks[0].locked) return "locked";
+  let patches: Patch[] = [...lane.patches];
+  for (const r of laneSource(mediaId, sel)) patches = writePatch(patches, r, v);
+  if (JSON.stringify(patches) === JSON.stringify(lane.patches)) return null;
+  const next = setPatches(s, sel.lane, patches);
+  const swap = v !== "clear" && lane.muted && sel.lane !== MIX && !lanes[0].muted;
+  return { stems: swap ? listening(next, "mics") : next, lane, swap };
+}
+
+/** 拉桿還沒放開時先聽、先看的樣子。 */
+export function trySelectedLane(mediaId: string, sel: LaneSelection, db: number): { stems: Stems } | null {
+  const s = of(mediaId);
+  const p = s && patched(mediaId, sel, s, db);
+  return p && p !== "locked" ? { stems: p.stems } : null;
+}
+
 /**
  * 把選到的那一段改成 v（null 靜音、數字加減 dB、"clear" 回到沒改過）。回有沒有改到。
  * 現在聽的是混音、那支麥克風本身關著的話，改了根本聽不出來 —— 同一筆裡改成聽各支麥克風，並講一聲。
@@ -80,20 +101,13 @@ export function patchSelectedLane(v: number | null | "clear", label: string, mer
   const sel = useTimeline.getState().lane;
   const s = mediaId ? of(mediaId) : null;
   if (!mediaId || !sel || !s) return false;
-  const lanes = lanesOf(mediaId, s);
-  const lane = lanes.find((l) => l.id === sel.lane);
-  if (!lane) return false;
-  if (lane.locked || timelineOf(mediaId).tracks[0].locked) return toast.info(t("這一軌鎖住了")), false;
-  let patches: Patch[] = [...lane.patches];
-  for (const r of laneSource(mediaId, sel)) patches = writePatch(patches, r, v);
-  if (JSON.stringify(patches) === JSON.stringify(lane.patches)) return false;
-  let next = setPatches(s, sel.lane, patches);
-  const mixOn = !lanes[0].muted;
-  const swap = v !== "clear" && lane.muted && sel.lane !== MIX && mixOn;
-  if (swap) next = listening(next, "mics");
-  useEdits.getState().commit(mediaId, label, { stems: next }, false, merge);
+  const p = patched(mediaId, sel, s, v);
+  if (p === "locked") return toast.info(t("這一軌鎖住了")), false;
+  if (!p) return false;
+  const { lane, swap } = p;
+  useEdits.getState().commit(mediaId, label, { stems: p.stems }, false, merge);
   if (swap) useSolo.getState().clear(mediaId);
-  // 拉音量時一路都在改，同一趟只講一次
+  // 用鍵盤一下一下調的時候，同一趟只講一次
   const once = !merge || said !== merge;
   said = merge ?? "";
   if (swap && once) toast.info(t("改成聽各支麥克風了：聽混音的話，只改一支麥克風是聽不出來的"));

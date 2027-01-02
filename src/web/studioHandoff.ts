@@ -1,21 +1,29 @@
-// 最後更新：2027-01-02 04:15（台北時間）
+// 最後更新：2027-01-02 07:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：等工作台打開的時候，新分頁顯示一行字，不要白畫面
+// 修改摘要：帶過去之後記下編號，那邊改的名字才帶得回來
 import { api, errMessage, type StudioEpisode } from "../api";
 import { titledHints, withEpisode } from "../analysis/shownotes";
+import { STUDIO_CHAPTERS } from "../analysis/studioBack";
 import { t } from "../i18n";
 import { handoffOf } from "../pipeline/shownotes";
 import { srtOf } from "../pipeline/subtitles";
 import { useProject } from "../store/project";
-import { publishOf } from "../store/shownotes";
+import { publishOf, usePublish } from "../store/shownotes";
 import { toast } from "../ui";
 import { isWeb } from "./env";
 import { PUBLISH_TAB } from "./publish";
 import { isLinked, lookAtLink } from "./studioLink";
 
-/** 工作台一次最多收這麼多章節、標題最長這麼長。 */
-const CHAPTERS_MAX = 60;
+/** 工作台收的標題最長這麼長。 */
 const TITLE_MAX = 120;
+
+/** 送出去的章節，和它們是剪輯台的哪一段。 */
+export function sentChapters(mediaId: string): { id: string; ms: number; title: string }[] {
+  return titledHints(handoffOf(mediaId)?.hints ?? [], publishOf(mediaId).chapterTitles)
+    .map((h) => ({ id: h.id, ms: Math.max(0, Math.round(h.ms)), title: h.title.trim().slice(0, TITLE_MAX) }))
+    .filter((c) => c.title)
+    .slice(0, STUDIO_CHAPTERS);
+}
 
 /** 剪好的這一集，換成工作台看得懂的樣子。沒有逐字稿、或剪到一句都不剩是 null。只讀不寫。 */
 export function studioEpisode(mediaId: string): StudioEpisode | null {
@@ -30,10 +38,7 @@ export function studioEpisode(mediaId: string): StudioEpisode | null {
     srt,
     duration_ms: Math.round(hand.outMs),
     meta: { episode_no: m.episodeNo, guests: m.guests, sponsor: m.sponsor, links: m.links, notes: m.notes },
-    chapters: titledHints(hand.hints, p.chapterTitles)
-      .map((h) => ({ ms: Math.max(0, Math.round(h.ms)), title: h.title.trim().slice(0, TITLE_MAX) }))
-      .filter((c) => c.title)
-      .slice(0, CHAPTERS_MAX),
+    chapters: sentChapters(mediaId).map(({ ms, title }) => ({ ms, title })),
   };
 }
 
@@ -63,7 +68,11 @@ export async function sendToStudio(mediaId: string | null): Promise<{ done: bool
   try {
     const episode = studioEpisode(mediaId);
     if (!episode) return { done: false, tab: tab ?? undefined };
+    const marks = sentChapters(mediaId).map(({ id, ms }) => ({ id, ms }));
     const url = await api.studioLinkHandoff(episode);
+    const id = new URL(url).searchParams.get("from");
+    // 換過的紀錄留著：再帶一次，人改回來的名字也不會又被蓋掉
+    if (id) usePublish.getState().setStudio(mediaId, { id, marks, took: publishOf(mediaId).studio?.took ?? {} });
     if (!tab) {
       await api.openExternal(url);
       return { done: true };

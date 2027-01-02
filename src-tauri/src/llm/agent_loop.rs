@@ -1,3 +1,6 @@
+// 最後更新：2027-01-02 14:33（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：工具呼叫多一欄 Gemini 的記號
 //! 工具迴圈：送出 → 串流 → 有工具就執行 → 把結果接回去 → 再送，直到模型不再要工具。
 //!
 //! CLI 後端這一段是 Claude Code 自己在跑（透過 `--mcp-config` 連進本 App 的 MCP server），
@@ -165,7 +168,7 @@ mod tests {
     fn trim_keeps_pairs_when_under_limits() {
         let mut h = vec![
             Message::User("q".into()),
-            Message::Assistant { text: String::new(), tool_calls: vec![ToolCall { id: "1".into(), name: "list_seams".into(), args: json!({}) }] },
+            Message::Assistant { text: String::new(), tool_calls: vec![ToolCall { id: "1".into(), name: "list_seams".into(), args: json!({}), sign: None }] },
             Message::ToolResults(vec![ToolOutput { id: "1".into(), name: "list_seams".into(), content: "x".into(), is_error: false }]),
         ];
         trim_history(&mut h);

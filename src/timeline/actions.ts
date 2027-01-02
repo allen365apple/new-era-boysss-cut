@@ -1,8 +1,9 @@
-// 最後更新：2027-01-02 04:50（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：放進時間軸的步驟可以有自己的名字（放回主要錄音）
+// 修改摘要：拉章節邊界放開才寫進專案
 // 在時間軸上做的每一件事：剪、切、修、搬、貼、音量、接點、標記。
 // 直接操作 store，滑鼠、快捷鍵、選單、逐字稿、章節共用。鎖住的軌道動不了時講一聲。
+import { explainXfadeOnce } from "./xfadeHint";
 import { baseOf, coverage, cutWordIds, wordCut, wordRestore, type Cut, type CutRange } from "../analysis/cuts";
 import type { JoinPlan } from "../analysis/join";
 import { joinsNear, ownXfade, sameThrough, xfadeFit } from "../engine/mix";
@@ -12,6 +13,7 @@ import { allText, blocksOf, COPY_AT, copyCut, shownOf } from "../transcript/copi
 import { cutRuns, textOfSelection, type Marked } from "../transcript/paragraphs";
 import { seamOf } from "../transcript/seam";
 import { useEdits } from "../store/edits";
+import { shownSections, useSectionTrial } from "../store/trial";
 import { useProject } from "../store/project";
 import { usePlayback } from "../store/playback";
 import { activeRange, selectedClips, useTimeline } from "../store/timeline";
@@ -481,7 +483,7 @@ const NEAR_JOIN_MS = 2000;
  * 加上交叉淡化（0.2 秒，放不下就縮；檔案的頭尾沒有多的聲音可以借，就讓後面那段往前疊）。不指定就加在播放線旁邊的接點，每條軌同一個位置的一起加；
  * 已經加過的不動。沒有加到任何一個回 false。
  */
-export function addXfade(at?: readonly string[]): boolean {
+export function addXfade(at?: readonly string[], byHand = true): boolean {
   const id = active();
   if (!id) return false;
   const tl = timelineOf(id);
@@ -501,6 +503,7 @@ export function addXfade(at?: readonly string[]): boolean {
   const done = next !== tl && change("加上交叉淡化", (x) => (x === tl ? next : x), lapped, tracksWith(tl, ids));
   // 加得上去但聽不出來，不講的話會以為壞了
   if (done && same) toast.info(t("加好了。這裡只是切開、沒剪掉東西，聽起來會一樣"));
+  else if (done && byHand) explainXfadeOnce();
   return done;
 }
 
@@ -536,7 +539,7 @@ export function addXfadeWithToast(): void {
   const picked = sel().seam;
   if (picked) return void (addXfadeAt(picked) || toast.info(whyNoXfade(picked)));
   const near = joinsNear(timelineOf(id), usePlayback.getState().outMs, NEAR_JOIN_MS, sourceMs);
-  if (!near.length) toast.info(t("播放線旁邊沒有剪接點"));
+  if (!near.length) toast.info(t("播放線旁邊沒有剪接點。把播放線移到兩段中間再按，或把這個圖示拖到兩段中間"));
   else addXfade(near);
 }
 
@@ -896,9 +899,16 @@ export function removeSection(mediaId: string, id: string): void {
   useEdits.getState().commit(mediaId, "拿掉章節顏色", { sections: sectionsOf(mediaId).filter((s) => s.id !== id) });
 }
 
-/** 拉章節的邊界；同一次拖曳用同一個 merge，復原一次就回去。 */
-export function dragSectionEdge(mediaId: string, id: string, side: "start" | "end", srcMs: number, merge: string): void {
-  useEdits.getState().commit(mediaId, "移動章節邊界", { sections: moveEdge(sectionsOf(mediaId), id, side, srcMs, heardOn(mediaId)) }, false, merge);
+/** 拉章節的邊界：只動畫面上的那一份，放開才寫進專案（每動一格就寫，整個畫面都要跟著重算）。 */
+export function dragSectionEdge(mediaId: string, id: string, side: "start" | "end", srcMs: number): void {
+  useSectionTrial.setState({ now: { mediaId, base: sectionsOf(mediaId), list: moveEdge(shownSections(mediaId), id, side, srcMs, heardOn(mediaId)) } });
+}
+
+/** 放開了：復原一次就回到拉之前。 */
+export function dropSectionEdge(): void {
+  const { now } = useSectionTrial.getState();
+  if (now?.base === sectionsOf(now?.mediaId ?? "")) useEdits.getState().commit(now.mediaId, "移動章節邊界", { sections: now.list }, false);
+  useSectionTrial.setState({ now: null });
 }
 
 /** 把整個章節選起來。 */

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:25（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拖著交叉淡化的圖示時標出接點、放近一點就吸上去、沒放準會說
+// 修改摘要：拉音量時波形馬上跟上，不再等手停
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Mic, Music } from "lucide-react";
 import type { CutRange } from "../analysis/cuts";
@@ -13,7 +13,8 @@ import { useT } from "../i18n";
 import { useChapters } from "../store/chapters";
 import { useEdits } from "../store/edits";
 import { useSolo } from "../store/solo";
-import { audible, lanesOf } from "../stems/model";
+import { useTrial } from "../store/trial";
+import { audible, lanesOf, type Stems } from "../stems/model";
 import { useCuePlace } from "../store/cuePlace";
 import { usePlayback } from "../store/playback";
 import { useProject } from "../store/project";
@@ -116,11 +117,20 @@ const seconds = (ms: number) => `${ms > 0 ? "+" : "−"}${(Math.abs(ms) / 1000).
 /**
  * 時間軸：每條軌上面放片段。
  *
- * 上面是錄音區、下面是音效配樂區，名字在左邊的直欄。
+ * 上面是錄音區、下面是音效區，名字在左邊的直欄。
  * 點片段 = 選起來並把播放線移過去；點兩段的接點 = 選那個接點（T 或工具列的交叉淡化就加在那裡）；按住拖曳 = 換位置、換軌（⌥ 複製一份），疊到隔壁就交叉淡化；
  * ⇧⌘ 點片段 = 從這一段往後全選，⌥⌘ 點 = 往前全選，按著拖 = 整群左右搬；片段邊緣 = 修剪；兩條軌中間的分隔線 = 改高度；兩段的接縫 = 一起移；選著的片段上面的圓點 = 淡入淡出；空的地方拖曳 = 框選。
  * 時間尺按住拖曳 = 找位置。滾輪左右捲，⌘ 或 ⌥ 加滾輪、觸控板兩指開合縮放：播放線留在原位，跟按鈕、快捷鍵一樣。
  */
+/** 分軌換成還沒放開的音量。 */
+const triedLanes = (lanes: Scene["lanes"], mediaId: string, stems: Stems): Scene["lanes"] => {
+  const all = lanesOf(mediaId, stems);
+  return lanes.map((l) => {
+    const x = all.find((y) => y.id === l.id);
+    return x ? { ...l, gainDb: x.gainDb, patches: x.patches } : l;
+  });
+};
+
 export default function Timeline(props: TimelineProps) {
   const { mediaId, height } = props;
   /** 正在挑配樂放哪裡：先照放下去的樣子畫，還沒真的放。 */
@@ -170,7 +180,7 @@ export default function Timeline(props: TimelineProps) {
     if (s.viewTop > maxTop) s.setViewTop(maxTop);
   }, [maxTop]);
 
-  /** 音效配樂區還沒有東西：在第一條空的軌上放一顆「加入音效配樂」。 */
+  /** 音效區還沒有東西：在第一條空的軌上放一顆「加入音效」。 */
   const viewTop = useTimeline((s) => s.viewTop);
   const bare = !extra && !fresh && shown.tracks.every((x) => x.kind !== "audio" || !x.clips.length) ? (rows.find((_, i) => shown.tracks[i]?.kind === "audio") ?? { top: zones.audio.top, h: MIN_ROW_H }) : undefined;
 
@@ -194,6 +204,8 @@ export default function Timeline(props: TimelineProps) {
       if (!cv || !g) return;
       const s = useTimeline.getState();
       const m = live.current;
+      const { now } = useTrial.getState();
+      const trial = now?.mediaId === p.mediaId ? now : null;
       const dpr = window.devicePixelRatio || 1;
       const [cw, ch] = [Math.round(s.viewWidth * dpr), Math.round(v.stageH * dpr)];
       if (cv.width !== cw || cv.height !== ch) {
@@ -207,14 +219,14 @@ export default function Timeline(props: TimelineProps) {
         w: s.viewWidth,
         h: v.stageH,
         top: v.top,
-        tl: m.draft ?? v.d.tl,
+        tl: m.draft ?? trial?.timeline ?? v.d.tl,
         rows: v.rows,
         zones: v.zones,
         slots: v.slots,
         zoneHot: v.hot,
         viewTop: s.viewTop,
         mediaId: p.mediaId,
-        lanes: v.lanes,
+        lanes: trial?.stems ? triedLanes(v.lanes, p.mediaId, trial.stems) : v.lanes,
         pxPerMs,
         scroll: Math.round(s.viewStartMs * pxPerMs),
         waveOf: (id) => (v.local[id] ? waveOf(v.local[id]) : null),
@@ -263,6 +275,7 @@ export default function Timeline(props: TimelineProps) {
   useEffect(() => {
     const offs = [
       useTimeline.subscribe(redraw),
+      useTrial.subscribe(redraw),
       usePlayback.subscribe((s, p) => {
         if (s.preview !== p.preview) redraw();
       }),
@@ -930,7 +943,7 @@ export default function Timeline(props: TimelineProps) {
               style={{ top: top - viewTop + bare.top + bare.h / 2 }}
             >
               <Icon icon={Music} size={13} />
-              {t("加入音效配樂")}
+              {t("加入音效")}
             </button>
           )}
           {gone && (

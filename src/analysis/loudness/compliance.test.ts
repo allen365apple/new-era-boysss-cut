@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 14:44（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：測總音量手動時的說法
+// 修改摘要：測說話對準、配樂拉低平均時的說法
 import { describe, expect, it } from "vitest";
 import { loudnessNote, type LoudnessInput } from "./compliance";
 
@@ -29,6 +29,12 @@ describe("輸出完的音量說明", () => {
     expect(note({ outputLufs: -17.04, outputTp: -2, targetLufs: -14, manual: true })).toMatchObject({ cause: "manual", title: "成品是 {lufs}，比 {target} 小聲（總音量是手動的）", vars: { lufs: "−17", target: "−14" } });
     expect(note({ outputLufs: -12.4, outputTp: -2, targetLufs: -14, manual: true })).toMatchObject({ title: expect.stringContaining("大聲"), vars: { lufs: "−12.4" } });
     expect(note({ outputLufs: -14.2, outputTp: -2, targetLufs: -14, manual: true }).cause).toBe("ok");
+  });
+  it("說話對準了、只是配樂拉低平均：不講成沒調好", () => {
+    expect(note({ outputLufs: -15.9, targetLufs: -14, voiceLufs: -14.04 })).toMatchObject({ cause: "music", title: "說話的音量對準了（{voice} LUFS）", vars: { voice: "−14.0", lufs: "−15.9" } });
+    // 整集差不多就照平常說；比較大聲的還是要提醒看看配樂
+    expect(note({ outputLufs: -14.3, targetLufs: -14, voiceLufs: -14 }).cause).toBe("ok");
+    expect(note({ outputLufs: -12, targetLufs: -14, voiceLufs: -14 }).cause).toBe("loud");
   });
   it("超過 0 dBTP：響度對準了也要講", () => {
     expect(note({ outputTp: 0.4 }).cause).toBe("peak");

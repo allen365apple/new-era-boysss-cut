@@ -1,13 +1,13 @@
-// 最後更新：2026-12-31 14:22（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：可以再往上補說話小聲的地方（小聲拉大的後半段）
+// 修改摘要：每一格差距只試一次，拖拉桿時不重算
 // 逐段音量平衡：量每一小段多大聲、算該補多少，輸出時整體再由 ffmpeg 調到目標響度。
 import type { GainPoint } from "../../engine/duck";
 import type { Keep } from "../../tracks/derive";
 import type { LocalAnalysis } from "../peaks";
 import type { VadRegion } from "../types";
-import { integratedLufs } from "./gating";
-import { addRide, rideOf, type Ride } from "./ride";
+import { blocksOf, integratedLufs, type Blocks } from "./gating";
+import { addRide, lackOf, rideFrom, type Ride, type Lack } from "./ride";
 import { spreadDb, voiced, type Point } from "./spread";
 import { splitUnits, type Unit } from "./units";
 
@@ -39,15 +39,53 @@ export { spreadDb } from "./spread";
 
 const pick = (sorted: readonly number[], p: number) => sorted[Math.round((sorted.length - 1) * p)];
 
+/** 每 64 格波形先找好峰值。 */
+const SPAN = 64;
+interface Meter {
+  blocks: Blocks;
+  /** 每 SPAN 格的峰值（0..128）。 */
+  peaks: Uint8Array;
+}
+
+/** 分析檔量好就不會再變：峰值和能量各算一次，之後每剪一刀只要看有沒有換位置。 */
+const meters = new WeakMap<LocalAnalysis, Meter>();
+
+const peakOf = (a: LocalAnalysis, from: number, to: number) => {
+  const { maxs, mins } = a;
+  let peak = 0;
+  for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(maxs[i]), Math.abs(mins[i]));
+  return peak;
+};
+
+function meterOf(a: LocalAnalysis): Meter {
+  const had = meters.get(a);
+  if (had) return had;
+  const momentary = new Float64Array(a.nWin);
+  for (let i = 0; i < a.nWin; i++) momentary[i] = a.win[i * 3];
+  const peaks = new Uint8Array(Math.floor(a.nBuckets / SPAN));
+  for (let k = 0; k < peaks.length; k++) peaks[k] = peakOf(a, k * SPAN, (k + 1) * SPAN);
+  const made = { blocks: blocksOf(momentary), peaks };
+  meters.set(a, made);
+  return made;
+}
+
+/** 第 from 格到 to 格（不含）的峰值：中間整塊的用找好的，頭尾零碎的才一格一格看。 */
+function peakIn(a: LocalAnalysis, { peaks }: Meter, from: number, to: number): number {
+  const [lo, hi] = [Math.ceil(from / SPAN), Math.min(peaks.length, Math.floor(to / SPAN))];
+  if (hi <= lo) return peakOf(a, from, to);
+  let peak = Math.max(peakOf(a, from, lo * SPAN), peakOf(a, hi * SPAN, to));
+  for (let k = lo; k < hi; k++) peak = Math.max(peak, peaks[k]);
+  return peak;
+}
+
 export function measureUnits(units: Unit[], a: LocalAnalysis): MeasuredUnit[] {
-  const windows = Array.from({ length: a.nWin }, (_, i) => ({ tMs: i * a.hopMs, momentary: a.win[i * 3], shortTerm: a.win[i * 3 + 1], rmsDb: a.win[i * 3 + 2] }));
+  const meter = meterOf(a);
   return units.map((u) => {
     const lo = Math.max(0, Math.floor((u.startMs / 1000) * a.pps));
     const hi = Math.min(a.nBuckets - 1, Math.floor((u.endMs / 1000) * a.pps));
-    let peak = 0;
-    for (let i = lo; i <= hi; i++) peak = Math.max(peak, Math.abs(a.maxs[i]), Math.abs(a.mins[i]));
+    const peak = peakIn(a, meter, lo, hi + 1);
     const peakDb = peak > 0 ? 20 * Math.log10(peak / 127) : -120;
-    return { ...u, lufs: integratedLufs(windows, a.hopMs, u.startMs, u.endMs), peakDb };
+    return { ...u, lufs: integratedLufs(meter.blocks, a.hopMs, u.startMs, u.endMs), peakDb };
   });
 }
 
@@ -111,9 +149,56 @@ export interface LevelPlan {
  * rideDb > 0：補完之後，說話小聲的地方再一個字一個字往上補，最多 rideDb（見 ride.ts）。
  */
 export function levelPlan(keeps: readonly Keep[], vad: readonly VadRegion[], a: LocalAnalysis, wantDb = 0, rideDb = 0): LevelPlan {
+  const { units, points, before, even, looser } = triesOf(keeps, vad, a);
+  let best = even;
+  if (wantDb > 0)
+    for (const x of looser()) if (x.after <= Math.max(before, best.after) && Math.abs(x.after - wantDb) < Math.abs(best.after - wantDb)) best = x;
+  const lack = rideDb > 0 ? best.lack() : null;
+  return { units, gains: best.gains, ride: lack && rideFrom(lack, rideDb), points, before, after: best.after };
+}
+
+/** 差距設成某一格時，每一小段補多少、補完差多少。 */
+interface Try {
+  gains: UnitGain[];
+  after: number;
+  lack: () => Lack | null;
+}
+
+interface Tries {
+  units: MeasuredUnit[];
+  points: Point[];
+  before: number;
+  /** 盡量拉齊的那一格。 */
+  even: Try;
+  /** 放鬆到每一格。 */
+  looser: () => Try[];
+}
+
+/** 用到才算，只算一次。 */
+function once<T>(make: () => T): () => T {
+  let made: { v: T } | null = null;
+  return () => (made ??= { v: make() }).v;
+}
+
+/** 每一格試出來的結果只跟剪了哪裡、錄音本身有關，跟拉桿在哪裡無關：聲音面板、總覽條、拖拉桿的每一格都問同一份。 */
+const tried = new WeakMap<readonly Keep[], { vad: readonly VadRegion[]; a: LocalAnalysis; tries: Tries }>();
+
+function triesOf(keeps: readonly Keep[], vad: readonly VadRegion[], a: LocalAnalysis): Tries {
+  const had = tried.get(keeps);
+  if (had && had.a === a && (had.vad === vad || had.vad.length + vad.length === 0)) return had.tries;
+  const tries = tryAll(keeps, vad, a);
+  tried.set(keeps, { vad, a, tries });
+  return tries;
+}
+
+function tryAll(keeps: readonly Keep[], vad: readonly VadRegion[], a: LocalAnalysis): Tries {
   const units = measureUnits(splitUnits(keeps, vad), a);
   const points = voiced(units, a);
-  const spread = (gains: readonly UnitGain[]) => spreadDb(points.map((p) => p.lufs + gains[p.unit].gainDb));
+  const spread = (gains: readonly UnitGain[]) => {
+    const x = new Float64Array(points.length);
+    for (let i = 0; i < x.length; i++) x[i] = points[i].lufs + gains[points[i].unit].gainDb;
+    return spreadDb(x);
+  };
   let gains = planGains(units, levelOptions(0));
   const before = spreadDb(points.map((p) => p.lufs));
   let after = spread(gains);
@@ -127,14 +212,16 @@ export function levelPlan(keeps: readonly Keep[], vad: readonly VadRegion[], a: 
       if (after <= before) break;
     }
   }
-  if (wantDb > 0)
+  const attempt = (g: UnitGain[], s: number): Try => ({ gains: g, after: s, lack: once(() => lackOf(units, g.map((x) => x.gainDb), a)) });
+  const looser = once(() => {
+    const out: Try[] = [];
     for (let r = LEVEL_RANGE[0] + LEVEL_RANGE[2]; r <= LEVEL_RANGE[1]; r += LEVEL_RANGE[2]) {
       const g = planGains(units, levelOptions(r));
-      const s = spread(g);
-      if (s <= Math.max(before, after) && Math.abs(s - wantDb) < Math.abs(after - wantDb)) [gains, after] = [g, s];
+      out.push(attempt(g, spread(g)));
     }
-  const ride = rideDb > 0 ? rideOf(units, gains.map((g) => g.gainDb), a, rideDb) : null;
-  return { units, gains, ride, points, before, after };
+    return out;
+  });
+  return { units, points, before, even: attempt(gains, after), looser };
 }
 
 /** 兩段之間花這麼久換過去，音量才不會跳。 */

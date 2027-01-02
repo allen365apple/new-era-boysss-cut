@@ -1,6 +1,6 @@
-// 最後更新：2026-12-29 20:38（台北時間）
+// 最後更新：2027-01-02 14:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：回報問題：開成公開的 issue，也能查處理到哪了
+// 修改摘要：是誰傳的：共用 Gemini 登入時也用同一份
 //! 剪輯經驗上傳。交給團隊的收件口（`scripts/notes-inbox`），由它存進團隊的私人 repo；
 //! 金鑰只在收件口，這台電腦上沒有，所以不用填，也改不了、看不到別人傳的。
 //!
@@ -140,11 +140,11 @@ impl Inbox {
 
 /// 是誰、哪台電腦傳的。自己報的，不是驗過的身分。
 #[derive(Serialize, Clone, Debug, PartialEq)]
-struct Sender {
+pub(crate) struct Sender {
     /// 電腦帳號的全名；問不到就用登入名稱。
-    user: String,
+    pub(crate) user: String,
     login: String,
-    computer: String,
+    pub(crate) computer: String,
     os: &'static str,
 }
 
@@ -161,7 +161,7 @@ impl Sender {
     }
 
     /// 問不到不擋上傳。
-    async fn here() -> Sender {
+    pub(crate) async fn here() -> Sender {
         let env = |k: &str| std::env::var(k).ok();
         if cfg!(windows) {
             return Sender::new(None, env("USERNAME"), env("COMPUTERNAME"));

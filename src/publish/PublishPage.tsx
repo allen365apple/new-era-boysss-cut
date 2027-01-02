@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:37（台北時間）
+// 最後更新：2027-01-02 21:26（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：左邊的章節和描述欄同一套；改左邊的名字，描述欄跟著改
+// 修改摘要：Windows 的上架台說明為什麼跟 Mac 不一樣
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, BookMarked, Copy, FileAudio, FolderOpen, ListTree, Quote, ScrollText, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { PublishIcon } from "../ui/actionIcons";
@@ -26,6 +26,7 @@ import { useDerived } from "../tracks/current";
 import { toast, UiHost } from "../ui";
 import { Button, EmptyState, Field, Hint, IconButton, Input, Textarea, TooltipHost } from "../ui/index";
 import { backToEditor } from "../web/publish";
+import { onWindows } from "../web/studioLink";
 import { installWebSession, lastSession } from "../web/session";
 import { installTabs } from "../web/tabs";
 import { loadTeamDefaults } from "../web/team";
@@ -119,7 +120,7 @@ function Actions({ mediaId }: { mediaId: string }) {
   const result = usePublish((s) => s.byMedia[mediaId]?.result) ?? null;
   const running = usePublish((s) => !!s.running[mediaId]);
   const job = useJobs((s) => s.jobs.find((j) => j.kind === "shownotes" && j.mediaId === mediaId && j.status === "running")?.id);
-  const at = result?.madeAt ? new Date(result.madeAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  const at = result?.madeAt ? new Date(result.madeAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
   return (
     <>
       <span className="hidden min-w-0 truncate text-xs text-fg/45 md:inline" data-testid="publish-by">
@@ -215,6 +216,7 @@ function Desk({ mediaId, name }: { mediaId: string; name: string }) {
         }}
       />
       <aside className="w-[340px] shrink-0 space-y-3 overflow-y-auto border-r border-fg/10 bg-panel p-4">
+        {onWindows() && <p className="text-[12px] leading-relaxed text-fg/55" data-testid="publish-windows">{t("上架工作台目前只有 Mac 能用。這裡一樣能寫標題、描述、章節和貼文，封面請到 Canva 做。")}</p>}
         <div className="flex h-7 items-center gap-1.5" data-testid="publish-output">
           <FileAudio size={14} className="shrink-0 text-fg/45" />
           <span className={`min-w-0 flex-1 truncate text-[12px] ${output ? "text-fg/80" : "text-fg/45"}`} title={output?.path}>

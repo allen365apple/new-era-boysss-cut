@@ -1,6 +1,6 @@
-// 最後更新：2026-12-26 08:01（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拿掉沒在用的原始響度讀數
+// 修改摘要：整集平均響度只算一次
 // 響度數字的判斷：離目標多遠、選取的這段跟整集差多少。
 //
 // 即時的數字由播放器量（engine/player 的 heardLevels），這裡只管怎麼解讀。
@@ -44,6 +44,14 @@ export function meanLufs(a: LocalAnalysis | null | undefined, fromMs: number, to
   return n === 0 ? SILENCE_LUFS : 10 * Math.log10(sum / n);
 }
 
+/** 整集的平均。分析檔量好就不會再變，只算一次：選字的時候每動一格都要拿來比。 */
+const episodes = new WeakMap<LocalAnalysis, number>();
+function episodeLufs(a: LocalAnalysis): number {
+  let v = episodes.get(a);
+  if (v === undefined) episodes.set(a, (v = meanLufs(a, 0, a.durationMs)));
+  return v;
+}
+
 /** 給表格 / 條狀圖用：把 LUFS 映到 0–1（−40 LUFS 以下都當 0）。 */
 export function meterFraction(lufs: number, floor = -40, ceil = -5): number {
   if (!Number.isFinite(lufs) || lufs <= floor) return 0;
@@ -75,7 +83,7 @@ export function rangeLoudness(
   targetLufs: number,
 ): RangeLoudness {
   const lufs = meanLufs(a, fromMs, toMs);
-  const whole = a ? meanLufs(a, 0, a.durationMs) : SILENCE_LUFS;
+  const whole = a ? episodeLufs(a) : SILENCE_LUFS;
   const silent = lufs <= SILENCE_LUFS;
   return {
     lufs,

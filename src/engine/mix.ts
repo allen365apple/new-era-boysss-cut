@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 16:04（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錄音區的片段都當人聲處理，不再只看是不是主錄音
+// 修改摘要：自動壓低的軌道，說話區間只併一次
 // 軌道與片段 → 混音清單。播放（render.ts）與輸出（src-tauri/src/timeline.rs）吃同一份清單，
 // 所以剪接點、淡化、音量在兩邊是同一個樣子。
 import {
@@ -12,7 +12,7 @@ import {
   type Track,
 } from "../tracks/model";
 import { zoneOf } from "../tracks/zones";
-import { planDuck, type GainPoint, type Region } from "./duck";
+import { ducker, type GainPoint, type Region } from "./duck";
 import { patchPoints, type Patch } from "../stems/model";
 
 export const SR = 48_000;
@@ -179,6 +179,7 @@ function mixTrack(t: Track, input: MixInput): MixClip[] {
   const seams = t.clips.map((c, i) =>
     t.clips[i + 1] ? seamOf(c, t.clips[i + 1], dur) : null,
   );
+  const ducked = t.duck && input.voice ? ducker(input.voice) : null;
   return t.clips.flatMap((c, i): MixClip[] => {
     const src = input.source(c.mediaId);
     if (c.muted || !src) return [];
@@ -190,8 +191,7 @@ function mixTrack(t: Track, input: MixInput): MixClip[] {
     const fadeOut = Math.max(c.fadeOutMs ?? 0, tail ? tail.fadeMs : EDGE_MS);
     const shift = (p: GainPoint[]) =>
       before ? p.map((x) => ({ ms: x.ms + before, db: x.db })) : p;
-    const duck =
-      t.duck && input.voice ? planDuck(input.voice, c.startMs, lenOf(c)) : [];
+    const duck = ducked?.(c.startMs, lenOf(c)) ?? [];
     // 有分軌：同一段每一條各放一份，位置、淡化都一樣，只有檔案、音量、各自改過的段落不同
     const lanes: readonly { path: string; gainDb: number; patches?: readonly Patch[] }[] = src.lanes ?? [{ path: src.path, gainDb: 0 }];
     return lanes.map((lane) => ({
@@ -220,6 +220,10 @@ export function mixOf(
     .flatMap((t) => (t.muted || (only && !only(t)) ? [] : mixTrack(t, input)))
     .sort((a, b) => a.out - b.out);
 }
+
+/** 兩份清單放的是同一批聲音、同一個位置，只有音量不一樣。 */
+export const onlyLevels = (a: readonly MixClip[], b: readonly MixClip[]): boolean =>
+  a.length === b.length && a.every((x, i) => x.path === b[i].path && x.src === b[i].src && x.out === b[i].out && x.len === b[i].len);
 
 /** 只留成品的 [from, to) 格，並移到從 0 開始。切在片段中間的地方加上最短的淡化。 */
 export function sliceMix(

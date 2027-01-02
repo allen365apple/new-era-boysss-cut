@@ -1,3 +1,6 @@
+// 最後更新：2027-01-02 14:33（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：工具呼叫多一欄 Gemini 的記號
 //! Anthropic-compatible：`POST {base}/messages`（Messages API）。
 //!
 //! 相容端點（Kimi 的 `/anthropic`、GLM 的 `/api/anthropic`、自架代理）走的是同一份 wire format，
@@ -151,7 +154,7 @@ pub async fn stream_turn(http: &reqwest::Client, cfg: &LlmConfig, req: &TurnRequ
                         } else {
                             serde_json::from_str(&b.json_buf).unwrap_or_else(|_| json!({}))
                         };
-                        tool_calls.push(ToolCall { id: b.id, name: b.name, args });
+                        tool_calls.push(ToolCall { id: b.id, name: b.name, args, sign: None });
                     }
                 }
             }
@@ -272,7 +275,7 @@ mod tests {
     fn tool_round_trip_shape() {
         let msgs = vec![
             Message::User("hi".into()),
-            Message::Assistant { text: "".into(), tool_calls: vec![ToolCall { id: "t1".into(), name: "blade_at".into(), args: json!({"ms":100}) }] },
+            Message::Assistant { text: "".into(), tool_calls: vec![ToolCall { id: "t1".into(), name: "blade_at".into(), args: json!({"ms":100}), sign: None }] },
             Message::ToolResults(vec![ToolOutput { id: "t1".into(), name: "blade_at".into(), content: "ok".into(), is_error: false }]),
         ];
         let built = build_messages(&msgs);

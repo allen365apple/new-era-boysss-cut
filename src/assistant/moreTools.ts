@@ -1,8 +1,9 @@
-// 最後更新：2026-12-31 05:18（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：要人按的指令也列得出來，按了講在哪裡、帶過去，不再只有紅叉
+// 修改摘要：指令改名「搬移」
 // 補齊「人做得到、AI 做不到」的事：一段的名字、單一章節的名字顏色範圍，以及選單上其他的指令。
 import type { CutRange } from "../analysis/cuts";
+import { errMessage } from "../api";
 import { menuPaths } from "../commands/menuModel";
 import { command, allCommands } from "../commands/registry";
 import type { Command } from "../commands/types";
@@ -137,7 +138,7 @@ function editChapter(mediaId: string, args: Args): ToolOut {
 export const NOT_FOR_AI = new Map<string, string>([
   ...["edit.undo", "edit.redo", "file.new", "file.open", "file.recent", "view.webWindow", "view.ai", "help.palette", "playback.shuttle", "file.save", "file.saveAs"].map((id): [string, string] => [id, "這個指令要使用者自己按。"]),
   ["file.publish", "「上架」要使用者自己按（畫面右上角）：按下去可能會把這一集送到網頁版的工作台。你可以先用 publish_info 把資料填好。"],
-  ["edit.moveTo", "「搬到…」是給使用者自己點位置用的。你要幫他搬就用 copy_part（move: true）。"],
+  ["edit.moveTo", "「搬移」是給使用者自己點位置用的。你要幫他搬就用 copy_part（move: true）。"],
   ["export.leveling", "這個用 set_sound 的 leveling 改，才能復原。"],
 ]);
 
@@ -175,7 +176,7 @@ function menuCommand(mediaId: string, args: Args): ToolOut {
   const before = pastNow();
   const was = c.checked?.();
   const out = STARTS[id] ? claim(STARTS[id], c.run) : c.run();
-  if (out instanceof Promise) out.catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+  if (out instanceof Promise) out.catch((e: unknown) => toast.error(errMessage(e)));
   const later = out instanceof Promise;
   const edit = pastNow() !== before;
   const now = c.checked?.();

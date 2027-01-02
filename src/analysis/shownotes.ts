@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:37（台北時間）
+// 最後更新：2027-01-02 06:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：描述欄的章節和左邊那一份一定同一套：段數、時間照剪輯台，名字用 AI 修順的
+// 修改摘要：「要你看一眼」不再寫成標題和簡介沒寫；沒填的欄位不提醒
 // 上架台：剪完、輸出完之後，把這一集寫成可以直接貼上平台的文案（標題、簡介、章節、社群貼文、封面文字）。
 //
 // 這裡只有「怎麼做」，沒有任何一個節目自己的東西：寫作規則、固定要接在後面的段落、一定要有的 hashtag
@@ -496,6 +496,17 @@ export interface PromptInput {
   previous?: { result: Shownotes; picked: number } | null;
 }
 
+/**
+ * 「要你看一眼」怎麼寫。欄位說明可能來自規則包，所以另外放，不管用哪一份都會帶到。
+ * 沒有這段時，AI 會寫「沒有提供集數與來賓，標題和簡介都沒寫」（意思是裡面沒提到來賓），看的人以為整個標題和簡介沒寫出來。
+ */
+const CONFIRM_RULES = [
+  "## confirmations 怎麼寫",
+  "- 看的人只看得到成品，看不到這份說明。每一條只講一件事：哪裡有問題、要他做什麼。",
+  "- 標題、簡介、章節、貼文你都已經寫好了，不要說它們「沒寫」。",
+  "- 補充資料寫「沒有提供」的，是他決定不填，不用提醒。只有一種例外：逐字稿聽得出有來賓、來賓那一項卻沒有提供，才寫「這集聽起來有來賓，要放名字的話填在「來賓」那一格」。",
+];
+
 export function shownotesPrompt({ pack, meta, timed, feedback = "", languageLine = "", teaser = null, hints = [], teaserText = "", names = [], suspects = [], previous = null }: PromptInput): string {
   const v = (k: keyof Meta) => meta[k].trim().slice(0, META_MAX) || "（沒有提供）";
   const out: string[] = [];
@@ -503,6 +514,7 @@ export function shownotesPrompt({ pack, meta, timed, feedback = "", languageLine
   out.push(pack.spec || GENERIC_SPEC, "");
   if (languageLine) out.push(languageLine, "");
   out.push("## 補充資料（剪輯的人填的）", `- 集數：${v("episodeNo")}`, `- 來賓（含頭銜、社群帳號）：${v("guests")}`, `- 工商／業配素材：${v("sponsor")}`, `- 要附的連結：${v("links")}`, `- 其他交代：${v("notes")}`);
+  out.push("", ...CONFIRM_RULES);
   const fb = feedback.trim().slice(0, FEEDBACK_MAX);
   if (fb) out.push("", "## 修改意見（優先照辦，但仍要遵守規則）", fb);
   if (previous) {

@@ -1,6 +1,7 @@
-// 最後更新：2027-01-02 04:46（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：掛上新手教學；第一次打開時跳出歡迎畫面
+// 修改摘要：時間軸檔也可以拖進來
+import { askStudio } from "./web/studioBack";
 import { lookAtLink } from "./web/studioLink";
 import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -31,6 +32,7 @@ import { installTabs } from "./web/tabs";
 import { loadTeamDefaults } from "./web/team";
 import { checkForUpdate } from "./web/update";
 import { installPlace, restorePlayhead, settled } from "./web/window";
+import IntakeProgress from "./shell/IntakeProgress";
 import AutoSteps from "./sound/panel/AutoSteps";
 import { loadGuide } from "./journal/guide";
 import WebStatus from "./web/WebStatus";
@@ -80,7 +82,7 @@ function Editor() {
 
   // 工作台可能是在別的地方裝好或解除的：切回來時再看一次
   useEffect(() => {
-    const back = () => void (document.visibilityState === "visible" && lookAtLink());
+    const back = () => void (document.visibilityState === "visible" && askStudio());
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, []);
@@ -107,7 +109,7 @@ function Editor() {
         }
         ui.setDragOver(false);
         if (ev.payload.type !== "drop") return;
-        const paths = ev.payload.paths.filter((p) => A.isAudioPath(p) || p.endsWith(".aicut.json"));
+        const paths = ev.payload.paths.filter(A.canDrop);
         const { x, y } = ev.payload.position.toLogical(window.devicePixelRatio);
         const zone = zoneUnder(document.elementFromPoint(x, y));
         if (paths.length) void (zone ? A.addTo(zone, paths) : A.openPaths(paths));
@@ -127,6 +129,7 @@ function Editor() {
       <ProShell />
       <DialogHost />
       <AutoSteps />
+      <IntakeProgress />
       <UiHost />
       <TooltipHost />
       <WebStatus />
