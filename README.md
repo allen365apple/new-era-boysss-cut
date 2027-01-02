@@ -1,5 +1,5 @@
 <!--
-最後更新：2027-01-02 21:20（台北時間）
+最後更新：2027-01-02 21:24（台北時間）
 誰幫忙的：Claude Code（Claude Opus 5.6）
 修改摘要：寫上 cut-2 多了什麼，還有共用付費 API 的每月上限
 -->
@@ -48,6 +48,7 @@ irm https://github.com/allen365apple/new-era-boysss-cut/releases/latest/download
 - **配樂**：按「開頭」或「中場」就放在播放線那裡，可以再搬，音量會調成跟人聲差不多。
 - **語音模型好選**：看得到快慢、準度和大約要多久，電腦裡裝過的可以直接用。
 - **沒有 AI 訂閱也能用**：多了「柏文的 Gemini 付費 API」，要通行碼，[每個月有上限](#柏文的-gemini-付費-api)。
+- **上架工作台**（Mac）：可以在裡面直接登入自己的 Claude、ChatGPT 或 Gemini，選要用的模型；封面可以登入節目的 Canva 自動做，或輸入通行碼「一鍵做好」。
 - 拉音量、拖片段變順。做比較久的事會有進度視窗，可以取消。
 
 ## 目錄
@@ -263,9 +264,11 @@ AI 看得到逐字稿和章節。選 ChatGPT 的 GPT-6.3 Astra 或 Gemini Neon �
 
 ### Mac 多一個「上架工作台」
 
-Mac 的安裝指令會一起裝好它。按「上架」會直接打開它，字幕、章節和集數自動帶過去，接著一步一步做：基本資料 → AI 寫文案 → 確認 → 封面圖 → 貼到 SoundOn → 社群文字。封面也在這裡做。
+Mac 的安裝指令會一起裝好它。按「上架」會直接打開它，字幕、章節和集數自動帶過去，接著一步一步做：基本資料 → AI 寫文案 → 確認 → 封面圖 → 貼到 SoundOn → 社群文字。封面也在這裡做：登入節目的 Canva 自動做，或輸入通行碼「一鍵做好」，也可以自己換字。
 
-- 它只在你自己的電腦上跑，寫文案用的是剪輯台接好的 Claude 或 ChatGPT。
+- 它只在你自己的電腦上跑，寫文案用的是你自己的 Claude、ChatGPT 或 Gemini。剪輯台接好的直接能用，也可以在裡面登入、選模型。
+- AI 助手可以打字，也可以用說的。
+- 要 macOS 14 以上（Intel 的 Mac 是 13 以上）。比較舊的 Mac 會用剪輯台內建的上架台。
 - 不會開機自動啟動，按「上架」才會打開。
 - **Windows 沒有**，按「上架」會用上面那個內建的上架台，標題、描述、章節、貼文一樣寫得出來。Mac 上如果沒裝成功也是這樣，不影響剪接。
 
@@ -309,6 +312,7 @@ Mac 的安裝指令會一起裝好它。按「上架」會直接打開它，字�
 | --- | --- | --- |
 | Mac | 「應用程式」裡的「直男戰士剪輯台」 | `~/Library/Application Support/net.markkulab.aimusiccut` |
 | Mac 的上架工作台 | `~/Library/Application Support/episode-studio-tools` | `~/Library/Application Support/episode-studio`（做過的文案也在裡面） |
+| 共用付費 API 的登入 | | Mac：`~/Library/Application Support/new-era-boysss-shared-ai`；Windows：`%LOCALAPPDATA%\new-era-boysss-shared-ai` |
 | Windows | `%LOCALAPPDATA%\Programs\AIPodcastCut`，還有桌面和開始功能表的捷徑 | `%APPDATA%\net.markkulab.aimusiccut` |
 
 Mac 要先關掉上架工作台再丟：在終端機貼 `"$HOME/Library/Application Support/episode-studio/stop"`。
@@ -324,6 +328,7 @@ Mac 要先關掉上架工作台再丟：在終端機貼 `"$HOME/Library/Applicat
 | 錄音 | 只有你請 AI「聽」某一段時，傳那一小段；第一次會先問 | 你選的那家 AI |
 | 逐字稿 | 用 AI 功能的時候 | 你選的那家 AI |
 | 逐字稿、你打的字 | 選「柏文的 Gemini 付費 API」的時候 | 經過柏文的轉送口到 Google。轉送口只記用量和你的電腦名稱，不記內容 |
+| 封面上的字 | 在上架工作台登入 Canva 自動做，或按「一鍵做好」的時候 | 節目的 Canva、幫忙排版的 AI；「一鍵做好」還會經過柏文的轉送口和主機 |
 | 剪輯經驗 | 輸出這一集的時候（可以取消勾選） | 團隊的私人 GitHub |
 | 你回報的問題 | 你按「送出」的時候，只有卡片上看得到的那些字 | 公開的 GitHub |
 
