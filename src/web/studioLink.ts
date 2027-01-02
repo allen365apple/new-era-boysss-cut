@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:15（台北時間）
+// 最後更新：2027-01-02 21:26（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：這台電腦自己的工作台：按「上架」就連上，不用貼連接碼
+// 修改摘要：Windows 的上架台說明為什麼跟 Mac 不一樣
 import { api, type StudioLink } from "../api";
 
 let linked = false;
@@ -9,6 +9,8 @@ export const isLinked = (): boolean => linked;
 export const noteLink = (s: StudioLink): void => void (linked = (!!s.host && s.phase !== "revoked") || s.here === "auto");
 /** 這台電腦自己的工作台不用念出埠號。回 null 就照原樣顯示網址。 */
 export const onThisMac = (host: string | null): boolean => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host ?? "");
+/** 上架工作台的安裝程式只有 Mac 版，Windows 一律用剪輯台內建的上架台。 */
+export const onWindows = (): boolean => /Windows/.test(navigator.userAgent);
 /** 打開剪輯台、切回這一頁時問一次。舊的主程式沒有這個功能，就當沒連接。 */
 export const lookAtLink = (): Promise<void> => api.studioLinkStatus().then(noteLink, () => {});
 

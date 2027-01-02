@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 16:55（台北時間）
-// 誰幫忙的：Claude Code（Claude Opus 5.6；T3 Code）
-// 修改摘要：多一段「上架工作台」
+// 最後更新：2027-01-02 21:26（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：Windows 的上架台說明為什麼跟 Mac 不一樣
 import { LOUDNESS_TARGETS } from "../analysis/exportPresets";
 import { useEffect, useRef, useState } from "react";
 import { BookMarked, ChevronRight, Cog } from "lucide-react";
@@ -16,6 +16,7 @@ import HotwordsDialog from "./HotwordsDialog";
 import SpeechModelMenu from "../transcript/SpeechModelMenu";
 import AiBackendSettings from "./AiBackendSettings";
 import StudioLinkSettings, { useStudioLink } from "./StudioLinkSettings";
+import { onWindows } from "../web/studioLink";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -119,7 +120,8 @@ export default function SettingsDialog({
           <AiBackendSettings className="rounded-md border border-fg/10" />
         </Section>
 
-        {studio.link && (
+        {/* Windows 沒有上架工作台，也就沒有地方拿連接碼 */}
+        {studio.link && !(onWindows() && studio.link.phase === "off") && (
           <Section title={t("上架工作台")}>
             <StudioLinkSettings link={studio.link} setLink={studio.setLink} />
           </Section>

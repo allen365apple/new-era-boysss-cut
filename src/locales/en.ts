@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:47（台北時間）
+// 最後更新：2027-01-02 21:26（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：匯入教學改成匯出 XML；帶不過來的多列別軌的片段音量
+// 修改摘要：Windows 的上架台說明為什麼跟 Mac 不一樣
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3009,6 +3009,7 @@ const en: Catalog = {
   "集數和 {n} 個章節名字照上架工作台更新了": "Updated the episode number and {n} chapter names from the publishing site",
   "{n} 個章節名字照上架工作台更新了": "Updated {n} chapter names from the publishing site",
   "上面選的 AI 還沒登入，登入後會自動開始": "The AI selected above isn't signed in. Work starts once it is",
+  "上架工作台目前只有 Mac 能用。這裡一樣能寫標題、描述、章節和貼文，封面請到 Canva 做。": "The publishing site is Mac only for now. You can still write titles, descriptions, chapters and posts here. Make the cover in Canva.",
   "這裡只能用 Claude 或 ChatGPT 的訂閱，請在上面換一個": "Only Claude or ChatGPT subscriptions work here. Pick one above",
   "剪輯台正在忙，忙完再接工作": "The editor is busy. It will take work when it's done",
   "今天接的工作到上限了，明天繼續": "Today's limit is reached. It continues tomorrow",
