@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:32（台北時間）
+// 最後更新：2027-01-02 14:07（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：照第一輪盲測改：教框字剪聲音；第一章真的是試音才圈剪刀；聽寫時寫跑了多久；輸出完關掉視窗就算走完
+// 修改摘要：切一刀改教 ⌘B；錄音放進來還在處理時，不再叫人拖錄音
 import { AudioLines, Bot, Captions, Keyboard, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -11,6 +11,7 @@ import { useCuePlace } from "../store/cuePlace";
 import { useDialogs } from "../store/dialogs";
 import { docked, useDock, type PanelId } from "../store/dock";
 import { useEdits, type Patch } from "../store/edits";
+import { useIntake } from "../store/intake";
 import { useJobs } from "../store/jobs";
 import { outlineOf } from "../store/outline";
 import { usePlayback } from "../store/playback";
@@ -173,7 +174,9 @@ const FIRST: Lesson[] = [
         text: t("也可以點一下選檔。分成好幾段錄的，一起選，會接成一個。"),
         at: () => el("[data-testid=timeline-empty] [data-zone=voice] > *") ?? el("[data-testid=timeline-empty] [data-zone=voice]"),
         side: "top",
-        done: () => !!id(),
+        // 已經放進來、還在處理：不要再叫他拖一次
+        busy: () => (useIntake.getState().running ? { title: t("錄音收到了"), text: t("正在準備，馬上就好。"), pct: null } : null),
+        done: () => !!id() && !useIntake.getState().running,
       },
       {
         id: "record.more",
@@ -455,7 +458,7 @@ const PRACTICE: Lesson[] = [
       },
       {
         id: "keys.blade",
-        title: t("按 {k} 切一刀", { k: key("edit.blade", 1) }),
+        title: t("按 {k} 切一刀", { k: key("edit.blade") }),
         text: t("切在播放線那裡，一段變兩段。"),
         at: () => {
           const ms = usePlayback.getState().outMs;
@@ -466,7 +469,7 @@ const PRACTICE: Lesson[] = [
         enter: () => park(1, 0.4),
         done: (b) => since(b).some((p) => clips(p.after).length > clips(p.before).length),
         demo: async () => {
-          await press(keyName("edit.blade", 1));
+          await press(keyName("edit.blade"));
           await runCommand("edit.blade");
         },
       },
