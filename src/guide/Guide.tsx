@@ -377,6 +377,7 @@ function DrillHint({ drill, ok }: { drill: Drill; ok: boolean }) {
   const of = drill.taps?.of ?? drill.times;
   const did = ok ? (drill.taps ? of : rep + 1) : (drill.taps?.now() ?? rep);
   const want = `⟦${capsOf(drill.key).join(" ")}⟧`;
+  const more = rep > 0 && !ok && !miss && !drill.taps;
   const say = !miss || ok ? "" : drill.quiz && !shown ? t("不是這個，再想一下") : miss.by === "mouse" ? t("這次用鍵盤，按 {k}", { k: want }) : t("剛剛按到 {x}，要按 {k}", { x: `⟦${miss.caps.join(" ")}⟧`, k: want });
   return (
     <div className="guide-reps" aria-live="polite">
@@ -392,6 +393,7 @@ function DrillHint({ drill, ok }: { drill: Drill; ok: boolean }) {
           <Keys text={say} />
         </span>
       )}
+      {more && <span className="text-fg/70">{t("再一次")}</span>}
       {ok && <span className="text-success">{t("對了")}</span>}
     </div>
   );

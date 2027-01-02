@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:32（台北時間）
+// 最後更新：2027-01-02 14:40（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：配樂那一課：播放線先回最前面，文字跟著「播放線在哪就放哪」改
+// 修改摘要：K 練第二次時講清楚是又開始播了；播放那一步換掉重複的話
 import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -424,7 +424,7 @@ const rewind = (at: number) => {
 const KEYS = {
   play: () => ({
     title: useDrill.getState().rep ? t("再按一次，停下來") : t("播放"),
-    text: t("這是一小段練習用的聲音，怎麼剪都沒關係。"),
+    text: t("最常用的一顆，播放和停都是它。"),
     at: () => el('[data-testid="play"]') ?? el('[data-testid="transport-play"]'),
     side: "top" as const,
     drill: { key: shortcut("playback.toggle"), times: 2 },
@@ -455,7 +455,8 @@ const KEYS = {
   }),
   stop: () => ({
     ...onLine,
-    title: t("停下來"),
+    // 停過一次之後會自己再播，讓他再停一次：講清楚，不然會以為剛剛沒停成
+    title: useDrill.getState().rep ? t("又開始播了，再停一次") : t("停下來"),
     text: t("⟦J⟧ 往回、⟦K⟧ 停、⟦L⟧ 往前，三顆排在一起。"),
     drill: { key: "K", or: [] as string[], times: 2 },
     enter: () => {
