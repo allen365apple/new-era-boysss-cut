@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:51（台北時間）
+// 最後更新：2027-01-02 15:09（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：說話對準了、只是配樂拉低平均時不亮橘色
+// 修改摘要：「小聲拉大」的提示先講什麼時候用
 import { useRef } from "react";
 import { LOUDNESS_TARGETS } from "../../analysis/exportPresets";
 import { SILENCE_LUFS } from "../../analysis/meter";
@@ -158,7 +158,7 @@ function LevelRange({ mediaId }: { mediaId: string }) {
   return (
     <div
       data-testid="sound-range"
-      title={t("小聲拉大\n往右：說話小聲的地方拉得越大\n0＝不另外拉，只做逐段平衡\n前幾格一段一段拉齊，不夠的由壓縮器補上（會改壓縮器的設定）\n再往右，只補說話小聲的那幾個字，換氣聲和底噪不跟著拉\n實際拉了多少看下面那行（原本差多少、調完約差多少）")}
+      title={t("小聲拉大\n小聲的地方還是太小聲，就往右拉，越右拉得越大\n0＝不另外拉，只做逐段平衡\n前幾格一段一段拉齊，不夠的由壓縮器補上（會改壓縮器的設定）\n再往右，只補說話小聲的那幾個字，換氣聲和底噪不跟著拉\n實際拉了多少看下面那行（原本差多少、調完約差多少）")}
     >
       {/* 每抓一次滑桿是一筆復原 */}
       <div onPointerDownCapture={regrab} className={`grid h-7 grid-cols-[5.5rem_minmax(0,1fr)_3.75rem] items-center gap-2 transition-opacity ${can ? "" : "pointer-events-none opacity-45"}`}>
