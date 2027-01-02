@@ -1,7 +1,7 @@
 #!/bin/bash
-# 最後更新：2027-01-02 21:24（台北時間）
+# 最後更新：2027-01-02 22:04（台北時間）
 # 誰幫忙的：Claude Code（Claude Opus 5.6）
-# 修改摘要：上架工作台換成 cut-2 那一包
+# 修改摘要：上架工作台換成 cut-3 那一包
 #
 # 用法（貼進「終端機」按 Enter）：
 #   curl -fsSL https://github.com/allen365apple/new-era-boysss-cut/releases/latest/download/install.sh | bash
@@ -19,7 +19,7 @@
 set -euo pipefail
 
 # 核對過、可以公開的那一包上架工作台（scripts/add-studio.sh 也讀這一行）。換新的一包要先看過檔案清單和敏感掃描，再改這裡。
-STUDIO_SHA256=a993845d7edd2695745d52049a55689d76d0965272af5dd0f8760ceb23742462
+STUDIO_SHA256=21fecd0d0a1e4794948466facbfc42fd4a8be341e94077cc99226b0fe05826b7
 
 main() {
   local repo="${AICUT_REPO:-allen365apple/new-era-boysss-cut}"
