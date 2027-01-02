@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 16:00（台北時間）
+// 最後更新：2027-01-02 20:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：最後多一課「遇到問題」：怎麼回報、想自己修怎麼開始
+// 修改摘要：放錄音之前先問剪過了沒，剪過的從時間軸檔開始；配樂那課講明音樂已經內建
 import { AudioLines, Bot, Captions, Keyboard, LifeBuoy, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { REPORT_SAY } from "../assistant/starters";
 import { command, runCommand } from "../commands/registry";
@@ -10,7 +10,7 @@ import { seek, pause, isPlaying } from "../engine/player";
 import { t } from "../i18n";
 import { useChat } from "../store/chat";
 import { useCuePlace } from "../store/cuePlace";
-import { useDialogs, type DialogId } from "../store/dialogs";
+import { openDialog, useDialogs, type DialogId } from "../store/dialogs";
 import { docked, useDock, type PanelId } from "../store/dock";
 import { useEdits, type Patch } from "../store/edits";
 import { useIntake } from "../store/intake";
@@ -81,6 +81,8 @@ export interface Step {
   back?: (rep: number) => void;
   /** 卡片裡畫一張示範用的回報卡片（按不動，不會送出）。 */
   sample?: boolean;
+  /** 幾條路選一條：卡片上一條一顆按鈕。 */
+  choices?: { id: string; label: string; go: () => void }[];
   /** 可以只跳過這一步。 */
   skip?: boolean;
   /** 剪到一半的地方：可以把教學收起來慢慢剪。 */
@@ -179,28 +181,37 @@ const FIRST: Lesson[] = [
     icon: Mic,
     name: () => t("放錄音"),
     live: true,
-    start: () => useUi.getState().setAiOpen(false),
+    start: () => {
+      useUi.getState().setAiOpen(false);
+      way = null;
+    },
     steps: () => [
       {
-        id: "record.add",
-        title: t("把錄音拖進來"),
-        text: t("也可以點一下選檔。分成好幾段錄的，一起選，會接成一個。"),
-        at: () => el("[data-testid=timeline-empty] [data-zone=voice] > *") ?? el("[data-testid=timeline-empty] [data-zone=voice]"),
+        id: "record.ask",
+        title: t("這集剪過了嗎？"),
+        at: () => null,
+        by: () => el("[data-testid=timeline-empty] [data-zone=voice]"),
         side: "top",
-        // 已經放進來、還在處理：不要再叫他拖一次
-        busy: () => (useIntake.getState().running ? { title: t("錄音收到了"), text: t("正在準備，馬上就好。"), pct: null } : null),
-        done: () => !!id() && !useIntake.getState().running,
+        choices: [
+          { id: "raw", label: t("只有錄音檔，還沒剪"), go: () => void (way = "raw") },
+          {
+            id: "cut",
+            label: t("在 DaVinci 或別的軟體剪了一些"),
+            go: () => {
+              way = "cut";
+              openDialog("importTimeline", {});
+            },
+          },
+        ],
+        done: () => {
+          // 自己把時間軸檔拖進來的，也算選了那條路
+          if (shown("importTimeline")) way = "cut";
+          // 匯入的視窗關掉了、什麼都沒放進來：回來再問一次
+          if (way === "cut" && !shown("importTimeline") && !placed() && !useIntake.getState().running) way = null;
+          return way !== null || !!id() || useIntake.getState().running > 0;
+        },
       },
-      {
-        id: "record.more",
-        title: takes()?.takes === "missing" ? t("好像少了幾段") : t("同一場還有別段嗎？"),
-        text: takes()?.takes === "missing" ? t("從這裡把少的那幾段加進來，會接在對的位置。") : t("有就從這裡加，會自動接在後面。"),
-        at: () => el("[data-testid=add-take]"),
-        side: "right",
-        next: t("沒有了"),
-        // 沒有這顆按鈕、或已經接好幾段了，就不用問
-        done: () => !el("[data-testid=add-take]") || (takes()?.takes === "joined" && takes()?.busy === undefined),
-      },
+      ...(way === "cut" ? importSteps() : rawSteps()),
     ],
   },
   {
@@ -347,8 +358,8 @@ const FIRST: Lesson[] = [
     live: true,
     can: () => !!command("music.opening"),
     steps: () => [
-      placing("opening") ?? { id: "music.opening", title: t("按「開頭」，加片頭音樂"), text: t("播放線在哪就放哪；停在最前面會自己找位置。"), at: () => cueButton("opening"), side: "top", skip: true, enter: toFront, done: () => cue("opening") },
-      placing("break") ?? { id: "music.break", title: t("按「中場」，加中間的音樂"), text: t("一樣，會幫你找換話題的地方。"), at: () => cueButton("break"), side: "top", skip: true, enter: toFront, done: () => cue("break") },
+      placing("opening") ?? { id: "music.opening", title: t("按「開頭」，加片頭音樂"), text: t("音樂已經內建，按一下就加好，不用自己找檔案。"), at: () => cueButton("opening"), side: "top", skip: true, enter: toFront, done: () => cue("opening") },
+      placing("break") ?? { id: "music.break", title: t("按「中場」，加中間的音樂"), text: t("這段也內建好了，會幫你找換話題的地方。"), at: () => cueButton("break"), side: "top", skip: true, enter: toFront, done: () => cue("break") },
     ],
   },
   {
@@ -383,6 +394,54 @@ const FIRST: Lesson[] = [
     steps: helpSteps,
   },
 ];
+
+// ---- 放錄音：只有錄音檔，或從剪到一半的時間軸檔開始 ----
+
+/** 他說剪過了沒。還沒說是 null。 */
+let way: "raw" | "cut" | null = null;
+const placed = () => !!id() && !useIntake.getState().running;
+const getting = () => (useIntake.getState().running ? { title: t("錄音收到了"), text: t("正在準備，馬上就好。"), pct: null } : null);
+
+/** 視窗裡自己有寫要做什麼，這裡只指下一個要按的。 */
+function importSteps(): Step[] {
+  const box = el("[data-testid=import-timeline]");
+  const by = () => el("[data-testid=import-timeline]")?.closest("[role=dialog]") ?? null;
+  const [missing, odd] = [Number(box?.dataset.missing ?? 0), Number(box?.dataset.odd ?? 0)];
+  const ready = () => !!el("[data-testid=import-go]");
+  return [
+    { id: "record.pick", title: t("選你剪到一半的時間軸檔"), text: t("還沒匯出的話，照視窗裡的三步做。"), at: () => el("[data-testid=import-pick]"), by, side: "right", done: () => ready() || placed() || !!getting() },
+    missing && el("[data-testid=import-folder]")
+      ? { id: "record.bring", title: t("還缺幾個錄音檔"), text: box?.dataset.some === undefined ? t("選它們在的資料夾。換過電腦、放在外接硬碟都沒關係。") : t("選它們在的資料夾。真的找不到，就「先匯入找到的」。"), at: () => el("[data-testid=import-folder]"), by, side: "right", busy: getting, done: placed }
+      : odd
+        ? { id: "record.bring", title: t("有檔案長度不一樣"), text: t("可能選到別的檔。按「選檔案」換一個，確定是它就「還是匯入」。"), at: () => el("[data-testid=import-file]"), by, side: "right", busy: getting, done: placed }
+        : { id: "record.bring", title: t("錄音都找到了，按匯入"), text: t("帶得過來、帶不過來的都列在這裡。"), at: () => el("[data-testid=import-go]"), by, side: "right", busy: getting, done: placed },
+  ];
+}
+
+function rawSteps(): Step[] {
+  return [
+    {
+      id: "record.add",
+      title: t("把錄音拖進來"),
+      text: t("也可以點一下選檔。分成好幾段錄的，一起選，會接成一個。"),
+      at: () => el("[data-testid=timeline-empty] [data-zone=voice] > *") ?? el("[data-testid=timeline-empty] [data-zone=voice]"),
+      side: "top",
+      // 已經放進來、還在處理：不要再叫他拖一次
+      busy: getting,
+      done: placed,
+    },
+    {
+      id: "record.more",
+      title: takes()?.takes === "missing" ? t("好像少了幾段") : t("同一場還有別段嗎？"),
+      text: takes()?.takes === "missing" ? t("從這裡把少的那幾段加進來，會接在對的位置。") : t("有就從這裡加，會自動接在後面。"),
+      at: () => el("[data-testid=add-take]"),
+      side: "right",
+      next: t("沒有了"),
+      // 沒有這顆按鈕、或已經接好幾段了，就不用問
+      done: () => !el("[data-testid=add-take]") || (takes()?.takes === "joined" && takes()?.busy === undefined),
+    },
+  ];
+}
 
 // ---- 遇到問題 ----
 

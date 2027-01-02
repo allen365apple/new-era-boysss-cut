@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:59（台北時間）
+// 最後更新：2027-01-02 20:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新視窗：自己修 Bug
+// 修改摘要：新視窗：匯入別的軟體的剪接
 import { useEffect, type ComponentType } from "react";
 import { selectActiveMedia, useProject } from "../store/project";
 import { useDialogs, type DialogId } from "../store/dialogs";
@@ -36,6 +36,7 @@ const REG: Record<DialogId, { comp: AnyComp; needs: Needs }> = {
   versions: { comp: dlg(() => import("../dialogs/VersionsDialog")), needs: "media" },
   report: { comp: dlg(() => import("../dialogs/ReportDialog")), needs: "none" },
   fixBug: { comp: dlg(() => import("../dialogs/FixBugDialog")), needs: "none" },
+  importTimeline: { comp: dlg(() => import("../dialogs/ImportTimelineDialog")), needs: "none" },
   aiPick: { comp: dlg(() => import("../dialogs/AiPickDialog")), needs: "media" },
   glossary: { comp: dlg(() => import("../dialogs/HotwordsDialog")), needs: "none" },
   glossaryCheck: { comp: dlg(() => import("../dialogs/GlossaryCheckDialog")), needs: "media" },
