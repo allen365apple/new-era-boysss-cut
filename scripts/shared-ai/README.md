@@ -1,14 +1,14 @@
 <!--
-最後更新：2027-01-02 17:14（台北時間）
+最後更新：2027-01-02 20:10（台北時間）
 誰幫忙的：Claude Code（Claude Opus 5.6）
-修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
+修改摘要：已部署文字功能，寫上真的 Gemini 核對結果
 -->
 
 # 共用 Gemini 的轉送口
 
 夥伴沒有自己的 AI 訂閱時，用專案負責人的 Gemini 付費 API。金鑰只放在轉送口，不在剪輯台、安裝包、repo 或夥伴的電腦裡。
 
-**現在只有本機版，還沒部署。** 沒有設定網址時，剪輯台的選單不會出現這一項。
+**2027-01-02 已部署文字功能，封面還沒接。** 沒有設定網址時，剪輯台的選單不會出現這一項。
 
 ## 跑在哪裡、多少錢
 
@@ -56,7 +56,7 @@ Cloudflare Worker＋一個 SQLite Durable Object（記帳、擋試錯）。
 3. `ADMIN`：管理用鑰匙的 SHA-256。不設就沒有管理的網址。
 4. `npx wrangler deploy`，再把網址放進 GitHub Secret `AICUT_SHARED_AI`，發版時編進去。
 
-第一次真的呼叫要核對：`thinkingLevel`、工具的 `parametersJsonSchema`、`thoughtSignature` 帶回去、`maxOutputTokens` 有沒有把思考算進去、實際帳單跟帳本對不對得上。這幾項只讀過文件，還沒打過真的 Gemini。
+2027-01-02 用真的 Gemini 核對過，兩個型號都一樣：`thinkingLevel`、`parametersJsonSchema`、`responseJsonSchema` 都收；叫過工具的那一輪，`thoughtSignature` 沒帶回去會被拒收；`maxOutputTokens` 把思考算在裡面；帳本跟每次回傳的用量對得上。Google 改版之後要再核對一次。
 
 ## 平常管理
 
