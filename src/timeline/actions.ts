@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：第一次加交叉淡化會說明；旁邊沒有接點時講怎麼做
+// 修改摘要：拉章節邊界放開才寫進專案
 // 在時間軸上做的每一件事：剪、切、修、搬、貼、音量、接點、標記。
 // 直接操作 store，滑鼠、快捷鍵、選單、逐字稿、章節共用。鎖住的軌道動不了時講一聲。
 import { explainXfadeOnce } from "./xfadeHint";
@@ -13,6 +13,7 @@ import { allText, blocksOf, COPY_AT, copyCut, shownOf } from "../transcript/copi
 import { cutRuns, textOfSelection, type Marked } from "../transcript/paragraphs";
 import { seamOf } from "../transcript/seam";
 import { useEdits } from "../store/edits";
+import { shownSections, useSectionTrial } from "../store/trial";
 import { useProject } from "../store/project";
 import { usePlayback } from "../store/playback";
 import { activeRange, selectedClips, useTimeline } from "../store/timeline";
@@ -898,9 +899,16 @@ export function removeSection(mediaId: string, id: string): void {
   useEdits.getState().commit(mediaId, "拿掉章節顏色", { sections: sectionsOf(mediaId).filter((s) => s.id !== id) });
 }
 
-/** 拉章節的邊界；同一次拖曳用同一個 merge，復原一次就回去。 */
-export function dragSectionEdge(mediaId: string, id: string, side: "start" | "end", srcMs: number, merge: string): void {
-  useEdits.getState().commit(mediaId, "移動章節邊界", { sections: moveEdge(sectionsOf(mediaId), id, side, srcMs, heardOn(mediaId)) }, false, merge);
+/** 拉章節的邊界：只動畫面上的那一份，放開才寫進專案（每動一格就寫，整個畫面都要跟著重算）。 */
+export function dragSectionEdge(mediaId: string, id: string, side: "start" | "end", srcMs: number): void {
+  useSectionTrial.setState({ now: { mediaId, base: sectionsOf(mediaId), list: moveEdge(shownSections(mediaId), id, side, srcMs, heardOn(mediaId)) } });
+}
+
+/** 放開了：復原一次就回到拉之前。 */
+export function dropSectionEdge(): void {
+  const { now } = useSectionTrial.getState();
+  if (now?.base === sectionsOf(now?.mediaId ?? "")) useEdits.getState().commit(now.mediaId, "移動章節邊界", { sections: now.list }, false);
+  useSectionTrial.setState({ now: null });
 }
 
 /** 把整個章節選起來。 */

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-26 05:45（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：說話時自動壓低音量的曲線
+// 修改摘要：問很多個片段時，說話區間只併一次
 // 有人說話時把配樂壓低：由說話的區間算出音量曲線。
 export interface GainPoint {
   /** 離片段開頭幾毫秒。 */
@@ -49,8 +49,16 @@ export function voiceOut(regions: readonly Region[], keeps: readonly { srcStartM
 }
 
 /** 放在 startMs、長 lenMs 的片段，音量要怎麼走。底下沒有人說話就是空的。voice 依時間排。 */
-export function planDuck(voice: readonly Region[], startMs: number, lenMs: number, o = DUCK): GainPoint[] {
-  const under = mergeRegions(voice, o.mergeGapMs).filter((r) => r.endMs + o.releaseMs > startMs && r.startMs - o.attackMs < startMs + lenMs);
+export const planDuck = (voice: readonly Region[], startMs: number, lenMs: number, o = DUCK): GainPoint[] => ducker(voice, o)(startMs, lenMs);
+
+/** 同一份說話區間要問很多個片段時用這個：區間只併一次。 */
+export function ducker(voice: readonly Region[], o = DUCK): (startMs: number, lenMs: number) => GainPoint[] {
+  const merged = mergeRegions(voice, o.mergeGapMs);
+  return (startMs, lenMs) => duckAt(merged, startMs, lenMs, o);
+}
+
+function duckAt(merged: readonly Region[], startMs: number, lenMs: number, o: typeof DUCK): GainPoint[] {
+  const under = merged.filter((r) => r.endMs + o.releaseMs > startMs && r.startMs - o.attackMs < startMs + lenMs);
   if (!under.length || lenMs <= 0) return [];
   // 先在整條時間軸上排好，再切出片段這一段：片段從說話中間開始時，一開頭就是壓低的
   const line: GainPoint[] = under.flatMap((r) => [

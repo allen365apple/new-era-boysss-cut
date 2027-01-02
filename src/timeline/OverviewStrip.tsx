@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 14:22（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：響度圖也算上小聲拉大後半段補的量
+// 修改摘要：章節跟時間軸看同一份
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { editedBars, editedLine, msFromX, scrollTargetMs, viewportOf, xFromMs } from "../analysis/overview";
@@ -60,14 +60,13 @@ export default function OverviewStrip({ mediaId }: { mediaId: string | null }) {
   const open = useTimeline((s) => s.showOverview);
   /** 滑鼠正指著哪個章節。 */
   const [over, setOver] = useState<string | null>(null);
-  const { byColor: parts } = useChapters(mediaId);
+  const { byColor: parts, sections } = useChapters(mediaId);
   const targetLufs = useProject((s) => s.targetLufs);
   const leveling = useProject((s) => s.leveling);
   const levelRange = useEdits((s) => (mediaId ? s.sounds[mediaId]?.rangeDb : 0) ?? 0);
   const rideDb = useEdits((s) => (mediaId ? s.sounds[mediaId]?.rideDb : 0) ?? 0);
   const local = useTranscript((s) => (mediaId ? s.local[mediaId] : undefined));
   const markers = useEdits((s) => (mediaId ? s.markers[mediaId] : undefined));
-  const sections = useEdits((s) => (mediaId ? s.sections[mediaId] : undefined));
   // callback ref 而不是 useEffect([])：還沒有長度時整個不渲染，
   // 用 effect 的話第一次跑時 ref 還是 null，之後元素出現也不會再跑一次 ——
   // 寬度就永遠是 0，畫布不會被調整、點擊換算還會除到 0。
@@ -88,7 +87,7 @@ export default function OverviewStrip({ mediaId }: { mediaId: string | null }) {
   // 自己有顏色的一段（開頭精華）蓋過章節的
   const runs = useMemo(() => {
     const mine = own.flatMap((p) => (p.color === undefined ? [] : [{ id: p.ids[0], color: p.color, startMs: p.startMs, endMs: p.endMs }]));
-    return [...withoutParts(sectionRuns(d, sections ?? []), mine), ...mine];
+    return [...withoutParts(sectionRuns(d, sections), mine), ...mine];
   }, [d, sections, own]);
   const bars = useMemo(() => (local && w > 0 ? editedBars(local.rmsU8, d, w) : null), [local, d, w]);
   // 整集的響度形狀。資料本來就在 analysis.bin（每 100 ms 一個視窗），這裡只是壓到帶寬。
@@ -238,7 +237,7 @@ export default function OverviewStrip({ mediaId }: { mediaId: string | null }) {
     const ms = msFromX(clientX - el.getBoundingClientRect().left, w, durationMs);
     return runs.find((r) => r.startMs <= ms && ms < r.endMs)?.id ?? null;
   };
-  const named = (sections ?? []).find((s) => s.id === over);
+  const named = sections.find((s) => s.id === over);
   // 還沒取名的章節：跟時間軸上那條章節列顯示同一個名字
   const overName = named ? named.title || parts.find((p) => p.section?.id === named.id)?.title || t("未命名") : (own.find((p) => p.ids[0] === over)?.name ?? "");
 

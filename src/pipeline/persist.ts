@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 04:53（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接回復原紀錄時，拿專案檔裡寫的那一份去對
+// 修改摘要：寫明為什麼 2 秒存一次
 // 專案檔 ↔ 執行期 store 的橋：存檔時把剪輯寫進 analysis[mediaId]；載入時還原。
 import type { AudioEffect } from "../analysis/effects";
 import type { NoisePrint } from "../analysis/levels";
@@ -120,7 +120,10 @@ function storedOutline(rec: StoredAnalysis | undefined, o: Outline | undefined):
   return normalizeOutline(o, tr, { madeAt: typeof o.madeAt === "string" ? o.madeAt : undefined, basis: typeof o.basis === "string" ? o.basis : undefined });
 }
 
-/** 自動儲存：專案已有路徑且改過 → 2 秒後靜靜存檔（含逐字稿、剪輯、上架文案）。回傳拆除函式。 */
+/**
+ * 自動儲存：等 2 秒是把連著改的合成一次：每次都要把整份專案（兩小時約 3.5 MB）寫進硬碟。
+ * 專案已有路徑且改過 → 2 秒後靜靜存檔（含逐字稿、剪輯、上架文案）。回傳拆除函式。
+ */
 export function installAutosave(): () => void {
   let timer: number | undefined;
   const un = useProject.subscribe((s, prev) => {
