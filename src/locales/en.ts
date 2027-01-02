@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 14:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：補上語音模型選單的快慢、準度和時間
+// 修改摘要：補上語音模型選單、配樂按鈕的說明
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3092,8 +3092,9 @@ const en: Catalog = {
   "不能復原了": "Can't undo",
   "這之後還改過別的，要先復原後面的，才退得到這裡\n按 ⌘Z 會從最新的一步一步退": "Other changes came after this, so undo those first\n⌘Z steps back from the newest",
   "太久以前，或換過瀏覽器，復原紀錄裡沒有這幾步了\n要回到更早的樣子，用選單「檔案」的「回到舊版本」": "Too long ago, or a different browser: these steps are no longer in the undo history\nTo go further back, use File > Go back to an earlier version",
-  "搬到…": "Move to…",
-  "把選的這段搬到別的地方：按了之後，點要放在哪一句前面": "Move the selection: press this, then click the sentence it should go before",
+  "搬移": "Move",
+  "點一下再選位置，或直接按住拖過去": "Click, then pick a spot, or hold and drag it there",
+  "再按一次取消": "Press again to cancel",
   "點一句，放到它前面": "Click a sentence to place it before",
   "它本來就在那裡，點別的地方": "It is already there. Click somewhere else",
   "這一段已經剪掉了，先放回來": "This part is cut. Restore it first",
@@ -3147,7 +3148,7 @@ const en: Catalog = {
   "時間軸": "Timeline",
   "暫存中": "Saving",
   "剪掉這一段": "Cut this part",
-  "整章搬到…": "Move whole chapter to…",
+  "整章搬移": "Move whole chapter",
   "章節清單的一章上": "a chapter in the chapter list",
   "修正這個字「{w}」…": "Correct “{w}”…",
   "展開其他 {n} 步": "Show {n} more",
@@ -3326,8 +3327,15 @@ const en: Catalog = {
   "換音樂…": "Change track…",
   "換回內建的": "Use the built-in track",
   "換位置、換音樂、拿掉": "Move, change track or remove",
-  "放在精華和正片中間，後面自動往後讓": "Goes between the teaser and the episode; everything after moves back",
-  "放在換話題的地方，後面自動往後讓": "Goes where the topic changes; everything after moves back",
+  "{name}搬到播放線這裡了": "{name} moved to the playhead",
+  "{name}已經在播放線這裡了": "{name} is already at the playhead",
+  "看不出哪裡是精華，先放在最前面。點時間軸可以換地方": "Couldn't spot a teaser, so it's at the very start. Click the timeline to move it",
+  "再按一次：搬到播放線那裡": "Press again: move it to the playhead",
+  "放在播放線那裡，後面自動往後讓": "Goes at the playhead; everything after moves back",
+  "播放線在最前面：自動找位置": "Playhead at the start: finds a spot for you",
+  "改放建議的位置": "Use the suggested spot",
+  "自動找，左右可以換": "Finds a spot; use the arrows to change it",
+  "就放這裡": "Keep it here",
   "後面往後讓": "Everything after moves back",
   "幫我調好": "Fix it for me",
   "有人說話時，配樂會自動變小聲": "Music now lowers itself when someone speaks",

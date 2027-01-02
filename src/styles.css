@@ -1,6 +1,6 @@
-/* 最後更新：2027-01-02 07:01（台北時間） */
+/* 最後更新：2027-01-02 14:11（台北時間） */
 /* 誰幫忙的：Claude Code（Claude Opus 5.6） */
-/* 修改摘要：教學卡片的標題折行不再斷在字中間 */
+/* 修改摘要：拖著搬的時候，要搬的那幾個字變淡 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -401,6 +401,14 @@ svg.lucide {
   height: 1.5em;
   border-radius: 2px;
   background-color: rgb(var(--c-accent));
+}
+/* 按住「搬移」拖著走：要搬的那幾個字變淡，看得出是哪一段離開了 */
+[data-lifting],
+[data-lifting] * {
+  cursor: grabbing !important;
+}
+[data-lifting] .word-chip--sel {
+  opacity: 0.45;
 }
 /* 剪掉的字收成的記號；點開是原文 */
 .cut-mark {

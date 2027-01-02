@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 05:05（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：字的右半邊回報成「這個字的後面」，搬動過才不會跳到別處
+// 修改摘要：找字縫的算法拿出來給「搬移」共用，多回那條縫在畫面的哪裡
 import { useEffect, useMemo, useRef } from "react";
 
 /** 離上下邊這麼近就開始捲。 */
@@ -21,7 +21,7 @@ const away = (v: number, lo: number, hi: number) => (v < lo ? lo - v : v > hi ? 
  *
  * stay：段落最後一個字的後面不算下一段的開頭（點一下放播放線用，不然會跳到下一段）。
  */
-function gapAt(box: HTMLElement, x: number, y: number, stay = false): number | null {
+export function gapAt(box: HTMLElement, x: number, y: number, stay = false): { gap: number; x: number; rect: DOMRect } | null {
   let row: Element | null = null;
   for (const r of box.querySelectorAll("[data-pid]")) {
     if (row && r.getBoundingClientRect().top > y) break;
@@ -29,6 +29,7 @@ function gapAt(box: HTMLElement, x: number, y: number, stay = false): number | n
   }
   const words = row ? [...row.querySelectorAll<HTMLElement>("[data-wid]")] : [];
   let hit: HTMLElement | null = null;
+  let rect: DOMRect | null = null;
   let right = false;
   let best = Infinity;
   for (const el of words) {
@@ -37,11 +38,12 @@ function gapAt(box: HTMLElement, x: number, y: number, stay = false): number | n
       if (d >= best) continue;
       best = d;
       hit = el;
+      rect = r;
       right = x > (r.left + r.right) / 2;
     }
   }
-  if (!hit) return null;
-  return Number(hit.dataset.wid) + (right && !(stay && hit === words[words.length - 1]) ? 0.5 : 0);
+  if (!hit || !rect) return null;
+  return { gap: Number(hit.dataset.wid) + (right && !(stay && hit === words[words.length - 1]) ? 0.5 : 0), x: right ? rect.right : rect.left, rect };
 }
 
 export interface WordDragHandlers {
@@ -73,8 +75,8 @@ export function useWordDrag(scrollRef: React.RefObject<HTMLElement>, on: WordDra
         if (e.button !== 0 || e.ctrlKey || !box || onScrollbar(e) || (e.target as Element).closest("button, [data-cutbar]")) return;
         const x0 = e.clientX;
         const y0 = e.clientY;
-        const from = gapAt(box, x0, y0);
-        if (from === null) return;
+        const from = gapAt(box, x0, y0)?.gap;
+        if (from === undefined) return;
         const shift = e.shiftKey;
         let x = x0;
         let y = y0;
@@ -84,8 +86,8 @@ export function useWordDrag(scrollRef: React.RefObject<HTMLElement>, on: WordDra
         const update = () => {
           if (last === null && Math.hypot(x - x0, y - y0) < SLOP_PX) return;
           const r = box.getBoundingClientRect();
-          const to = gapAt(box, Math.max(r.left, Math.min(r.right, x)), Math.max(r.top + 4, Math.min(r.bottom - 4, y)));
-          if (to === null || to === (last ?? from)) return;
+          const to = gapAt(box, Math.max(r.left, Math.min(r.right, x)), Math.max(r.top + 4, Math.min(r.bottom - 4, y)))?.gap;
+          if (to === undefined || to === (last ?? from)) return;
           last = to;
           cb.current.select(from, to);
         };
@@ -114,8 +116,8 @@ export function useWordDrag(scrollRef: React.RefObject<HTMLElement>, on: WordDra
         const up = () => {
           off();
           if (last !== null) return cb.current.done();
-          const at = gapAt(box, x0, y0, !shift);
-          if (at !== null) cb.current.caret(at, shift);
+          const at = gapAt(box, x0, y0, !shift)?.gap;
+          if (at !== undefined) cb.current.caret(at, shift);
         };
         stop.current = off;
         raf = requestAnimationFrame(scroll);

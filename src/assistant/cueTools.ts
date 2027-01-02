@@ -1,12 +1,12 @@
-// 最後更新：2027-01-02 13:54（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：AI 放中場配樂也會空出時間；旁邊已經有音樂一樣先問
+// 修改摘要：AI 也可以放在播放線那裡；說明講清楚按鈕現在怎麼用
 import { bestSpot, spotHere, type CueSpot } from "../analysis/cueSpots";
 import { t as tr } from "../i18n";
 import { cueName, loadMusic } from "../pipeline/showMusic";
 import { usePlayback } from "../store/playback";
 import { useTranscript } from "../store/transcript";
-import { cancelPlace, commitCue, cueNotes, cueNow, musicBeside, musicOf, showCue, spotName, spotsOf } from "../timeline/cueActions";
+import { cancelPlace, commitCue, cueNotes, cueNow, musicBeside, musicOf, showCue, spotForAdd, spotForMove, spotName, spotsOf } from "../timeline/cueActions";
 import { derivedOf, editTimeline, sourceMs } from "../tracks/current";
 import { removeCue } from "../tracks/cues";
 import { derive } from "../tracks/derive";
@@ -33,6 +33,12 @@ function read(args: Args): { kind: CueKind; action: (typeof ACTIONS)[number] } {
 function plan(mediaId: string, kind: CueKind, args: Args) {
   const { tl } = open(mediaId);
   const base = removeCue(tl, kind);
+  if (args.at === "playhead") {
+    const now = cueNow(kind, mediaId);
+    const spot = now ? spotForMove(mediaId, now, base, usePlayback.getState().outMs) : spotForAdd(mediaId);
+    if (!spot) throw new ToolError(`${name(kind)}已經在播放線那裡了。`);
+    return { tl, base, spots: [spot], spot };
+  }
   const spots = spotsOf(mediaId, kind, base, usePlayback.getState().outMs);
   if (!WHERE.some((k) => given(args[k]))) return { tl, base, spots, spot: spots[bestSpot(spots)] };
   const { at, say } = spotOf(mediaId, args);
@@ -83,7 +89,7 @@ function put(mediaId: string, kind: CueKind, base: Parameters<typeof commitCue>[
 export const CUE_TOOL: ToolSpec = {
   name: "show_music",
   description:
-    "節目固定的兩段配樂：kind 給 opening（開頭配樂，放在精華和正片中間，沒有精華就最前面，後面自動往後讓）或 break（中場配樂，放在中段換話題的地方，一樣空出時間、後面自動往後讓）。action：add 放上去（預設）、move 換位置、remove 拿掉、list 看可以放哪些地方。位置不給就自動挑最適合的；要指定就給 at（start 或 m:ss）、before_sentence、before_chapter 或 after_chapter。旁邊已經有別的音樂會先擋下來，問過使用者再給 replace（true 換掉、false 兩段都留）。音樂、音量、淡化、避開講到一半的字都會自己處理，不用另外調。使用者說「加開頭音樂」「加中場音樂」「大哉問前面放音樂」用這個，不要用 add_audio。分完章節之後可以順口問一句要不要加，但他沒說要就不要放。",
+    "節目固定的兩段配樂：kind 給 opening（開頭配樂，放在精華和正片中間，沒有精華就最前面，後面自動往後讓）或 break（中場配樂，放在中段換話題的地方，一樣空出時間、後面自動往後讓）。action：add 放上去（預設）、move 換位置、remove 拿掉、list 看可以放哪些地方。位置不給就自動挑最適合的；要指定就給 at（start、playhead＝使用者的播放線，或 m:ss）、before_sentence、before_chapter 或 after_chapter。旁邊已經有別的音樂會先擋下來，問過使用者再給 replace（true 換掉、false 兩段都留）。音樂、音量、淡化、避開講到一半的字都會自己處理，不用另外調。使用者說「加開頭音樂」「加中場音樂」「大哉問前面放音樂」用這個，不要用 add_audio。使用者自己按時間軸上的「開頭」「中場」：放在播放線那裡（挪到最近的停頓），放過再按是搬過去，播放線在最前面時自動找位置；換音樂、拿掉在旁邊的小箭頭。分完章節之後可以順口問一句要不要加，但他沒說要就不要放。",
   inputSchema: {
     type: "object",
     properties: { kind: { type: "string", enum: KINDS }, action: { type: "string", enum: ACTIONS }, at: { type: "string" }, before_sentence: LINE, before_chapter: NUM, after_chapter: NUM, replace: { type: "boolean" } },
