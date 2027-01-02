@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:25（台北時間）
+// 最後更新：2027-01-02 20:47（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：測試：會匯入成什麼樣子、列出來的話、從零開始匯入一整趟
+// 修改摘要：加測：別的軌調過的片段音量帶不過來要講
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const disk = vi.hoisted(() => new Map<string, { ms: number; ch: number }>());
@@ -104,7 +104,7 @@ describe("什麼都沒開，從時間軸檔開始", () => {
     const f = two();
     const p = plan(f, await found(f), null)!;
     expect([p.missing, p.lost, p.placed.skipped]).toEqual([["REC001.WAV"], 1, 0]);
-    expect(report(p).no).toEqual(["1 段，因為找不到「REC001.WAV」", "效果、EQ、壓縮器"]);
+    expect(report(p).no).toEqual(["1 段，因為找不到「REC001.WAV」", "效果、EQ、壓縮器、音量曲線"]);
     expect(await bring(p, null)).toBe(true);
     expect(clips()).toEqual([[0, 10_000, 0]]);
     expect(plan(f, {}, null)).toBeNull();
@@ -167,5 +167,15 @@ describe("已經開著錄音", () => {
 it("DRT：音量讀不到，要寫在帶不過來的那邊", async () => {
   const f = readForeign(drt({ tracks: [[{ file: "a.wav", start: 0, dur: 240, in: 240, sec: 60 }, { file: "a.wav", start: 260, dur: 240, in: 720, sec: 60 }]] }), "t");
   const p = plan(f, { [f.sources[0].id]: { path: "/a.wav", ms: 60_000, channels: 1 } }, null)!;
-  expect(report(p)).toEqual({ yes: ["2 段，剪完 0:20（剪掉 0:40）"], no: ["中間的 1 個空白，前後會接起來", "效果、EQ、壓縮器、片段音量"] });
+  expect(report(p)).toEqual({ yes: ["2 段，剪完 0:20（剪掉 0:40）"], no: ["中間的 1 個空白，前後會接起來", "效果、EQ、壓縮器、音量曲線、片段音量"] });
+});
+
+it("XML：主軌的片段音量帶得過來；別的軌調過的帶不過來，要講", () => {
+  const seg = (level?: number) => [{ file: "a.wav", start: 0, end: 240, in: 240, out: 480, ...(level ? { level } : {}) }];
+  const of = (...tracks: ReturnType<typeof seg>[]) => {
+    const f = readForeign([{ name: "t.xml", text: xmeml({ files: { "a.wav": 1440 }, tracks }) }], "t");
+    return report(plan(f, { [f.sources[0].id]: { path: "/a.wav", ms: 60_000, channels: 1 } }, null)!);
+  };
+  expect(of(seg(0.5), seg())).toEqual({ yes: ["1 段，剪完 0:10（剪掉 0:50）", "片段的音量"], no: ["效果、EQ、壓縮器、音量曲線"] });
+  expect(of(seg(), seg(0.58), seg(0.58)).no).toEqual(["另外 2 條軌的片段音量", "效果、EQ、壓縮器、音量曲線"]);
 });

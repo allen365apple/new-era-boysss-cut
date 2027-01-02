@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:19（台北時間）
+// 最後更新：2027-01-02 20:47（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：路徑認得更多種寫法（沒編碼的、Windows、區域網路）；檔名看位置，不看片段的名字
+// 修改摘要：選到 fcpxml 時，寫清楚要改選哪個格式
 // 別的剪輯軟體的時間軸，讀成同一種樣子：哪幾條軌、每條上面有哪幾段（用哪個檔的哪裡、放在哪裡）。
 // 兩種來源：
 // - Final Cut Pro 7 XML（xmeml）：公開的格式，Premiere、DaVinci 都能匯出。
@@ -66,7 +66,7 @@ export class ForeignError extends Error {
 }
 
 export const E_UNKNOWN = "這個檔案不是認得的時間軸檔。可以匯入：DaVinci 的 .drt，或 Premiere、DaVinci 匯出的 XML（Final Cut Pro 7 XML）";
-export const E_FCPX = "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請改匯出「Final Cut Pro 7 XML」";
+export const E_FCPX = "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請重新匯出，格式選「FCP 7 XML V5 Files」";
 export const E_EMPTY = "時間軸裡沒有聲音的片段";
 export const E_DRT = "這個 DRT 的樣子跟認得的不一樣（DaVinci {ver}）。請改匯出 XML 再匯入";
 

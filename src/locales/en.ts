@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:33（台北時間）
+// 最後更新：2027-01-02 20:47（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：從時間軸檔開始：先問剪過沒、找錄音、拖進來
+// 修改摘要：匯入教學改成匯出 XML；帶不過來的多列別軌的片段音量
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -2320,7 +2320,7 @@ const en: Catalog = {
   "自己分好段落時用\n塗的每一段就是一章，AI 補名字和小重點": "Use when you have already split it yourself\nEach coloured part is a chapter; AI adds names and key points",
   "想參考 AI 怎麼分時用\n不看顏色從頭分；兩種都留著": "Use to see how AI would split it\nSplit from scratch, ignoring colours; both are kept",
   "這個檔案不是認得的時間軸檔。可以匯入：DaVinci 的 .drt，或 Premiere、DaVinci 匯出的 XML（Final Cut Pro 7 XML）": "This isn't a timeline file we can read. Supported: DaVinci .drt, or XML exported from Premiere or DaVinci (Final Cut Pro 7 XML)",
-  "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請改匯出「Final Cut Pro 7 XML」": "This is Final Cut Pro X XML (fcpxml), which can't be imported yet. Export “Final Cut Pro 7 XML” instead",
+  "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請重新匯出，格式選「FCP 7 XML V5 Files」": "This is Final Cut Pro X XML (fcpxml), which can't be imported yet. Export again and pick “FCP 7 XML V5 Files” as the format",
   "時間軸裡沒有聲音的片段": "The timeline has no audio clips",
   "這個 DRT 的樣子跟認得的不一樣（DaVinci {ver}）。請改匯出 XML 再匯入": "This DRT doesn't look like the ones we know (DaVinci {ver}). Export XML instead and import that",
   "找不到「{name}」，算不出它在這份錄音的哪一段。把它放回原本的位置，或放到這份錄音旁邊，再匯入一次": "Can't find “{name}”, so there's no way to tell where it sits in this recording. Put it back where it was, or next to this recording, and import again",
@@ -3555,8 +3555,8 @@ const en: Catalog = {
   "先在 DaVinci Resolve 匯出": "First, export from DaVinci Resolve",
   "打開剪到一半的那條時間軸": "Open the timeline you were editing",
   "按 File → Export → Timeline（{k}）": "Choose File → Export → Timeline ({k})",
-  "格式選 DaVinci Resolve Timeline Files（.drt），存起來": "Pick DaVinci Resolve Timeline Files (.drt) as the format and save",
-  "其他軟體匯出的 Final Cut Pro 7 XML 也可以試，例如 Premiere。": "Final Cut Pro 7 XML from other apps, such as Premiere, is worth a try too.",
+  "格式選 FCP 7 XML V5 Files（.xml），存起來": "Pick FCP 7 XML V5 Files (.xml) as the format and save",
+  "不要選 FCPXML，那種還不能匯入。DaVinci 的 .drt 也可以，只是少了片段音量。其他軟體（例如 Premiere）匯出的 Final Cut Pro 7 XML 也可以試。": "Don't pick FCPXML; it can't be imported yet. DaVinci's .drt works too, just without clip volume. Final Cut Pro 7 XML from other apps, such as Premiere, is worth a try.",
   "選時間軸檔": "Choose timeline file",
   "換一個時間軸檔": "Use another timeline file",
   "正在讀時間軸檔": "Reading the timeline file",
@@ -3580,12 +3580,13 @@ const en: Catalog = {
   "另外 {n} 條軌，剪法跟主軌不一樣": "{n} other track(s), cut differently from the main one",
   "中間的 {n} 個空白，前後會接起來": "{n} gap(s); the sides will be joined",
   "{n} 個淡化，旁邊沒有多的聲音可以疊": "{n} fade(s) with no spare audio to overlap",
-  "效果、EQ、壓縮器、片段音量": "Effects, EQ, compressor, clip volume",
-  "效果、EQ、壓縮器": "Effects, EQ, compressor",
+  "效果、EQ、壓縮器、音量曲線、片段音量": "Effects, EQ, compressor, volume curves, clip volume",
+  "效果、EQ、壓縮器、音量曲線": "Effects, EQ, compressor, volume curves",
   "跟現在開的錄音不是同一份，會另外開一份。現在這份會存好。": "This isn't the recording you have open, so it opens as a new project. The current one is saved.",
   "匯入了 {n} 段。這份錄音之前在這裡剪過，想回到那時候就按復原": "Imported {n} clip(s). You'd edited this recording here before; undo to go back to that",
   "選它們在的資料夾。真的找不到，就「先匯入找到的」。": "Choose the folder they're in. If they're really gone, use “Import what was found”.",
   "找不到「{name}」在電腦裡的位置，請按「選時間軸檔」選它": "Couldn't find where “{name}” is on this computer. Use “Choose timeline file” to pick it.",
+  "另外 {n} 條軌的片段音量": "Clip volume on {n} other track(s)",
 };
 
 
