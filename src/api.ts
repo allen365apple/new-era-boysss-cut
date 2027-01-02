@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:20（台北時間）
+// 最後更新：2027-01-02 13:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拆聲道可以接著之前拆好的那一份往後寫；內建配樂的指令
+// 修改摘要：合併可以取消；接錄音結束時說一聲檔案要不要留
 import { invoke } from "@tauri-apps/api/core";
 import type { Heard as HeardTone } from "./sound/spec";
 import type { RenderFxRegion, RenderRangeFx } from "./analysis/fx/regions";
@@ -611,7 +611,10 @@ export const api = {
   /** 轉檔一個檔（格式 / 取樣率 / 聲道 / 位元深度 / 正規化；能複製就不重編）。 */
   convertFile: (spec: ConvertSpec) => invoke<ConvertDone>("convert_file", { spec }),
   /** 幾個檔接成一個 48k 24-bit wav。 */
-  mergeFiles: (spec: MergeSpec) => invoke<MergeDone>("merge_files", { spec }),
+  /** 有給 jobId 的可以用 mediaCancel 取消（會丟 ERR_CANCELED）。 */
+  mergeFiles: (spec: MergeSpec, jobId?: string) => invoke<MergeDone>("merge_files", { spec, jobId: jobId ?? null }),
+  /** 接錄音結束了：keep = 接上了；不然把這件工作新寫的檔收掉。舊的主程式沒有這個指令。 */
+  jobSettle: (jobId: string, keep: boolean) => invoke<void>("job_settle", { jobId, keep }),
   /** 時間對齊：dub 依分段速率（asendcmd 驅動的 atempo）扭到 guide 時間軸。 */
   alignRender: (spec: AlignSpec) => invoke<AlignDone>("align_render", { spec }),
   /** 對齊試聽：guide + 另一軌同一段（sum / split），回 mp3 路徑。 */

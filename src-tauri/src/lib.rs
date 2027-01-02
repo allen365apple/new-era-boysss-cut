@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:21（台北時間）
+// 最後更新：2027-01-02 13:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：掛上看硬碟剩多少的模組（disk）；登記新手教學的示範錄音指令
+// 修改摘要：加上 job_settle
 mod agent;
 mod agy;
 mod ai_setup;
@@ -22,6 +22,7 @@ mod hear;
 mod leash;
 mod llm;
 mod mcp;
+mod made;
 mod merge;
 mod media;
 mod pcm;
@@ -176,6 +177,7 @@ pub fn run() {
             commands::media_spectrum,
             commands::convert_file,
             commands::merge_files,
+            commands::job_settle,
             commands::stems_scan,
             commands::stems_extract,
             commands::align_render,
