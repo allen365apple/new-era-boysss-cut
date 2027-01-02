@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:20（台北時間）
+// 最後更新：2027-01-02 20:47（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：匯入別的軟體的剪接：怎麼匯出、缺哪些錄音、帶得過來什麼
+// 修改摘要：教學改成從 DaVinci 匯出 XML（片段音量帶得過來）；選到 fcpxml 會講原因
 import { useEffect, useRef, useState } from "react";
 import { Check, FileInput, FolderOpen, Search, TriangleAlert, X } from "lucide-react";
 import { api, errMessage } from "../api";
@@ -70,7 +70,7 @@ export default function ImportTimelineDialog({ file: first, files = [], onClose 
   }, []);
 
   const choose = async () => {
-    const path = await pickOpenFile([{ name: t("時間軸檔（XML / DRT）"), extensions: ["xml", "drt"] }]).catch((e) => (toast.error(errMessage(e)), null));
+    const path = await pickOpenFile([{ name: t("時間軸檔（XML / DRT）"), extensions: ["xml", "drt", "fcpxml"] }]).catch((e) => (toast.error(errMessage(e)), null));
     if (path) await load(path);
   };
   const inFolder = async () => {
@@ -225,7 +225,7 @@ function List({ title, lines, ok = false }: { title: string; lines: string[]; ok
 /** 還沒選檔的時候：那邊要按哪裡。 */
 function HowTo({ onPick }: { onPick: () => void }) {
   const t = useT();
-  const steps = [t("打開剪到一半的那條時間軸"), t("按 File → Export → Timeline（{k}）", { k: formatShortcut("Ctrl+Shift+O") }), t("格式選 DaVinci Resolve Timeline Files（.drt），存起來")];
+  const steps = [t("打開剪到一半的那條時間軸"), t("按 File → Export → Timeline（{k}）", { k: formatShortcut("Ctrl+Shift+O") }), t("格式選 FCP 7 XML V5 Files（.xml），存起來")];
   return (
     <>
       <div>
@@ -239,7 +239,7 @@ function HowTo({ onPick }: { onPick: () => void }) {
           ))}
         </ol>
       </div>
-      <p className="text-fg/60">{t("其他軟體匯出的 Final Cut Pro 7 XML 也可以試，例如 Premiere。")}</p>
+      <p className="text-fg/60">{t("不要選 FCPXML，那種還不能匯入。DaVinci 的 .drt 也可以，只是少了片段音量。其他軟體（例如 Premiere）匯出的 Final Cut Pro 7 XML 也可以試。")}</p>
       <Button icon={Search} onClick={onPick} data-testid="import-pick">
         {t("選時間軸檔")}
       </Button>

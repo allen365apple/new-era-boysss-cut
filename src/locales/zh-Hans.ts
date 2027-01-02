@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:33（台北時間）
+// 最後更新：2027-01-02 20:47（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：從時間軸檔開始：先問剪過沒、找錄音、拖進來
+// 修改摘要：匯入教學改成匯出 XML；帶不過來的多列別軌的片段音量
 // 简体中文目录：由繁体原文（translation key）机器转换 + 项目术语表生成。
 //
 // 生成方式见 scratchpad/gen_zh_hans.py：先用 zhconv 做字形与通用词汇转换，
@@ -2163,7 +2163,7 @@ const zhHans: Catalog = {
   "自己分好段落時用\n塗的每一段就是一章，AI 補名字和小重點": "自己分好段落时用\n涂的每一段就是一章，AI 补名字和小重点",
   "想參考 AI 怎麼分時用\n不看顏色從頭分；兩種都留著": "想参考 AI 怎么分时用\n不看颜色从头分；两种都留着",
   "這個檔案不是認得的時間軸檔。可以匯入：DaVinci 的 .drt，或 Premiere、DaVinci 匯出的 XML（Final Cut Pro 7 XML）": "这个文件不是认得的时间轴文件。可以导入：DaVinci 的 .drt，或 Premiere、DaVinci 导出的 XML（Final Cut Pro 7 XML）",
-  "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請改匯出「Final Cut Pro 7 XML」": "这是 Final Cut Pro X 的 XML（fcpxml），还不能导入。请改导出“Final Cut Pro 7 XML”",
+  "這是 Final Cut Pro X 的 XML（fcpxml），還不能匯入。請重新匯出，格式選「FCP 7 XML V5 Files」": "这是 Final Cut Pro X 的 XML（fcpxml），还不能导入。请重新导出，格式选「FCP 7 XML V5 Files」",
   "時間軸裡沒有聲音的片段": "时间轴里没有声音的片段",
   "這個 DRT 的樣子跟認得的不一樣（DaVinci {ver}）。請改匯出 XML 再匯入": "这个 DRT 的样子跟认得的不一样（DaVinci {ver}）。请改导出 XML 再导入",
   "找不到「{name}」，算不出它在這份錄音的哪一段。把它放回原本的位置，或放到這份錄音旁邊，再匯入一次": "找不到“{name}”，算不出它在这份录音的哪一段。把它放回原来的位置，或放到这份录音旁边，再导入一次",
@@ -3392,8 +3392,8 @@ const zhHans: Catalog = {
   "先在 DaVinci Resolve 匯出": "先在 DaVinci Resolve 导出",
   "打開剪到一半的那條時間軸": "打开剪到一半的那条时间线",
   "按 File → Export → Timeline（{k}）": "按 File → Export → Timeline（{k}）",
-  "格式選 DaVinci Resolve Timeline Files（.drt），存起來": "格式选 DaVinci Resolve Timeline Files（.drt），保存",
-  "其他軟體匯出的 Final Cut Pro 7 XML 也可以試，例如 Premiere。": "其他软件导出的 Final Cut Pro 7 XML 也可以试，例如 Premiere。",
+  "格式選 FCP 7 XML V5 Files（.xml），存起來": "格式选 FCP 7 XML V5 Files（.xml），保存",
+  "不要選 FCPXML，那種還不能匯入。DaVinci 的 .drt 也可以，只是少了片段音量。其他軟體（例如 Premiere）匯出的 Final Cut Pro 7 XML 也可以試。": "不要选 FCPXML，那种还不能导入。DaVinci 的 .drt 也可以，只是少了片段音量。其他软件（例如 Premiere）导出的 Final Cut Pro 7 XML 也可以试。",
   "選時間軸檔": "选时间线文件",
   "換一個時間軸檔": "换一个时间线文件",
   "正在讀時間軸檔": "正在读时间线文件",
@@ -3417,12 +3417,13 @@ const zhHans: Catalog = {
   "另外 {n} 條軌，剪法跟主軌不一樣": "另外 {n} 条轨，剪法跟主轨不一样",
   "中間的 {n} 個空白，前後會接起來": "中间的 {n} 个空白，前后会接起来",
   "{n} 個淡化，旁邊沒有多的聲音可以疊": "{n} 个淡化，旁边没有多的声音可以叠",
-  "效果、EQ、壓縮器、片段音量": "效果、EQ、压缩器、片段音量",
-  "效果、EQ、壓縮器": "效果、EQ、压缩器",
+  "效果、EQ、壓縮器、音量曲線、片段音量": "效果、EQ、压缩器、音量曲线、片段音量",
+  "效果、EQ、壓縮器、音量曲線": "效果、EQ、压缩器、音量曲线",
   "跟現在開的錄音不是同一份，會另外開一份。現在這份會存好。": "跟现在开的录音不是同一份，会另外开一份。现在这份会存好。",
   "匯入了 {n} 段。這份錄音之前在這裡剪過，想回到那時候就按復原": "导入了 {n} 段。这份录音之前在这里剪过，想回到那时候就按复原",
   "選它們在的資料夾。真的找不到，就「先匯入找到的」。": "选它们所在的文件夹。真的找不到，就「先导入找到的」。",
   "找不到「{name}」在電腦裡的位置，請按「選時間軸檔」選它": "找不到「{name}」在电脑里的位置，请按「选时间线文件」选它",
+  "另外 {n} 條軌的片段音量": "另外 {n} 条轨的片段音量",
 };
 
 export default zhHans;
