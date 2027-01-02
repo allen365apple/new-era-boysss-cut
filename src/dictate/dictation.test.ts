@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 16:10（台北時間）
+// 最後更新：2027-01-02 16:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錄到一半 AI 變成不能用，麥克風鈕還是按得到「說完了」
+// 修改摘要：還在問麥克風權限就放開，等於取消，不會之後自己錄起來
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseGlossary } from "../analysis/glossary";
 import { addSpoken, fixSpoken } from "./desk";
@@ -63,6 +63,21 @@ describe("說話變成文字", () => {
     expect(d.get()).toMatchObject({ phase: "recording", levels: new Array(BARS).fill(0.5) });
     await vi.advanceTimersByTimeAsync(MAX_MS);
     expect(texts).toHaveLength(1);
+  });
+
+  it("還在問權限就放開：之後才允許也不會自己錄起來", async () => {
+    let allow = () => {};
+    const { d, log, texts } = setup({ mic: () => new Promise<void>((r) => (allow = r)) });
+    d.start();
+    await tick();
+    d.stop();
+    expect(d.get().phase).toBe("idle");
+    allow();
+    await tick();
+    expect(d.get().phase).toBe("idle");
+    expect(log).toContain("mic off");
+    expect(log).toContain("close");
+    expect(texts).toEqual([]);
   });
 
   it("麥克風被拔掉：已經說的照樣變成文字", async () => {
