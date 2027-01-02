@@ -1,11 +1,12 @@
-// 最後更新：2027-01-02 14:21（台北時間）
+// 最後更新：2027-01-02 16:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：一進來直接帶；練鍵用大鍵帽、按錯會講；最後推薦練習、練完給總整理
+// 修改摘要：「遇到問題」那一課：卡片裡畫一張示範的回報
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, GraduationCap, X } from "lucide-react";
 import { useT } from "../i18n";
 import { useCommandTick } from "../commands/registry";
+import { SampleReport } from "../assistant/ReportCard";
 import { useEdits } from "../store/edits";
 import { useTimeline } from "../store/timeline";
 import { useUi } from "../store/ui";
@@ -42,10 +43,10 @@ const boxOf = (x: Element | Box | null | undefined): Box | null => {
 };
 const same = (a: Box | null, b: Box | null) => a === b || (!!a && !!b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
 
-/** 浮著的 AI 視窗蓋住它了嗎（接 AI 那一課要按的就在裡面，不算）。 */
+/** 浮著的 AI 視窗蓋住它了嗎（接 AI、遇到問題那兩課要按的就在裡面，不算）。 */
 function covered(b: Box | null): boolean {
   const r = boxOf(el('[data-panel="ai"][data-place="float"]'));
-  if (!b || !r || useGuide.getState().lesson === "ai") return false;
+  if (!b || !r || ["ai", "help"].includes(useGuide.getState().lesson ?? "")) return false;
   return b.left < r.left + r.width && b.left + b.width > r.left && b.top < r.top + r.height && b.top + b.height > r.top;
 }
 
@@ -301,6 +302,7 @@ function Point({ view, lesson, cheer, onDemo }: { view: View; lesson: Lesson; ch
             <Keys text={busy?.text ?? step.text!} />
           </p>
         )}
+        {step.sample && !busy && <SampleReport />}
         {busy?.pct != null && (
           <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-fg/15">
             <div className="h-full rounded-full bg-fg/80 transition-[width]" style={{ width: `${Math.max(2, Math.min(100, busy.pct))}%` }} />

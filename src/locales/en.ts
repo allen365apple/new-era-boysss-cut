@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 16:09（台北時間）
+// 最後更新：2027-01-02 16:40（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：麥克風的說明和提示；語音模型選單最上面一句白話
+// 修改摘要：麥克風的說明和提示；語音模型選單最上面一句白話；新手教學多一課「遇到問題」；常用指令多「自己修 Bug」
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3310,10 +3310,8 @@ const en: Catalog = {
   "亂掉也不怕": "Messy? No problem",
   "☰ → 檢視 →「版面回到預設」，隨時可以還原。": "☰ → View → Reset layout puts it all back.",
   "用字剪": "Edit by text",
-  "在字上面拖，選一句": "Drag across the text to select a line",
   "跟在文件裡選字一樣。": "Just like selecting text in a document.",
   "按 {k}，聲音也剪掉了": "Press {k} to cut the audio too",
-  "字上劃了線就是剪掉。時間軸會跟著變短。": "Crossed-out words are cut, and the timeline gets shorter.",
   "換一種看法": "Try another view",
   "一段一段、一句一行，或只亮現在這一句。": "By paragraph, one line each, or only the current line lit.",
   "把字放大一點": "Make the text bigger",
@@ -3390,11 +3388,8 @@ const en: Catalog = {
   "整章不要，就按它的剪刀": "Don't want a chapter? Use its scissors",
   "每一章右邊都有一把。剪錯按 {k} 就回來。": "Every chapter has one on the right. Cut the wrong one? {k} brings it back.",
   "剪字": "Cut words",
-  "框一句不要的話": "Select a line you don't want",
-  "在逐字稿上按住拖過去，跟選文件的字一樣。": "Drag across it in the transcript, just like selecting text in a document.",
   "按這把剪刀也可以。": "Or click these scissors.",
   "劃掉的字就是剪掉的": "Crossed-out words are cut",
-  "後悔了，點它一下再按「放回來」，或按 {k}。": "Changed your mind? Click it, then \"Put back\", or press {k}.",
   "已經跑 {run}": "Running for {run}",
   "已經跑 {run}，大約要 {est}": "Running for {run}, about {est} in total",
   "已經跑 {run}，比預計久一點，還在跑": "Running for {run}. Longer than expected, but still going",
@@ -3534,6 +3529,43 @@ const en: Catalog = {
   "小聲的地方還是太小聲？": "Quiet parts still too quiet?",
   "按 {k} 播放，把「小聲拉大」往右拉。": "Press {k} to play, then drag Lift quiet parts right.",
   "這樣就好": "Sounds good",
+  "框起不要的幾個字": "Select a few words you don't want",
+  "按住滑過去就好，例如「那個」「然後」。整句也可以。": "Just drag across them, like \"um\" or \"you know\". A whole line works too.",
+  "剪掉的字會收成「⋯」": "Cut words fold into \"⋯\"",
+  "剪掉的字收進「⋯」了": "The cut words are in \"⋯\"",
+  "點開它，可以聽、可以挪，也能放回來。": "Open it to listen, adjust, or put them back.",
+  "挪好了，就是這樣": "That's it",
+  "每按一下都會再播一次。不滿意按 {k} 就回來。": "It plays again each time. Press {k} to go back.",
+  "聽聽看接得順不順": "Does it sound smooth?",
+  "按播放聽。這個接點不能挪，其他的點開會有小箭頭。": "Press play to listen. This join can't be moved; others show small arrows when opened.",
+  "按播放，會播前後各兩秒。": "Press play to hear two seconds on each side.",
+  "切到字了，就挪一點": "Clipped a word? Nudge it",
+  "按一下小箭頭試試：往左是早一點，往右是晚一點。": "Try a small arrow: left is earlier, right is later.",
+  "在字上面拖，選幾個字": "Drag across the text to select a few words",
+  "剪掉的字會收起來，時間軸也跟著變短。": "Cut words fold away, and the timeline gets shorter.",
+  "幫我修「直男戰士剪輯台」的一個 bug，修好送 PR 給做剪輯台的人。我不會寫程式：請講白話、一次帶我做一步，要我動手的時候講清楚按哪裡。\n\n1. 先問我遇到什麼問題：做了什麼、看到什麼、本來應該怎樣。這次只修這一件。\n2. 看這台電腦有沒有 git 和 gh（GitHub 的工具）。沒有就先跟我說要裝什麼，我說好再帶我裝。\n3. 用 gh auth status 看我登入 GitHub 了沒。沒有就帶我登入，還沒有帳號就先帶我註冊。密碼和驗證碼我自己在瀏覽器裡輸入，不要叫我把密碼或金鑰貼給你。\n4. 把 GitHub 上的 allen365apple/new-era-boysss-cut fork 到我的帳號，抓到一個新的資料夾，照裡面的 AGENTS.md 做。\n5. 修好先開試用版（localhost:5490），告訴我怎麼試。不要動我平常在用的剪輯台和我的專案。\n6. 我試過說可以，才送 PR。送之前先把會公開的內容給我看。\n7. 送出後給我 PR 的網址，再告訴我接下來會怎樣：GitHub 會自動測試，管理節目的人看過、試過才會合併；發新版之後，大家的剪輯台上面會出現「有新版本，點此更新」。\n\n這個專案是公開的：不要放節目的錄音、逐字稿、剪掉的話，截圖也不要拍到。測試用自己編的句子。": "Help me fix one bug in 直男戰士剪輯台 (the podcast editor) and send the fix as a PR to the people who make it. I don't write code: use plain language, take me through one step at a time, and when I need to do something, tell me exactly what to click.\n\n1. First ask me what went wrong: what I did, what I saw, and what should have happened. Fix only this one thing.\n2. Check whether this computer has git and gh (GitHub's tool). If not, tell me what needs installing, and help me install it once I say yes.\n3. Run gh auth status to see if I'm signed in to GitHub. If not, walk me through signing in, or signing up first if I have no account. I'll type passwords and codes in the browser myself; never ask me to paste a password or key to you.\n4. Fork allen365apple/new-era-boysss-cut on GitHub to my account, download it into a new folder, and follow the AGENTS.md inside.\n5. When it's fixed, open the trial version (localhost:5490) and tell me how to try it. Don't touch the editor I normally use or my projects.\n6. Only send the PR after I've tried it and said it's OK. Before sending, show me what will be public.\n7. After sending, give me the PR link and tell me what happens next: GitHub runs the tests, the people who run the show look at it and try it before merging, and once a new version is out, everyone's editor shows that an update is available.\n\nThis project is public: don't include the show's recordings, transcripts or anything that was cut, and don't let them appear in screenshots. Make up your own sentences for tests.",
+  "自己修 Bug": "Fix a bug yourself",
+  "自己修 Bug…": "Fix a bug yourself…",
+  "貼到你電腦上的 Claude Code 或 Codex，它會一步一步帶你修好、送出去。": "Paste it into Claude Code or Codex on your computer. It walks you through fixing it and sending it in.",
+  "教學裡不會真的送。要送就先收起教學卡": "Nothing is really sent in the tutorial. Close the tutorial card first to send",
+  "遇到問題": "If something goes wrong",
+  "遇到問題，跟 AI 說": "Something wrong? Tell the AI",
+  "哪裡壞了、怪怪的，都可以。": "Anything broken or odd.",
+  "打開「常用指令」": "Open “Common commands”",
+  "選「回報 Bug」": "Choose “Report a bug”",
+  "寫一句，它會整理成這樣": "Write one line and it turns into this",
+  "你看過、按「送出」才會送。送出後是公開的，誰都看得到。這次先不用送。": "Nothing is sent until you check it and press “Send”. Once sent, it's public and anyone can see it. No need to send this time.",
+  "遇到問題就回報": "Report a problem",
+  "☰ → 說明 →「回報問題…」": "☰ → Help → “Report a problem…”",
+  "寫一句發生什麼事": "Write one line about what happened",
+  "按「送出」才會送。送出後是公開的，誰都看得到。這次先不用送。": "Nothing is sent until you press “Send”. Once sent, it's public and anyone can see it. No need to send this time.",
+  "想自己修，也可以": "Want to fix it yourself? You can",
+  "再打開「常用指令」，選「自己修 Bug」。不想就跳過。": "Open “Common commands” again and choose “Fix a bug yourself”. Skip it if you like.",
+  "☰ → 說明 →「自己修 Bug…」。不想就跳過。": "☰ → Help → “Fix a bug yourself…”. Skip it if you like.",
+  "整段複製，貼給你的 AI": "Copy it all and paste it to your AI",
+  "貼到 Claude Code 或 Codex。修好你試過，它才會送出去。": "Paste it into Claude Code or Codex. It only sends the fix after you've tried it.",
+  "按分割沒有反應": "Split does nothing",
+  "播放線在片段中間，按了分割，片段沒有切開。": "The playhead is in the middle of a clip. I pressed Split and the clip didn't split.",
 };
 
 

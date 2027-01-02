@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:42（台北時間）
+// 最後更新：2027-01-02 15:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新視窗：電腦裡的語音模型
+// 修改摘要：新視窗：自己修 Bug
 import { useEffect, type ComponentType } from "react";
 import { selectActiveMedia, useProject } from "../store/project";
 import { useDialogs, type DialogId } from "../store/dialogs";
@@ -35,6 +35,7 @@ const REG: Record<DialogId, { comp: AnyComp; needs: Needs }> = {
   merge: { comp: dlg(() => import("../dialogs/MergeDialog")), needs: "none" },
   versions: { comp: dlg(() => import("../dialogs/VersionsDialog")), needs: "media" },
   report: { comp: dlg(() => import("../dialogs/ReportDialog")), needs: "none" },
+  fixBug: { comp: dlg(() => import("../dialogs/FixBugDialog")), needs: "none" },
   aiPick: { comp: dlg(() => import("../dialogs/AiPickDialog")), needs: "media" },
   glossary: { comp: dlg(() => import("../dialogs/HotwordsDialog")), needs: "none" },
   glossaryCheck: { comp: dlg(() => import("../dialogs/GlossaryCheckDialog")), needs: "media" },

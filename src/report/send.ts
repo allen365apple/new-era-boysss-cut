@@ -1,9 +1,10 @@
-// 最後更新：2026-12-29 20:38（台北時間）
+// 最後更新：2027-01-02 15:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：送出回報、查 GitHub 上處理到哪了
+// 修改摘要：新手教學裡按送出不會真的送出去
 import { useState } from "react";
 import { api, errMessage } from "../api";
 import { t } from "../i18n";
+import { tryingReport } from "../guide/flag";
 import { OUTCOME_TEXT } from "../journal/share";
 import { machine, type Kind, type ReportState } from "./compose";
 
@@ -35,6 +36,8 @@ export const thisMachine = () => ({ version: `${__APP_VERSION__}（${__APP_COMMI
 
 /** 送出。成功回開成第幾號（收件口沒講就是 0）；失敗回原因。 */
 export async function sendReport(kind: Kind, title: string, body: string): Promise<{ number: number } | { why: string }> {
+  // 一送就是公開的網頁，收不回來：跟著教學按到的不算
+  if (tryingReport()) return { why: t("教學裡不會真的送。要送就先收起教學卡") };
   try {
     const r = await api.reportSend(kind, title, body);
     if (r.result === "ok") return { number: r.number ?? 0 };

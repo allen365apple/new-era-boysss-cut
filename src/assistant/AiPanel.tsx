@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:01（台北時間）
+// 最後更新：2027-01-02 15:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：輸入框多一顆麥克風，說的話變成文字
+// 修改摘要：常用指令多一個「自己修 Bug」，清單搬到 starters.ts
 // AI 對話窗格：跟自己接的 AI（Claude、ChatGPT、Gemini、API 金鑰）聊這一集，也能請它動手剪。
 // 預設開在最右邊，跟其他面板一樣可以拖走或浮著。右上角的機器人就是它的開關。
 //
@@ -8,7 +8,7 @@
 // 回覆一路跟到最下面，往上捲去看前面的就不再自動捲；AI 做的修改是一張小卡，可以整則復原（Reply.tsx）。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowRight, ArrowUp, Bot, Bug, ChevronDown, Ear, Lock, LockOpen, type LucideIcon, MessageSquareText, Scissors, Square, SquarePen, Star, Wallet, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Bot, ChevronDown, Ear, Lock, LockOpen, MessageSquareText, Square, SquarePen, Wallet, X } from "lucide-react";
 import { errMessage } from "../api";
 import AiBackendSettings from "../dialogs/AiBackendSettings";
 import { addSpoken, deskRecognizer } from "../dictate/desk";
@@ -19,6 +19,7 @@ import { aiLabel, choiceOf, EFFORT_LABEL } from "../llm/models";
 import { DockFrame, DockHeader, PinButton } from "../shell/DockPanel";
 import { byRounds, useChat, who } from "../store/chat";
 import { useHear } from "../store/hear";
+import { openDialog } from "../store/dialogs";
 import { usePlayback } from "../store/playback";
 import { selectActiveMedia, useProject } from "../store/project";
 import { SHARED_ID } from "../llm/shared";
@@ -31,6 +32,7 @@ import { hearerOf } from "./hear";
 import { splitQuotes, withQuotes, type Quote } from "./quote";
 import { handovers, sameAi, textOf, type Handover, type Msg } from "./record";
 import Reply, { BUBBLE, CARD } from "./Reply";
+import { SAYS, STARTERS } from "./starters";
 
 const close = () => useUi.getState().setAiOpen(false);
 const NO_MSGS: Msg[] = [];
@@ -51,22 +53,6 @@ const WHY: Partial<Record<AiState, string>> = { login: "{ai} 還沒登入", miss
 const HINTS = { idle: ["問這一集，或請它動手剪", "問它，或請它剪", "問 AI"], busy: ["可以先打下一句，Enter 排著", "可以先打下一句", "下一句"] };
 const widthOf = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 14 : 7.6), 0);
 const fitting = (list: readonly string[], room: number) => list.find((s) => widthOf(s) <= room) ?? list[list.length - 1];
-
-/** 常用指令：按鈕上只寫短的，按下去放進輸入框的是完整的那一段（可以先改再送）。 */
-const STARTERS: { icon: LucideIcon; label: string; say: string }[] = [
-  {
-    icon: Scissors,
-    label: "思考如何精簡節目長度",
-    say: "這一集有哪裡可以更精簡？列勾選項目給我。\n\n先把整集逐字稿讀完再挑，符合其中一項就可以：\n・重複：同一件事講了不只一次，留講得最好的那一次\n・離題：跟這一集的主題無關，拿掉也不影響後面\n・太拖：鋪陳太長、一直繞，重點很晚才出來\n・錄音狀況：試錄、找東西、講錯重來、被打斷\n\n笑點、有來有往的反應、後面會再提到的事先留著。每一段從完整的句子開始和結束，剪掉之後前後要接得起來。理由寫它符合哪一項；最建議剪的那一段，理由最前面寫「首選」。",
-  },
-  {
-    icon: Star,
-    label: "找哪段適合當開頭精華",
-    say: "請推薦適合放在節目最開頭的精華，開勾選項目給我。\n\n先把整集逐字稿讀完再挑，符合其中一項就可以：\n・有笑點：有鋪陳、有反應，沒聽過前面也會笑\n・有趣：故事、比喻或反應出乎意料，讓人想聽下去\n・有意義：講出一個觀點或體悟，聽完有收穫\n・金句：最能代表這一集的一兩句話\n\n每一段最好在一分鐘以內，從話題開頭開始，在笑點或重點講完的地方結束，單獨拿出來聽也聽得懂。挑 5 到 8 段；節目短、合適的不到 5 段就少挑幾段，並在回答裡講一句為什麼比較少。理由寫它符合哪一項、好在哪裡；最推薦的那一段，理由最前面寫「首選」。",
-  },
-  // 說到一半的句子放最後：游標會停在那裡，直接接著打
-  { icon: Bug, label: "回報 Bug", say: "我要回報剪輯台的 Bug。請幫我整理成回報卡片，我看過再送出；缺了重要的就先問我。\n\n發生什麼事：" },
-];
 
 export default function AiPanel() {
   const t = useT();
@@ -188,7 +174,7 @@ export default function AiPanel() {
 
   /** 常用指令放進輸入框，可以先改再送。前一個常用指令換掉；自己打的字留著，接在它後面。 */
   const fill = (say: string) => {
-    const mine = STARTERS.reduce((s, x) => s.replace(t(x.say), "\n"), draft).trim();
+    const mine = SAYS.reduce((s, x) => s.replace(t(x), "\n"), draft).trim();
     setDraft(mine ? `${mine}\n${say}` : say);
     toTail();
   };
@@ -381,7 +367,7 @@ function Asked({ text, waiting = false }: { text: string; waiting?: boolean }) {
   );
 }
 
-/** 輸入框外面左邊的「常用指令」：按了往上展開，選一個放進輸入框（不直接送出）。 */
+/** 輸入框外面左邊的「常用指令」：按了往上展開，選一個放進輸入框（不直接送出），或打開視窗。 */
 function Commands({ disabled, onPick }: { disabled: boolean; onPick: (say: string) => void }) {
   const t = useT();
   const [at, setAt] = useState<{ btn: HTMLElement; rect: DOMRect } | null>(null);
@@ -409,7 +395,7 @@ function Commands({ disabled, onPick }: { disabled: boolean; onPick: (say: strin
         createPortal(
           <MenuPanel
             anchor={{ rect: at.rect, side: "top" }}
-            items={STARTERS.map((s) => ({ icon: s.icon, label: t(s.label), onClick: () => onPick(t(s.say)) }))}
+            items={STARTERS.map((s) => ({ icon: s.icon, label: t(s.label), dataId: s.id, onClick: () => ("say" in s ? onPick(t(s.say)) : openDialog(s.open)) }))}
             minWidthClass="min-w-40"
             autoFocus
             onClose={close}

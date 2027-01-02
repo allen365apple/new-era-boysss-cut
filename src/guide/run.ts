@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 16:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：一進來直接從第一步帶；第一集教完推薦練快捷鍵
+// 修改摘要：輸出後面多了「遇到問題」，教到那裡結束也算做完
 import { api } from "../api";
 import { t } from "../i18n";
 import { useProject } from "../store/project";
@@ -87,9 +87,10 @@ export function skip(step: { id: string; skip?: boolean }, last: boolean): void 
 
 /** 不做了。上面那顆膠囊也收掉，要再看從 ☰ 打開。 */
 export async function endGuide(say = false): Promise<void> {
-  // 已經帶到最後一課才說不學了：等於做完
-  if (g().lesson === "export") {
-    mark("export", "skip");
+  // 已經帶到輸出、或後面的「遇到問題」才說不學了：等於做完
+  const last = g().lesson;
+  if (last === "export" || last === "help") {
+    mark(last, "skip");
     return firstDone();
   }
   await leavePractice();
