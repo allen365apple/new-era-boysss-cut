@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:33（台北時間）
+// 最後更新：2027-01-02 15:39（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：共用的 Gemini 付費 API：登入、看還剩多少、送題目
+// 修改摘要：第一次登入不用等 Time Machine 的設定跑完
 //! 共用的 Gemini 付費 API。金鑰只在轉送口（`scripts/shared-ai`），這台電腦上沒有；這裡只跟轉送口講話。
 //!
 //! 轉送口的網址跟收件口一樣：寫在 `team/source.json` 的 `ai`，或編譯時寫好的 `AICUT_SHARED_AI`；都沒有就沒有這個選項。
@@ -126,11 +126,13 @@ impl Home {
     /// 只有本人能進的資料夾。做不到就不存。
     fn ready(&self) -> AppResult<()> {
         let fail = |e: std::io::Error| AppError::Storage(format!("放登入資料的資料夾開不了：{e}"));
-        if !self.0.is_dir() {
-            std::fs::create_dir_all(&self.0).map_err(fail)?;
+        let new = !self.0.is_dir();
+        std::fs::create_dir_all(&self.0).map_err(fail)?;
+        only_me(&self.0).map_err(fail)?;
+        if new {
             keep_out_of_backups(&self.0);
         }
-        only_me(&self.0).map_err(fail)
+        Ok(())
     }
 
     fn login(&self) -> Login {
@@ -179,10 +181,11 @@ fn only_me(dir: &Path) -> std::io::Result<()> {
     if ok { Ok(()) } else { Err(std::io::Error::other("權限設不起來")) }
 }
 
-/// 不進 Time Machine。沒成功也能用。
+/// 不進 Time Machine。沒成功也能用。有的電腦要跑十幾秒，所以在背景做，不讓人等。
 fn keep_out_of_backups(dir: &Path) {
     if cfg!(target_os = "macos") {
-        let _ = std::process::Command::new("/usr/bin/tmutil").arg("addexclusion").arg(dir).output();
+        let dir = dir.to_owned();
+        std::thread::spawn(move || std::process::Command::new("/usr/bin/tmutil").arg("addexclusion").arg(dir).output());
     }
 }
 
