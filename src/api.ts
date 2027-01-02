@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：模型清單多了量過的速度、用什麼跑、建議用哪一個
+// 修改摘要：語音模型寫出原名和佔多少空間；可以找電腦裡已經有的模型來用
 import { invoke } from "@tauri-apps/api/core";
 import type { Heard as HeardTone } from "./sound/spec";
 import type { RenderFxRegion, RenderRangeFx } from "./analysis/fx/regions";
@@ -311,10 +311,14 @@ export interface SoundFit {
 /** 一個語音模型（Rust 的 asr_models::ModelRow）。 */
 export interface SpeechModel {
   name: string;
-  /** 已經在電腦裡：資料夾；null = 要下載。 */
+  /** 已經在電腦裡：資料夾，或 whisper.cpp 的 ggml 檔；null = 要下載。 */
   path: string | null;
-  /** 已經有的是佔多少，還沒有的是要下載多少。 */
+  /** 模型檔多大；還沒有的是要下載多少。 */
   size_mb: number;
+  /** 硬碟上實際佔多少；還沒有的是下載完會佔多少（舊的主程式沒有這一欄）。 */
+  disk_mb?: number;
+  /** 直接用哪個程式的（Memo AI…），不多佔空間。 */
+  from?: string | null;
   /** 下載到一半的，已經有多少。 */
   partial_mb: number;
   /** 可以下載的那幾個之一；false = 使用者自己的。 */
@@ -327,12 +331,23 @@ export interface SpeechModels {
   rows: SpeechModel[];
   /** 按下語音辨識會用哪一個（rows 裡的位置）。 */
   active: number;
-  /** 別的程式的模型，格式不同用不到（完整路徑）。 */
-  foreign: string[];
+  /** 放模型的硬碟還剩多少；問不到就沒有。 */
+  free_mb?: number | null;
   /** 辨識用什麼跑：Apple 晶片的 GPU、NVIDIA 顯示卡、處理器。舊的主程式沒有這兩欄。 */
   device?: "apple" | "nvidia" | "cpu";
   /** 這台電腦建議用哪一個。 */
   suggested?: string;
+}
+
+/** 「幫我找」找到的一個模型（Rust 的 asr_models::Seen）。 */
+export interface FoundModel {
+  name: string;
+  path: string;
+  /** 哪個程式的；不知道就是 null。 */
+  from: string | null;
+  disk_mb: number;
+  /** 用不到的原因：壓縮過、只會英文、不支援的大小、檔案不完整。null = 能用。 */
+  why: "packed" | "english" | "size" | "broken" | null;
 }
 
 /** `local-asr` 事件：裝程式 → 下載模型 → 辨識。 */
@@ -682,8 +697,8 @@ export const api = {
   speechReady: () => invoke<boolean>("local_asr_ready"),
   /** 電腦裡有哪些語音模型、會用哪一個、可以下載哪些。 */
   speechModels: () => invoke<SpeechModels>("local_asr_models"),
-  /** 選的資料夾能不能用；回真正放模型的那一層。 */
-  speechCheckFolder: (path: string) => invoke<string>("local_asr_check_folder", { path }),
+  /** 把電腦裡的語音模型都找出來；給了資料夾就只看那裡。 */
+  speechFind: (dir?: string) => invoke<FoundModel[]>("local_asr_find", { dir: dir ?? null }),
   /** 用本機模型辨識；缺程式或模型會先裝好。用哪個模型、什麼語言照設定。 */
   localAsrTranscribe: (jobId: string, audioPath: string) => invoke<unknown>("local_asr_transcribe", { jobId, audioPath }),
   /** 匯入現成的 SRT / VTT：文字照用，只算每個字的時間。 */

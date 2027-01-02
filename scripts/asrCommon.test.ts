@@ -1,6 +1,6 @@
-// 最後更新：2026-12-26 07:02（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：字的時間修正（把藏在字裡的停頓還原出來）
+// 修改摘要：加上讀別的程式的 ggml 模型檔
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
@@ -49,5 +49,30 @@ describe.skipIf(!hasNumpy())("字的時間", () => {
       expect(e).toBeGreaterThan(s);
       if (i) expect(s).toBeGreaterThanOrEqual(out[i - 1][2]);
     });
+  });
+});
+
+/** 別的程式裝過的模型（whisper.cpp 的 ggml 檔）：讀得出每一塊，檔案壞了要說。 */
+describe.skipIf(!hasNumpy())("讀 ggml 檔", () => {
+  const read = (tail: string) =>
+    run(`import sys, struct, tempfile, os, json; sys.path.insert(0, "src-tauri/src")
+import numpy as np, adopt_ggml as G
+b = struct.pack("<12i", G.MAGIC, 51865, 1500, 768, 12, 12, 448, 768, 12, 12, 80, 1)
+b += struct.pack("<2i", 2, 3) + bytes(24) + struct.pack("<i", 2) + struct.pack("<i", 1) + b"a" + struct.pack("<i", 3) + b"bcd"
+def block(name, arr, kind): return struct.pack("<3i", arr.ndim, len(name), kind) + struct.pack("<%di" % arr.ndim, *arr.shape[::-1]) + name + arr.tobytes()
+b += block(b"x.weight", np.arange(6, dtype="<f2").reshape(2, 3), 1) + block(b"x.bias", np.arange(2, dtype="<f4"), 0)
+${tail}
+f = tempfile.NamedTemporaryFile(delete=False); f.write(b); f.close()
+try:
+    hp, w = G.read_ggml(f.name, np); print(json.dumps([hp["n_mels"], {k: v.tolist() for k, v in w.items()}]))
+except ValueError as e: print(json.dumps(str(e)))
+finally:
+    hp = w = None
+    try: os.unlink(f.name)
+    except OSError: pass`);
+  it("名字、形狀、數字都對", () => expect(JSON.parse(read(""))).toEqual([80, { "x.weight": [[0, 1, 2], [3, 4, 5]], "x.bias": [0, 1] }]));
+  it("檔案不完整、壓縮過的會說", () => {
+    expect(JSON.parse(read("b = b[:-4]"))).toContain("不完整");
+    expect(JSON.parse(read('b += block(b"q", np.zeros(2, dtype="<f4"), 8)'))).toContain("壓縮過");
   });
 });
