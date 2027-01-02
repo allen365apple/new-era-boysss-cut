@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:20（台北時間）
+// 最後更新：2027-01-02 20:47（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：沒開錄音也能匯入：從時間軸檔找出錄音、接好、開起來，再套上剪接；缺檔時可以只匯入找得到的
+// 修改摘要：帶不過來的多列：別的軌的片段音量、音量曲線
 // 匯入別的軟體的剪接：把 DaVinci、Premiere 剪到一半的進度接過來繼續剪。
 // 只帶剪接點（哪幾段留著、順序）、淡化、XML 裡的片段音量。那邊的效果、EQ、壓縮器不帶：在這裡的「聲音」面板重設。
 //
@@ -112,7 +112,8 @@ export function report(p: Plan): { yes: string[]; no: string[] } {
   if (x.others) no.push(t("另外 {n} 條軌，剪法跟主軌不一樣", { n: x.others }));
   if (x.gaps) no.push(t("中間的 {n} 個空白，前後會接起來", { n: x.gaps }));
   if (x.lostFades) no.push(t("{n} 個淡化，旁邊沒有多的聲音可以疊", { n: x.lostFades }));
-  no.push(p.f.from === "drt" ? t("效果、EQ、壓縮器、片段音量") : t("效果、EQ、壓縮器"));
+  if (x.otherGains) no.push(t("另外 {n} 條軌的片段音量", { n: x.otherGains }));
+  no.push(p.f.from === "drt" ? t("效果、EQ、壓縮器、音量曲線、片段音量") : t("效果、EQ、壓縮器、音量曲線"));
   return { yes, no };
 }
 

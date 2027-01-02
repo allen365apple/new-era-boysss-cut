@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 20:19（台北時間）
+// 最後更新：2027-01-02 20:47（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：只用找得到的那幾個檔也能匯入；認得出每個人各錄一個檔的軌、同一個檔登記兩次的
+// 修改摘要：算出有幾條別的軌調過片段音量（那些帶不過來，要講）
 // 別人的時間軸 → 這裡主軌的片段。
 //
 // 難的不是讀檔，是「對位」：對方剪的常是錄音機的原始檔（一集好幾個），這裡開的是接好的一份。
@@ -32,6 +32,8 @@ export interface Placed {
   fades: number;
   /** 帶不過來的淡化：旁邊的片段沒匯入，或片段的頭尾沒有多的聲音可以疊。 */
   lostFades: number;
+  /** 跟著主軌一起剪、但自己有調片段音量的軌：音量只帶主軌的。 */
+  otherGains: number;
 }
 
 export const E_MISSING = "找不到「{name}」，算不出它在這份錄音的哪一段。把它放回原本的位置，或放到這份錄音旁邊，再匯入一次";
@@ -126,6 +128,8 @@ export function place(f: Foreign, target: Target, lens: Readonly<Record<string, 
   const spots = layout(f, used, target, lens);
   const mine = shape(main);
   const others = new Set(f.tracks.filter((t) => t.clips.length).map(shape)).size - (mine ? 1 : 0);
+  const mate = new Set(mates(f).map((s) => s.id));
+  const otherGains = f.tracks.filter((x) => x !== main && x.clips.some((c) => c.gainDb) && (shape(x) === mine || mate.has(x.clips[0].source))).length;
   const clips: Clip[] = [];
   /** 每一段在對方時間軸上從哪到哪、前面是不是空白（淡化要靠這個找到是哪個接點）。 */
   const there: { from: number; to: number; gap: boolean }[] = [];
@@ -193,5 +197,5 @@ export function place(f: Foreign, target: Target, lens: Readonly<Record<string, 
     else continue;
     fades++;
   }
-  return { clips, keptMs: at, others, skipped, gaps, fades, lostFades: main.fades.length - fades };
+  return { clips, keptMs: at, others, skipped, gaps, fades, lostFades: main.fades.length - fades, otherGains };
 }
