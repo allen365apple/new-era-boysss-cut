@@ -1,6 +1,6 @@
-// 最後更新：2026-12-29 21:40（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拿掉「放回來」，按 R 或右鍵選單
+// 修改摘要：拉這一段的音量時，數字浮在拉桿上面
 import { useMemo, useRef } from "react";
 import { ArchiveRestore, VolumeX, X } from "lucide-react";
 import { useT } from "../i18n";
@@ -14,7 +14,7 @@ import { clearSelectedLane, laneState, patchSelectedLane } from "../stems/action
 import { GAIN, lanesOf } from "../stems/model";
 import { IconButton, Slider } from "../ui/index";
 import { muteSelected } from "./actions";
-import { laneLabel } from "./TrackHeaders";
+import { dbText, laneLabel } from "./TrackHeaders";
 
 export const Line = () => <span className="mx-1.5 h-4 w-px shrink-0 bg-fg/10" aria-hidden />;
 
@@ -59,7 +59,7 @@ export default function SelectionBar({ compact = false }: { compact?: boolean })
         )}
         <IconButton icon={VolumeX} label={st.muted ? t("這一段取消靜音") : `${t("只有這一條的這一段靜音")}（Delete）`} active={st.muted} onClick={() => void patchSelectedLane(st.muted ? "clear" : null, st.muted ? "還原這一條的這一段" : "靜音這一條的這一段")} data-testid="lane-mute" />
         <span className="flex shrink-0 items-center" onPointerDown={() => pull.current++} onDoubleClick={() => void patchSelectedLane(0, "這一條這一段的音量")}>
-          <Slider label={`${t("只有這一條的這一段音量")} ${db > 0 ? "+" : ""}${db} dB\n${t("按兩下歸零")}`} min={GAIN.min} max={GAIN.max} step={GAIN.step} value={db} onChange={(v) => void patchSelectedLane(v, "這一條這一段的音量", `lanefix:${pull.current}`)} className="w-20" />
+          <Slider reading={dbText(db)} label={`${t("只有這一條的這一段音量")} ${db > 0 ? "+" : ""}${db} dB\n${t("按兩下歸零")}`} min={GAIN.min} max={GAIN.max} step={GAIN.step} value={db} onChange={(v) => void patchSelectedLane(v, "這一條這一段的音量", `lanefix:${pull.current}`)} className="w-20" />
         </span>
         <span className="mono w-12 shrink-0 text-right text-fg/70 tabular-nums">{st.muted ? "−∞" : `${db > 0 ? "+" : ""}${db}`} dB</span>
         {st.any && <IconButton icon={ArchiveRestore} label={`${t("這一段回到沒改過")}（R）`} onClick={() => void clearSelectedLane()} data-testid="lane-clear" />}

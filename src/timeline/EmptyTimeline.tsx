@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 13:56（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：還沒有錄音時的時間軸：「加入錄音」「加入音效配樂」兩個框
+// 修改摘要：時間軸下面那一區改叫「音效」
 import { useState, type DragEvent } from "react";
 import { Mic, Music, X, type LucideIcon } from "lucide-react";
 import { addTo } from "../commands/appActions";
@@ -19,7 +19,7 @@ export default function EmptyTimeline() {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-2 bg-well p-3" data-testid="timeline-empty">
       <Box zone="voice" icon={Mic} label={t("加入錄音")} grow="flex-[2]" />
-      <Box zone="audio" icon={Music} label={t("加入音效配樂")} grow="flex-1" />
+      <Box zone="audio" icon={Music} label={t("加入音效")} grow="flex-1" />
       {waiting.length > 0 && (
         <div className="flex shrink-0 flex-wrap gap-1.5">
           {waiting.map((p) => (

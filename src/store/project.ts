@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 06:04（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：記得上一次存檔有沒有失敗，畫面才分得出「正在存」和「沒存到」
+// 修改摘要：記著正在寫檔：寫完才算存好
 import { create } from "zustand";
 import { useSettings } from "./settings";
 import { cleanName } from "../project/format";
@@ -28,6 +28,8 @@ interface ProjectStore {
   dirty: boolean;
   /** 上一次存檔沒有成功。 */
   saveFailed: boolean;
+  /** 正在寫檔。這時候 dirty 已經是 false，但還不算存好。 */
+  writing: boolean;
   createdAt: string | null;
   /** 使用者自己取的專案名稱；null = 沒取過，用音檔的名字。 */
   name: string | null;
@@ -81,6 +83,7 @@ export const useProject = create<ProjectStore>((set, get) => ({
   path: null,
   dirty: false,
   saveFailed: false,
+  writing: false,
   createdAt: null,
   name: null,
   media: [],
@@ -177,17 +180,17 @@ export const useProject = create<ProjectStore>((set, get) => ({
     );
     // dirty 要在寫檔**之前**清掉：寫檔期間又改了東西的話它會再變成 true、再存一次。
     // 等寫完才清，那段時間的修改就會被當成已經存好。
-    set({ dirty: false, analysis });
     saving++;
+    set({ dirty: false, writing: true, analysis });
     try {
       await api.projectSave(target, doc);
     } catch (e) {
-      set({ dirty: true, saveFailed: true });
-      throw e;
-    } finally {
       saving--;
+      set({ dirty: true, saveFailed: true, writing: saving > 0 });
+      throw e;
     }
-    set({ path: target, createdAt: doc.createdAt, saveFailed: false });
+    saving--;
+    set({ path: target, createdAt: doc.createdAt, saveFailed: false, writing: saving > 0 });
     return target;
   },
 }));

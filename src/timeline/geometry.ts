@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 03:03（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：軌道最高多少給 AI 的工具用同一個數字
+// 修改摘要：分軌每一條最矮多高：放得下兩行
 // 時間軸的版面：每條軌在哪裡、滑鼠指著什麼、磁吸貼到哪。純函式。
 import type { CutRange } from "../analysis/cuts";
 import { seamOf } from "../engine/mix";
@@ -8,7 +8,7 @@ import { clipAtMs, endOf, gapAtMs, lastStartingBy, lenOf, type Clip, type Timeli
 import { audioFrom, type Zone } from "../tracks/zones";
 
 export const RULER_H = 20;
-/** 錄音區和音效配樂區中間的縫。 */
+/** 錄音區和音效區中間的縫。 */
 export const ZONE_GAP = 6;
 export const CAPTION_H = 26;
 /** 章節名條，有塗顏色才出現。 */
@@ -17,8 +17,8 @@ const AUDIO_H = 58;
 export const MIN_ROW_H = 34;
 export const MAX_ROW_H = 260;
 const MAIN_MIN_H = 72;
-/** 主錄音有分軌時，每一條至少這麼高（放得下名字、S、M 和音量）。 */
-export const LANE_MIN_H = 26;
+/** 主錄音有分軌時，每一條至少這麼高（放得下兩行：名字；S、M、鎖和音量）。 */
+export const LANE_MIN_H = 32;
 /** 每條分軌想佔多高，數字當比例用（全部一樣 = 平分）；0 = 收起來，不佔位置。 */
 export type LaneSizes = readonly number[];
 /** 主軌最矮多矮：有分軌就照條數算，收起來的不算。 */
@@ -54,7 +54,7 @@ export function layoutRows(tracks: readonly Track[], boxH: number, heights: Read
   const line = audioFrom({ tracks });
   const grown = fresh ? tracks.find((t) => t.id === fresh) : undefined;
   const slot = { voice: fresh && grown?.kind !== "voice" ? SLOT_H : 0, audio: fresh && grown?.kind !== "audio" ? SLOT_H : 0 };
-  // 一條音軌都沒有也留一格的高度，「音效配樂」和它的「＋」才有地方放
+  // 一條音軌都沒有也留一格的高度，「音效」和它的「＋」才有地方放
   const foot = (line === tracks.length && !slot.audio ? SLOT_H : slot.audio) + FOOT_H;
   hs[0] = Math.max(mainMin, boxH - foot - slot.voice - ZONE_GAP - hs.slice(1).reduce((s, h) => s + h, 0));
   const voiceH = hs.slice(0, line).reduce((s, h) => s + h, 0);

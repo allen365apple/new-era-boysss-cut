@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:07（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：放錄音的過程在中間的視窗講，失敗也在同一個視窗講；按取消後面排著的檔不再開
+// 修改摘要：時間軸下面那一區改叫「音效」
 import { api, errKind, errMessage } from "../api";
 import { ScanText } from "lucide-react";
 import { missingWords } from "../analysis/preflight";
@@ -86,7 +86,7 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
   return mine;
 }
 
-/** 開檔。還沒有主要錄音時它就是主要錄音；已經有了就只進媒體清單，等人拖到時間軸的錄音區或音效配樂區。 */
+/** 開檔。還沒有主要錄音時它就是主要錄音；已經有了就只進媒體清單，等人拖到時間軸的錄音區或音效區。 */
 export async function openMedia(path?: string): Promise<void> {
   await openPaths(path ? [path] : await pickAudio().catch((e) => (toast.error(errMessage(e)), [])));
 }
@@ -120,7 +120,7 @@ function listed(): number {
   return useProject.getState().media.filter((m) => !hide.has(m.id)).length;
 }
 
-/** 開檔前後該說、該收尾的：只進了清單要講一聲；剛有了主要錄音，先加的音效配樂就放進去。 */
+/** 開檔前後該說、該收尾的：只進了清單要講一聲；剛有了主要錄音，先加的音效就放進去。 */
 async function opening(run: () => Promise<void>): Promise<void> {
   const main = mainId();
   const had = listed();
@@ -130,11 +130,11 @@ async function opening(run: () => Promise<void>): Promise<void> {
     if (!canceled(e)) sayFailed(errMessage(e));
   }
   const s = useProject.getState();
-  if (main && s.activeMediaId === main && listed() > had) toast.info(t("加進媒體清單了，拖到時間軸的「錄音」或「音效配樂」"));
+  if (main && s.activeMediaId === main && listed() > had) toast.info(t("加進媒體清單了，拖到時間軸的「錄音」或「音效」"));
   if (!main && s.activeMediaId) await placeWaiting(s.activeMediaId);
 }
 
-/** 還沒有錄音時先加的音效配樂：全新的時間軸就一個接一個放進音效配樂區；是以前剪過的就只進媒體清單。 */
+/** 還沒有錄音時先加的音效：全新的時間軸就一個接一個放進音效區；是以前剪過的就只進媒體清單。 */
 async function placeWaiting(main: string): Promise<void> {
   const fresh = !useEdits.getState().timelines[main] && !useProject.getState().analysis[main];
   let at = 0;
@@ -178,7 +178,7 @@ export async function joinMedia(id: string, side: Side): Promise<void> {
   });
 }
 
-/** 時間軸上「加入錄音」「加入音效配樂」：沒給檔案就讓人選。已經有錄音時放在播放線的位置。 */
+/** 時間軸上「加入錄音」「加入音效」：沒給檔案就讓人選。已經有錄音時放在播放線的位置。 */
 export async function addTo(zone: Zone, paths?: readonly string[]): Promise<void> {
   const list = paths ?? (await pickAudio().catch((e) => (toast.error(errMessage(e)), [])));
   if (list.length) await inTurn(() => putIn(zone, list, !paths));
