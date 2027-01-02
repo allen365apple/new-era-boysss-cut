@@ -1,9 +1,6 @@
-// 最後更新：2027-01-02 14:42（台北時間）
+// 最後更新：2027-01-02 16:05（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：語音模型寫出原名和佔多少空間；可以找電腦裡已經有的模型來用；設定裡打開的位置修正
-//
-//
-//
+// 修改摘要：語音模型選單最上面多一句白話：這是什麼、不確定選哪個
 // 選語音模型的小選單：放在「語音辨識」旁邊，設定裡也是同一個。
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -84,6 +81,7 @@ export default function SpeechModelMenu({ variant = "ghost" }: { variant?: "ghos
   const items = (): MenuItem[] => {
     if (!models) return [];
     return [
+      { note: t("把聲音聽寫成字的 AI。不確定就用推薦的那個。") },
       { note: dur ? t("這一集要多久") : t("一小時的錄音要多久") },
       ...byAdvice(models).map(row),
       { separator: true },

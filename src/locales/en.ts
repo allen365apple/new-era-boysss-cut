@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:45（台北時間）
+// 最後更新：2027-01-02 16:09（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：麥克風的說明和提示
+// 修改摘要：麥克風的說明和提示；語音模型選單最上面一句白話
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -2117,6 +2117,7 @@ const en: Catalog = {
   "普通": "Average",
   "比較會聽錯": "More mistakes",
   "這一集要多久": "Time for this episode",
+  "把聲音聽寫成字的 AI。不確定就用推薦的那個。": "The AI that turns speech into text. Not sure? Use the recommended one.",
   "一小時的錄音要多久": "Time for an hour of audio",
   "已經在這台電腦裡": "Already on this computer",
   "直接用 {app} 的，不多佔空間": "Uses {app}'s copy, no extra space",
