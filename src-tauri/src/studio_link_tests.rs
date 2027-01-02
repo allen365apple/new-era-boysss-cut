@@ -118,7 +118,7 @@ fn a_picked_model_must_be_on_the_menu() {
 
     let m = |id: &str, efforts: &[&str]| Model { id: id.into(), name: id.into(), efforts: efforts.iter().map(|e| e.to_string()).collect(), default_effort: None };
     let e = |id, problem, models| Engine { id, name: id, problem, limits: Vec::new(), models };
-    let menu = ChatMenu { engines: vec![e("claude", None, vec![m("m1", &["low"]), m("plain", &[])]), e("codex", Some(Problem::Login), vec![m("g1", &["low"])])], now: Pick::default() };
+    let menu = ChatMenu { engines: vec![e("claude", None, vec![m("m1", &["low"]), m("plain", &[])]), e("codex", Some(Problem::Login), vec![m("g1", &["low"])])], now: Pick::default(), shared: None };
     let ok = |engine: &str, model: &str, effort: &str| menu.allows(&Pick { engine: engine.into(), model: model.into(), effort: effort.into() });
     assert!(ok("claude", "m1", "low") && ok("claude", "plain", ""));
     // 不在清單、沒有那個強度、那一家沒登入，都不收
@@ -130,7 +130,7 @@ fn a_picked_model_must_be_on_the_menu() {
 #[test]
 fn only_claude_and_chatgpt_may_write() {
     let e = |id, problem| Engine { id, name: id, problem, limits: Vec::new(), models: vec![Model { id: "m1".into(), name: "m1".into(), efforts: vec!["low".into()], default_effort: None }] };
-    let menu = |claude, codex| ChatMenu { engines: vec![e("claude", claude), e("codex", codex), e("antigravity", None)], now: Pick::default() };
+    let menu = |claude, codex| ChatMenu { engines: vec![e("claude", claude), e("codex", codex), e("antigravity", None)], now: Pick::default(), shared: None };
     let pick = |engine: &str, model: &str| Pick { engine: engine.into(), model: model.into(), effort: "low".into() };
     let m = menu(Some(Problem::Login), None);
     let why = |lane, engine: &str, model: &str| m.refuse(lane, &pick(engine, model)).map(|f| f.kind);
@@ -152,6 +152,32 @@ fn a_used_up_plan_says_whose_it_is() {
     let said = |kind| json!(Fail::new(kind, "x").by("codex"));
     assert_eq!(said(FailKind::Limit), json!({ "kind": "limit", "message": "x", "engine": "codex" }));
     assert_eq!(said(FailKind::Login), json!({ "kind": "login", "message": "x" }));
+}
+
+#[test]
+fn the_shared_api_is_listed_apart_and_says_why() {
+    let room = shared_ai::Room { limit_twd: 300, person_twd: 150, left_twd: 42, near: true, spent: false, resets_at: 9.0, models: vec![shared_ai::Model { id: "g".into(), name: "G".into() }] };
+    let menu = |problem: Option<&str>| {
+        let note = problem.map(|_| "原因");
+        let st = shared_ai::Status { on: true, problem: problem.map(Into::into), note, room: Some(room.clone()), ..Default::default() };
+        ChatMenu { shared: Shared::new(st), ..Default::default() }
+    };
+    assert!(Shared::new(shared_ai::Status::default()).is_none());
+    assert_eq!(ChatMenu::default().writes(), WRITERS);
+    let ok = menu(None);
+    assert!(ok.can_write() && ok.engines.is_empty() && ok.writes().contains(&"shared-gemini"));
+    let pick = |model: &str, effort: &str| Pick { engine: "shared-gemini".into(), model: model.into(), effort: effort.into() };
+    assert!(ok.refuse(Lane::Write, &pick("g", "")).is_none() && ok.refuse(Lane::Chat, &pick("g", "")).is_none());
+    assert_eq!(ok.refuse(Lane::Write, &pick("別的", "")).unwrap().kind, FailKind::Failed);
+    assert!(ok.refuse(Lane::Write, &pick("g", "high")).is_some());
+    for (p, shown, kind) in [("login", "code", FailKind::Login), ("mine", "spent", FailKind::Limit), ("off", "closed", FailKind::Failed), ("busy", "offline", FailKind::Failed)] {
+        let m = menu(Some(p));
+        assert_eq!((m.shared.as_ref().unwrap().problem, m.can_write()), (Some(shown), false));
+        let f = m.refuse(Lane::Write, &pick("g", "")).unwrap();
+        assert_eq!((f.kind, f.message.as_str(), f.engine.as_deref(), f.resets_at), (kind, "原因", Some("shared-gemini"), (kind == FailKind::Limit).then_some(9.0)));
+    }
+    let v = serde_json::to_value(&ok.shared).unwrap();
+    assert_eq!((&v["problem"], &v["left_twd"], &v["near"], &v["models"][0]), (&Value::Null, &json!(42), &json!(true), &json!({ "id": "g", "name": "G", "efforts": [], "default_effort": null })));
 }
 
 #[test]
@@ -435,7 +461,7 @@ impl Desk for Fake {
             std::future::pending::<()>().await;
         }
         let models = vec![Model { id: "m1".into(), name: "假".into(), efforts: vec!["low".into()], default_effort: None }];
-        ChatMenu { engines: vec![Engine { id: "claude", name: "假", problem: self.claude, limits: Vec::new(), models: models.clone() }, Engine { id: "antigravity", name: "假", problem: None, limits: Vec::new(), models }], now: Pick::default() }
+        ChatMenu { engines: vec![Engine { id: "claude", name: "假", problem: self.claude, limits: Vec::new(), models: models.clone() }, Engine { id: "antigravity", name: "假", problem: None, limits: Vec::new(), models }], now: Pick::default(), shared: None }
     }
     async fn answer(&self, t: Task, tell: Tell) -> Result<Answer, Fail> {
         let _flag = Flag(self.dropped.clone());

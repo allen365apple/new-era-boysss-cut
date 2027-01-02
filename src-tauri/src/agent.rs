@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 02:25（台北時間）
-// 誰幫忙的：Claude Code（Claude Opus 5.6；T3 Code）
-// 修改摘要：Gemini 問答改在自己的暫存資料夾裡跑，不再給它共用的工作目錄
+// 最後更新：2027-01-02 14:33（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：對話和照格式回答的工作都能用共用的 Gemini 付費 API
 //! AI 助手 / AI 判讀：驅動本機 `claude` CLI（使用者的 Claude 訂閱登入）、`codex` CLI，
 //! 或直接以 HTTP 打 Anthropic / OpenAI 相容端點（見 `llm/`）。承襲 db-kit agent.rs。
 //!
@@ -369,8 +369,8 @@ pub async fn claude_send(
 
     // HTTP 供應商：不開子程序，改跑自家的工具迴圈（工具來源同樣是內建 MCP bridge）。
     let backend = state.settings.read().agent_backend.clone();
-    if let Some(kind) = crate::llm::LlmKind::parse(&backend) {
-        return llm_send(app, state, req_id, prompt, session_id, model, &mode, kind, system_prompt).await;
+    if let Some(cfg) = llm_config(&app, &backend, model.as_deref()) {
+        return llm_send(app, state, req_id, prompt, session_id, &mode, cfg?, system_prompt).await;
     }
     // 這條路只給 claude：ChatGPT、Gemini 的對話由前端一輪一輪問，默默改用 claude 會花掉別的訂閱的額度
     if !backend.is_empty() && backend != "claude" {
@@ -482,7 +482,28 @@ fn llm_endpoint(state: &AppState, kind: crate::llm::LlmKind) -> (String, String)
     match kind {
         crate::llm::LlmKind::Anthropic => (s.llm_anthropic_base_url.clone(), s.llm_anthropic_model.clone()),
         crate::llm::LlmKind::OpenAi => (s.llm_openai_base_url.clone(), s.llm_openai_model.clone()),
+        crate::llm::LlmKind::Shared => (String::new(), s.shared_ai_model.clone()),
     }
+}
+
+/// 走 HTTP 的那幾種：要打哪裡、用哪個模型。不是這幾種回 `None`；沒設定好回原因。
+fn llm_config(app: &AppHandle, backend: &str, model: Option<&str>) -> Option<AppResult<crate::llm::LlmConfig>> {
+    let state = app.state::<AppState>();
+    let model = model.filter(|m| !m.trim().is_empty()).map(String::from);
+    if backend == crate::shared_ai::ID {
+        let model = model.unwrap_or_else(|| state.settings.read().shared_ai_model.clone());
+        return Some(crate::shared_ai::config(app, &model).map_err(|t| AppError::Agent(t.say())));
+    }
+    let kind = crate::llm::LlmKind::parse(backend)?;
+    let (base_url, cfg_model) = llm_endpoint(&state, kind);
+    let cfg = crate::llm::LlmConfig::resolve(kind, Some(&base_url), Some(&model.unwrap_or(cfg_model)));
+    Some(if cfg.base.is_empty() {
+        Err(AppError::Agent("尚未設定 API Base URL".into()))
+    } else if cfg.model.trim().is_empty() {
+        Err(AppError::Agent("尚未指定模型（請在設定的 AI 區塊填模型名稱）".into()))
+    } else {
+        Ok(cfg)
+    })
 }
 
 /// 助手的 HTTP 路徑：先回應前端（`system` 事件帶自產的 session id），
@@ -494,21 +515,10 @@ async fn llm_send(
     req_id: String,
     prompt: String,
     session_id: Option<String>,
-    model: Option<String>,
     mode: &str,
-    kind: crate::llm::LlmKind,
+    cfg: crate::llm::LlmConfig,
     system_prompt: Option<String>,
 ) -> AppResult<()> {
-    let (base_url, cfg_model) = llm_endpoint(&state, kind);
-    let model = model.filter(|m| !m.trim().is_empty()).unwrap_or(cfg_model);
-    let cfg = crate::llm::LlmConfig::resolve(kind, Some(&base_url), Some(&model));
-    if cfg.base.is_empty() {
-        return Err(AppError::Agent("尚未設定 API Base URL".into()));
-    }
-    if cfg.model.trim().is_empty() {
-        return Err(AppError::Agent("尚未指定模型（請在設定的 AI 區塊填模型名稱）".into()));
-    }
-
     let with_tools = mode == "agent";
     // HTTP 沒有伺服器端 session，對話歷史存在 App 記憶體裡，id 由這裡產。
     let sid = session_id.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
@@ -704,17 +714,8 @@ pub async fn claude_structured(
         return crate::agy::structured(prompt, schema, model, system_prompt, timeout_ms).await;
     }
     // HTTP 供應商：走 llm::structured（Anthropic 強制 tool_choice、OpenAI response_format，各有降級鏈）。
-    if let Some(kind) = backend.as_deref().and_then(crate::llm::LlmKind::parse) {
-        let state = app.state::<AppState>();
-        let (base_url, cfg_model) = llm_endpoint(&state, kind);
-        let model = model.filter(|m| !m.trim().is_empty()).unwrap_or(cfg_model);
-        let cfg = crate::llm::LlmConfig::resolve(kind, Some(&base_url), Some(&model));
-        if cfg.base.is_empty() {
-            return Err(AppError::Agent("尚未設定 API Base URL".into()));
-        }
-        if cfg.model.trim().is_empty() {
-            return Err(AppError::Agent("尚未指定模型".into()));
-        }
+    if let Some(cfg) = backend.as_deref().and_then(|b| llm_config(&app, b, model.as_deref())) {
+        let cfg = cfg?;
         let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(240_000));
         let fut = crate::llm::structured(crate::llm::client(), &cfg, system_prompt.as_deref(), &prompt, &schema, 8192);
         return match tokio::time::timeout(timeout, fut).await {

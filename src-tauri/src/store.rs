@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:15（台北時間）
+// 最後更新：2027-01-02 14:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：多一個「只有自己讀得到」的寫檔
+// 修改摘要：加上共用 Gemini 的模型設定和放登入資料的資料夾
 //! App 設定持久化 + OS keychain。
 //!
 //! - `settings.json` 放 `<app_config_dir>`（原子寫入：tmp + rename）。
@@ -95,7 +95,7 @@ pub struct AppSettings {
     pub codex_effort: String,
     /// Gemini（agy）的 --model，名稱最後就是想多久（…-medium）；空＝用預設的那個。
     pub gemini_model: String,
-    /// AI 後端："claude"（預設）/ "codex" / "antigravity" / "anthropic-api" / "openai-api"。
+    /// AI 後端："claude"（預設）/ "codex" / "antigravity" / "anthropic-api" / "openai-api" / "shared-gemini"。
     ///
     /// 前三個是本機 CLI（吃使用者的訂閱登入），後兩個直接打相容端點。
     /// codex 的助手工具迴圈仍走 claude（App 寫不進使用者的 config.toml），
@@ -112,6 +112,9 @@ pub struct AppSettings {
     pub llm_openai_base_url: String,
     #[serde(default)]
     pub llm_openai_model: String,
+    /// 共用的 Gemini 付費 API 用哪個模型；空＝用預設的那個。
+    #[serde(default)]
+    pub shared_ai_model: String,
     /// 助手的技能範本，一筆一個 JSON 字串（形狀由前端 assistant/skills.ts 定義）。
     ///
     /// 跟 project_templates 一樣存不透明字串：欄位會跟著功能長，讀壞的前端自己濾掉。
@@ -193,6 +196,7 @@ impl Default for AppSettings {
             llm_anthropic_model: default_anthropic_model(),
             llm_openai_base_url: default_openai_base_url(),
             llm_openai_model: String::new(),
+            shared_ai_model: String::new(),
             assistant_skills: Vec::new(),
             assistant_skills_on: Vec::new(),
             claude_review_model: "haiku".to_string(),
@@ -222,6 +226,11 @@ impl Default for AppSettings {
 /// 試用版（`npm run try`）把設定、草稿、快取放在別的地方，不碰到平常用的那一份。
 fn data_dir(sub: &str) -> Option<PathBuf> {
     std::env::var_os("AICUT_DATA_DIR").filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join(sub))
+}
+
+/// 共用 Gemini 的登入資料。這台電腦的上架工作台也會讀寫，所以跟設定分開、位置寫死。
+pub fn shared_ai_dir() -> Option<PathBuf> {
+    data_dir("shared-ai").or_else(|| dirs::data_local_dir().map(|d| d.join("new-era-boysss-shared-ai")))
 }
 
 pub fn app_config_dir(app: &AppHandle) -> AppResult<PathBuf> {

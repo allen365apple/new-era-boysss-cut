@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:07（台北時間）
+// 最後更新：2027-01-02 14:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：文案也可以由工作台指定用 Claude 或 ChatGPT 的哪個模型；沒指定照剪輯台的設定
+// 修改摘要：工作台也能選共用的 Gemini 付費 API（只收文字）
 //! 連接網頁版的上架工作台。
 //!
 //! 工作台自己沒有 AI。使用者在網頁上按了「產文案」，題目由這裡領回來，
@@ -48,7 +48,7 @@ use tokio::task::JoinSet;
 
 use crate::commands::AppState;
 use crate::error::{AppError, AppResult};
-use crate::{agent, agy, codex, leash, proc, store, studio_local};
+use crate::{agent, agy, codex, leash, proc, shared_ai, store, studio_local};
 
 const CONFIG_FILE: &str = "studio-link.json";
 const TOKEN_FILE: &str = "studio-link-token";
@@ -305,6 +305,51 @@ struct Model {
 struct ChatMenu {
     engines: Vec<Engine>,
     now: Pick,
+    /// 共用的 Gemini 付費 API。不放在 `engines` 裡：網頁要分開列、分開說明，也不能拿它當預設。
+    shared: Option<Shared>,
+}
+
+/// 共用的 Gemini 付費 API 現在怎樣。
+#[derive(Serialize, Clone, Debug, PartialEq)]
+struct Shared {
+    id: &'static str,
+    name: &'static str,
+    hint: &'static str,
+    privacy: &'static str,
+    /// code＝要在剪輯台輸入通行碼、spent＝用完了、offline＝連不上、closed＝停用了；能用是 null。
+    problem: Option<&'static str>,
+    /// 為什麼不能用、接下來怎麼做。
+    note: Option<String>,
+    limit_twd: Option<u32>,
+    left_twd: Option<u32>,
+    near: bool,
+    resets_at: Option<f64>,
+    models: Vec<Model>,
+}
+
+impl Shared {
+    fn new(s: shared_ai::Status) -> Option<Shared> {
+        let problem = s.problem.as_deref().map(|p| match p {
+            "login" | "wrong" | "locked" => "code",
+            "spent" | "mine" => "spent",
+            "off" | "closed" => "closed",
+            _ => "offline",
+        });
+        let models = |r: &shared_ai::Room| r.models.iter().map(|m| Model { id: m.id.clone(), name: m.name.clone(), efforts: Vec::new(), default_effort: None }).collect();
+        s.on.then(|| Shared {
+            id: shared_ai::ID,
+            name: shared_ai::NAME,
+            hint: shared_ai::HINT,
+            privacy: shared_ai::PRIVACY,
+            problem,
+            note: s.note.map(Into::into),
+            limit_twd: s.room.as_ref().map(|r| r.limit_twd),
+            left_twd: s.room.as_ref().map(|r| r.left_twd),
+            near: s.room.as_ref().is_some_and(|r| r.near),
+            resets_at: s.resets_at.or(s.room.as_ref().map(|r| r.resets_at)),
+            models: s.room.as_ref().map(models).unwrap_or_default(),
+        })
+    }
 }
 
 /// Claude 沒有列清單的指令，跟剪輯台自己的選單（`src/llm/models.ts`）用同一份；測試會核對。
@@ -331,20 +376,39 @@ fn claude_id(saved: &str) -> String {
 impl ChatMenu {
     /// 網頁選的要在清單裡才算數；模型名稱會變成命令列參數，不認得的一律不收。
     fn allows(&self, p: &Pick) -> bool {
+        if let Some(s) = self.shared.as_ref().filter(|s| s.id == p.engine) {
+            return s.problem.is_none() && p.effort.is_empty() && s.models.iter().any(|m| m.id == p.model);
+        }
         let Some(e) = self.engines.iter().find(|e| e.id == p.engine && e.problem.is_none()) else { return false };
         e.models.iter().any(|m| m.id == p.model && (m.efforts.contains(&p.effort) || (m.efforts.is_empty() && p.effort.is_empty())))
     }
 
     /// 現在有沒有哪一家能寫文案。
     fn can_write(&self) -> bool {
-        self.engines.iter().any(|e| WRITERS.contains(&e.id) && e.problem.is_none())
+        self.engines.iter().any(|e| WRITERS.contains(&e.id) && e.problem.is_none()) || self.can_share()
+    }
+
+    fn can_share(&self) -> bool {
+        self.shared.as_ref().is_some_and(|s| s.problem.is_none())
+    }
+
+    fn writes(&self) -> Vec<&'static str> {
+        WRITERS.into_iter().chain(self.shared.as_ref().map(|s| s.id)).collect()
     }
 
     /// 這件工作指定的能不能用；不能的話回原因。
     fn refuse(&self, lane: Lane, p: &Pick) -> Option<Fail> {
-        let writer = lane == Lane::Chat || WRITERS.contains(&p.engine.as_str());
+        let writer = lane == Lane::Chat || self.writes().contains(&p.engine.as_str());
         if writer && self.allows(p) {
             return None;
+        }
+        if let Some(s) = self.shared.as_ref().filter(|s| s.id == p.engine) {
+            let kind = match s.problem {
+                Some("code") => FailKind::Login,
+                Some("spent") => FailKind::Limit,
+                _ => FailKind::Failed,
+            };
+            return Some(Fail { kind, message: s.note.clone().unwrap_or_else(|| "這個模型現在不能用，換一個再試".into()), resets_at: s.resets_at.filter(|_| kind == FailKind::Limit), engine: Some(s.id.into()) });
         }
         // 寫文案的：那一家剛好登出了，跟沒指定的時候回一樣的原因
         let out = writer && lane != Lane::Chat && self.engines.iter().any(|e| e.id == p.engine && e.problem.is_some());
@@ -561,7 +625,7 @@ async fn serve<D: Desk>(api: Arc<Api>, desk: Arc<D>, view: Arc<Mutex<View>>, bre
         let chat_problem = hold(chats, CHAT_CAP);
         let (keys, lanes) = {
             let r = running.lock();
-            let open = |l: Lane| if l == Lane::Chat { chat_problem.is_none() && menu.engines.iter().any(|e| e.problem.is_none()) } else { write_problem.is_none() && menu.can_write() };
+            let open = |l: Lane| if l == Lane::Chat { chat_problem.is_none() && (menu.can_share() || menu.engines.iter().any(|e| e.problem.is_none())) } else { write_problem.is_none() && menu.can_write() };
             let free: Vec<Lane> = LANES.into_iter().filter(|l| !hello && open(*l) && r.values().filter(|h| h.lane == *l).count() < l.room()).collect();
             (r.keys().cloned().collect::<Vec<_>>(), free)
         };
@@ -569,7 +633,7 @@ async fn serve<D: Desk>(api: Arc<Api>, desk: Arc<D>, view: Arc<Mutex<View>>, bre
         let body = json!({
             "status": {
                 "ready": health.problem.is_none(), "problem": health.problem, "engine": health.engine, "account": health.account, "limits": desk.quotas(),
-                "chat": { "problem": chat_problem, "engines": menu.engines, "now": menu.now, "writes": WRITERS },
+                "chat": { "problem": chat_problem, "engines": menu.engines, "now": menu.now, "writes": menu.writes(), "shared": menu.shared },
             },
             "lanes": lanes,
             "running": keys,
@@ -1306,6 +1370,40 @@ async fn ask_gemini(task: &Task, dir: &Path, model: &str, effort: &str, tell: &T
     Err(Fail::new(FailKind::Failed, "Gemini 沒有照格式回答，請再試一次"))
 }
 
+/// 共用的 Gemini 付費 API：只收文字，不能看圖、不能上網。
+async fn ask_shared(app: &AppHandle, task: &Task, model: &str, tell: &Tell) -> Result<Answer, Fail> {
+    if !task.images.is_empty() || task.web {
+        return Err(Fail::new(FailKind::Failed, if task.web { "這個 API 不能上網查，換成自己的訂閱再試" } else { "這個 API 不能看圖，換成自己的訂閱再試" }));
+    }
+    let purpose = match task.lane {
+        Lane::Write => "write",
+        Lane::Quick => "quick",
+        Lane::Chat => "chat",
+    };
+    let sink = |e: crate::llm::StreamEvent| {
+        if let crate::llm::StreamEvent::Text(t) = e {
+            tell.send_modify(|p| p.text.push_str(&t));
+        }
+    };
+    let cfg = shared_ai::config(app, model).map_err(shared_fail)?;
+    let asked = shared_ai::once(&cfg, purpose, Some(&task.system), &task.prompt, task.schema.as_ref(), &sink);
+    let said = tokio::time::timeout(task.lane.timeout(), asked).await.map_err(|_| Fail::new(FailKind::Failed, "Gemini 想太久了，再試一次"))?.map_err(shared_fail)?;
+    let text = match &task.schema {
+        Some(_) => crate::llm::extract_json(&said.text).ok_or_else(|| Fail::new(FailKind::Failed, "Gemini 沒有照格式回答，請再試一次"))?.to_string(),
+        None => said.text,
+    };
+    Ok(Answer { text, model: cfg.model, usage: Usage { input: said.input, output: said.output }, searched: false, links: None })
+}
+
+fn shared_fail(t: shared_ai::Trouble) -> Fail {
+    let kind = match t.code.as_str() {
+        "spent" | "mine" => FailKind::Limit,
+        "login" | "off" => FailKind::Login,
+        _ => FailKind::Failed,
+    };
+    Fail { kind, message: t.say(), resets_at: t.resets_at, engine: Some(shared_ai::ID.into()) }
+}
+
 /// 剪輯台存的是 `gemini-helium-medium`，最後一段是推理強度。
 fn gemini_id(saved: &str) -> (String, String) {
     let full = if saved.trim().is_empty() { agy::DEFAULT_MODEL } else { saved.trim() };
@@ -1326,6 +1424,8 @@ struct ThisMac {
     checked: Mutex<BTreeMap<String, (Instant, Health)>>,
     /// Gemini 的模型清單要上網問，也先記著。
     gemini: Mutex<Option<(Instant, Vec<Model>)>>,
+    /// 共用的 API 還剩多少，要上網問。
+    shared: Mutex<Option<(Instant, shared_ai::Status)>>,
 }
 
 impl ThisMac {
@@ -1337,6 +1437,9 @@ impl ThisMac {
         } else if s.agent_backend == "antigravity" {
             let (model, effort) = gemini_id(&s.gemini_model);
             ("antigravity".into(), model, effort)
+        } else if s.agent_backend == shared_ai::ID {
+            let model = if s.shared_ai_model.is_empty() { shared_ai::DEFAULT_MODEL.into() } else { s.shared_ai_model.clone() };
+            (shared_ai::ID.into(), model, String::new())
         } else {
             (if s.agent_backend.is_empty() { "claude".into() } else { s.agent_backend.clone() }, s.claude_model.clone(), s.claude_effort.clone())
         }
@@ -1389,6 +1492,16 @@ impl ThisMac {
         h
     }
 
+    /// 還沒登入的不用上網問，也不記著：在剪輯台輸入完通行碼，這裡馬上就要知道。
+    async fn shared(&self) -> shared_ai::Status {
+        if let Some((_, s)) = self.shared.lock().as_ref().filter(|(at, s)| s.problem.as_deref() != Some("login") && at.elapsed() < Duration::from_secs(if s.problem.is_none() { 300 } else { 60 })) {
+            return s.clone();
+        }
+        let s = shared_ai::status(&self.app).await;
+        *self.shared.lock() = Some((Instant::now(), s.clone()));
+        s
+    }
+
     async fn gemini_models(&self, quick: bool) -> Vec<Model> {
         if let Some((_, m)) = self.gemini.lock().as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(900)) {
             return m.clone();
@@ -1430,13 +1543,17 @@ impl Desk for ThisMac {
         match self.choice().0.as_str() {
             // 寫文案、切封面字還不能用 Gemini；對話可以，看 `menu`
             "antigravity" => Health { problem: Some(Problem::Engine), ..Default::default() },
+            shared_ai::ID => {
+                let problem = self.shared().await.problem.map(|p| if p == "login" { Problem::Login } else { Problem::Engine });
+                Health { engine: shared_ai::NAME, problem, ..Default::default() }
+            }
             b => self.check(b, false).await,
         }
     }
 
     async fn menu(&self, quick: bool) -> ChatMenu {
         let (backend, model, effort) = self.choice();
-        let (claude, chatgpt, gemini, live) = tokio::join!(self.check("claude", backend != "claude"), self.check("codex", backend != "codex"), self.check("antigravity", backend != "antigravity"), codex::models());
+        let (shared, claude, chatgpt, gemini, live) = tokio::join!(self.shared(), self.check("claude", backend != "claude"), self.check("codex", backend != "codex"), self.check("antigravity", backend != "antigravity"), codex::models());
         // 沒裝、沒登入也列出來，網頁才能說明原因
         let gems = if gemini.problem.is_none() { self.gemini_models(quick).await } else { Vec::new() };
         let mut models: Vec<Model> = live.models.into_iter().map(|m| Model { id: m.id, name: m.name, efforts: m.efforts, default_effort: m.default_effort }).collect();
@@ -1449,12 +1566,12 @@ impl Desk for ThisMac {
         let or = |a: String, b: Option<String>| if a.trim().is_empty() { b.unwrap_or_default() } else { a };
         let now = if backend == "codex" {
             Pick { engine: backend, model: or(model, live.model), effort: or(effort, live.effort) }
-        } else if backend == "antigravity" {
+        } else if backend == "antigravity" || backend == shared_ai::ID {
             Pick { engine: backend, model, effort }
         } else {
             Pick { engine: "claude".into(), model: claude_id(&model), effort: or(effort, Some("medium".into())) }
         };
-        ChatMenu { engines, now }
+        ChatMenu { engines, now, shared: Shared::new(shared) }
     }
 
     fn quotas(&self) -> Vec<Quota> {
@@ -1474,6 +1591,12 @@ impl Desk for ThisMac {
         let effort = if task.lane == Lane::Quick { "low".to_string() } else { effort };
         if task.pick.is_none() && backend == "antigravity" {
             return Err(Fail::new(FailKind::Login, "這件工作還不能用 Gemini 做"));
+        }
+        if backend == shared_ai::ID {
+            let r = ask_shared(&self.app, &task, &model, &tell).await;
+            // 剛花了錢，或剛發現不能用：下次報到重新問還剩多少
+            *self.shared.lock() = None;
+            return r;
         }
         // 領到之後才換 AI 的話，新的那個也要先檢查過
         if self.check(&backend, false).await.problem.is_some() {
@@ -1644,7 +1767,7 @@ impl View {
 fn run_link(app: &AppHandle, turn: u64) -> impl FnOnce(Arc<Api>, Arc<Mutex<View>>) -> tauri::async_runtime::JoinHandle<()> {
     let app = app.clone();
     move |api, view| {
-        let desk = Arc::new(ThisMac { app: app.clone(), quotas: Mutex::default(), checked: Mutex::default(), gemini: Mutex::default() });
+        let desk = Arc::new(ThisMac { app: app.clone(), quotas: Mutex::default(), checked: Mutex::default(), gemini: Mutex::default(), shared: Mutex::default() });
         tauri::async_runtime::spawn(async move {
             serve(api, desk, view, BREATHER).await;
             // 另外開一個去清：這一個隨時會被中斷，清到一半不行

@@ -1,0 +1,23 @@
+// 最後更新：2027-01-02 14:26（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：新檔：共用 Gemini 轉送口的設定
+{
+  // 部署前先看 README.md。機密用 npx wrangler secret put：
+  //   GEMINI_API_KEY  Google 的付費金鑰
+  //   PASS            通行碼的雜湊（node pass.mjs 雜湊檔.json）
+  //   ADMIN           管理用鑰匙的 SHA-256；不設就沒有管理的網址
+  // 要馬上停掉：--var OFF:1，或直接刪掉 GEMINI_API_KEY
+  "name": "cut-shared-ai",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  // 只留錯誤次數這種數字，不留請求內容
+  "observability": { "enabled": false },
+  "vars": { "MONTH_TWD": "300", "PERSON_TWD": "150", "USD_TWD": "33" },
+  "durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "LedgerObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LedgerObject"] }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "7303", "simple": { "limit": 60, "period": 60 } }]
+}

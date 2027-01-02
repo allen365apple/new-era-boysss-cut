@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 14:37（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：模型清單多了量過的速度、用什麼跑、建議用哪一個
+// 修改摘要：加上共用的 Gemini 付費 API
 import { invoke } from "@tauri-apps/api/core";
 import type { Heard as HeardTone } from "./sound/spec";
 import type { RenderFxRegion, RenderRangeFx } from "./analysis/fx/regions";
@@ -67,6 +67,8 @@ export interface AppSettings {
   /** OpenAI 相容端點（金鑰在 OS keychain，不在這裡）。 */
   llm_openai_base_url: string;
   llm_openai_model: string;
+  /** 共用的 Gemini 付費 API 用哪個模型；空＝預設的那個。 */
+  shared_ai_model: string;
   /** 助手技能：使用者自訂的那幾條（JSON 字串；形狀見 assistant/skills.ts）。內建的不存。 */
   assistant_skills: string[];
   /** 勾選中的技能 id（含內建）。 */
@@ -104,6 +106,18 @@ export interface AppSettings {
 }
 
 /** HTTP AI 後端的狀態（Base URL 正規化與地端判定都由 Rust 端算，前端不重複實作）。 */
+/** 共用的 Gemini 付費 API 現在能不能用、這個月還剩多少。 */
+export interface SharedAi {
+  /** 這個版本有沒有接；沒有就不顯示這個選項。 */
+  on: boolean;
+  problem: string | null;
+  /** 為什麼不能用、接下來怎麼做。`{n}` 是要等幾分鐘。 */
+  note: string | null;
+  minutes: number;
+  resets_at: number | null;
+  room: { limit_twd: number; person_twd: number; left_twd: number; near: boolean; spent: boolean; resets_at: number; models: { id: string; name: string }[] } | null;
+}
+
 export interface LlmStatus {
   base: string;
   model: string;
@@ -705,6 +719,10 @@ export const api = {
   llmKeySet: (kind: string, key: string) => invoke<void>("llm_key_set", { kind, key }),
   llmKeyStatus: (kind: string) => invoke<boolean>("llm_key_status", { kind }),
   llmStatus: (kind: string) => invoke<LlmStatus>("llm_status", { kind }),
+  sharedAiStatus: () => invoke<SharedAi>("shared_ai_status"),
+  /** 通行碼只在這一次呼叫裡，後端算完就丟，不存。 */
+  sharedAiLogin: (word: string) => invoke<SharedAi>("shared_ai_login", { word }),
+  sharedAiLogout: () => invoke<void>("shared_ai_logout"),
   // 模型清單（同時當「測試連線」）。抓不到回空陣列，UI 退回手填。
   llmListModels: (kind: string, baseUrl?: string | null) => invoke<string[]>("llm_list_models", { kind, baseUrl: baseUrl ?? null }),
   mcpSetTools: (tools: McpToolDef[]) => invoke<number>("mcp_set_tools", { tools }),

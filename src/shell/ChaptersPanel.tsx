@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:11（台北時間）
+// 最後更新：2027-01-02 14:39（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：右鍵的「整章搬到…」改成「整章搬移」
+// 修改摘要：共用的 API 不能用時也要說
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ListOrdered, MessagesSquare, Paintbrush, Pencil, Play, RefreshCw, Scissors, WandSparkles } from "lucide-react";
 import { coverage, type Cut, type CutRange } from "../analysis/cuts";
@@ -174,7 +174,7 @@ export default function ChaptersPanel() {
   const cuts = d.cuts;
   const job = useJobs((s) => s.jobs.filter((j) => j.kind === "outline" && j.mediaId === mediaId).pop() ?? null);
   const busy = job?.status === "running";
-  const noAi = useSettings((x) => ["missing", "login", "unset"].includes(aiState(agentBackend(), x)));
+  const noAi = useSettings((x) => ["missing", "login", "unset", "blocked"].includes(aiState(agentBackend(), x)));
   const joins = useMemo(() => (transcript ? joinsAfter(parts, transcript, cuts) : NO_JOINS), [parts, transcript, cuts]);
   // 塗的範圍跟上次分析時不一樣了
   const stale = useMemo(() => view === "color" && !!transcript && sections.length > 0 && basisOf(sections, transcript) !== outline?.basis, [view, transcript, sections, outline]);

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 06:04（台北時間）
+// 最後更新：2027-01-02 14:39（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：沒有名字的步驟不列出來
+// 修改摘要：接上共用的 Gemini 付費 API：聊完重新看還剩多少
 // AI 對話窗格的對話：一個錄音一串，窗格自己記（存在這台電腦的瀏覽器裡），不靠哪一家 AI 記。
 //
 // 兩種送法，畫面看起來一樣：
@@ -30,6 +30,7 @@ import { useEdits, wasUndone, type Patch } from "./edits";
 import { useHear } from "./hear";
 import { setTalk } from "./history";
 import { canAgain, canBack, extend, extendWith, freshOf, goAgain, goBack, newTurn, stateAfter, stateNow, type Turn } from "./turns";
+import { SHARED_ID } from "../llm/shared";
 import { agentBackend, aiName, isApiBackend, primaryModel, useSettings } from "./settings";
 import { useTranscript } from "./transcript";
 
@@ -220,7 +221,7 @@ export const who = (backend: string): string => {
   const { model } = choiceOf(backend, st.s, st.models[backend]);
   // ChatGPT 沒選過模型時用的是 codex 自己的設定，清單載入前不知道是哪個：先只講哪一家，不猜
   const unsure = backend === "codex" && !st.s.codex_model && !st.models.codex;
-  return aiLabel(t(aiName(backend)), isApiBackend(backend) || unsure ? null : model?.name);
+  return aiLabel(t(aiName(backend)), unsure ? null : model?.name);
 };
 
 /** 開始聽後端的回覆、登記工具。整個程式只做一次：窗格關掉再開不會多聽一份（不然同一個修改會做兩次）。 */
@@ -359,6 +360,7 @@ export const useChat = create<ChatStore>((set, get) => {
     set({ running: null, doing: null });
     save(get().threads);
     const next = get().queue[r.mediaId]?.[0];
+    if (r.backend === SHARED_ID) void useSettings.getState().probeShared();
     if (next !== undefined && !done.stopped && !done.error) {
       get().unqueue(r.mediaId, 0);
       get().send(r.mediaId, next);
@@ -473,7 +475,7 @@ export const useChat = create<ChatStore>((set, get) => {
       case "system":
       case "result":
         if (p.session_id) put(r.mediaId, (th) => ({ ...th, sessions: { ...th.sessions, [r.backend]: { id: p.session_id!, known: th.sessions[r.backend]?.known ?? 0, epoch: epochOf(r.backend) } } }));
-        if (p.kind === "result") patch(r.mediaId, r.msgId, (m) => ({ ...m, parts: textOf(m) || !p.text?.trim() || p.is_error ? m.parts : [...m.parts, { kind: "text", text: p.text }], ...(p.is_error ? { error: p.text || t("AI 那邊出錯了") } : {}) }));
+        if (p.kind === "result") patch(r.mediaId, r.msgId, (m) => ({ ...m, parts: textOf(m) || !p.text?.trim() || p.is_error ? m.parts : [...m.parts, { kind: "text", text: p.text }], ...(p.is_error ? { error: p.text || m.error || t("AI 那邊出錯了") } : {}) }));
         break;
       case "text":
         if (p.text) say(r, p.text);

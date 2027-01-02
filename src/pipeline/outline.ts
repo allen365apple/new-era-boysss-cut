@@ -1,6 +1,6 @@
-// 最後更新：2026-12-29 17:22（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：分析章節時讓 AI 參考剪輯守則
+// 最後更新：2027-01-02 14:39（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：用共用的付費 API 時，不會自己開始分章節
 // 分析章節：把整份逐字稿交給 AI，要回大段與小重點。
 import { api, errMessage } from "../api";
 import { outputLanguageLine } from "../analysis/lang";
@@ -10,6 +10,7 @@ import { shownChapters } from "../store/chapters";
 import { useEdits } from "../store/edits";
 import { newJobId, useJobs } from "../store/jobs";
 import { freeOutlineOf, outlineOf, useOutline } from "../store/outline";
+import { SHARED_ID } from "../llm/shared";
 import { agentBackend, aiState, primaryModel, useSettings } from "../store/settings";
 import { useTranscript } from "../store/transcript";
 import { toast } from "../ui";
@@ -23,8 +24,9 @@ const TIMEOUT_MS = 1_800_000;
 
 const running = new Set<string>();
 
-/** 確定沒有 AI 可以用（沒裝或沒登入）。還沒查完不算。 */
+/** 不能自己開始：確定沒有 AI 可以用（還沒查完不算），或選的是共用的付費 API，那個只在人按下去才花。 */
 function noAi(): boolean {
+  if (agentBackend() === SHARED_ID) return true;
   const st = aiState(agentBackend(), useSettings.getState());
   return st === "missing" || st === "login" || st === "unset";
 }

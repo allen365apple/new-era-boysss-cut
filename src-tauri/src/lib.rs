@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:56（台北時間）
+// 最後更新：2027-01-02 14:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併「問工作台改了哪些名字」和 job_settle 兩個指令
+// 修改摘要：加上共用的 Gemini 付費 API
 mod agent;
 mod agy;
 mod ai_setup;
@@ -37,6 +37,7 @@ mod store;
 mod studio_link;
 mod studio_local;
 mod notes;
+mod shared_ai;
 mod team;
 mod update;
 mod timeline;
@@ -92,6 +93,10 @@ pub fn run() {
                 tauri::async_runtime::block_on(store::read_json(&handle, store::SETTINGS_FILE))
                     .unwrap_or_default();
             *handle.state::<AppState>().settings.write() = loaded;
+            {
+                let app = handle.clone();
+                std::thread::spawn(move || shared_ai::tell_studio(&app));
+            }
             // 安裝檔內建的 ffmpeg（bundle.resources）。dev 時 resource_dir 是 src-tauri，
             // 那裡也剛好有 resources/ffmpeg（fetch-ffmpeg.mjs 放的），所以本機也能測到同一條路徑。
             {
@@ -218,6 +223,9 @@ pub fn run() {
             agent::llm_key_status,
             agent::llm_list_models,
             agent::llm_status,
+            shared_ai::shared_ai_status,
+            shared_ai::shared_ai_login,
+            shared_ai::shared_ai_logout,
             mcp::mcp_set_tools,
             mcp::mcp_tool_result,
             mcp::mcp_info,

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:51（台北時間）
+// 最後更新：2027-01-02 15:02（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：還沒開錄音也先問要不要接上 AI，不用等放了錄音才看得到
+// 修改摘要：選 AI 那裡多一種：共用的 Gemini 付費 API
 // AI 對話窗格：跟自己接的 AI（Claude、ChatGPT、Gemini、API 金鑰）聊這一集，也能請它動手剪。
 // 預設開在最右邊，跟其他面板一樣可以拖走或浮著。右上角的機器人就是它的開關。
 //
@@ -8,7 +8,7 @@
 // 回覆一路跟到最下面，往上捲去看前面的就不再自動捲；AI 做的修改是一張小卡，可以整則復原（Reply.tsx）。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowRight, ArrowUp, Bot, Bug, ChevronDown, Ear, Lock, LockOpen, type LucideIcon, MessageSquareText, Scissors, Square, SquarePen, Star, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Bot, Bug, ChevronDown, Ear, Lock, LockOpen, type LucideIcon, MessageSquareText, Scissors, Square, SquarePen, Star, X, Wallet } from "lucide-react";
 import AiBackendSettings from "../dialogs/AiBackendSettings";
 import { useT } from "../i18n";
 import { aiLabel, choiceOf, EFFORT_LABEL } from "../llm/models";
@@ -16,7 +16,8 @@ import { DockFrame, DockHeader, PinButton } from "../shell/DockPanel";
 import { byRounds, useChat, who } from "../store/chat";
 import { useHear } from "../store/hear";
 import { selectActiveMedia, useProject } from "../store/project";
-import { aiName, aiState, isApiBackend, useSettings, type AiState } from "../store/settings";
+import { SHARED_ID } from "../llm/shared";
+import { aiName, aiState, useSettings, type AiState } from "../store/settings";
 import { useTranscript } from "../store/transcript";
 import { useUi } from "../store/ui";
 import { BrandIcon, brandOf, Button, Icon, IconButton, Switch } from "../ui/index";
@@ -37,7 +38,7 @@ const BOX_MAX = 200;
 const ROUND = "grid h-[var(--u)] w-[var(--u)] shrink-0 place-items-center rounded-full";
 const ROUND_SEND = `${ROUND} bg-fg/90 text-app transition-opacity hover:opacity-85 aria-disabled:cursor-default aria-disabled:opacity-25`;
 /** 選的 AI 不能用的時候，輸入框直接說為什麼。 */
-const WHY: Partial<Record<AiState, string>> = { login: "{ai} 還沒登入", missing: "{ai} 還沒安裝", unset: "還沒填 API 金鑰" };
+const WHY: Partial<Record<AiState, string>> = { login: "{ai} 還沒登入", missing: "{ai} 還沒安裝", unset: "還沒填 API 金鑰", blocked: "{ai} 現在不能用" };
 
 /** 輸入框的提示字：放得下哪一句就用哪一句（一行，14px 的字）。 */
 const HINTS = { idle: ["問這一集，或請它動手剪", "問它，或請它剪", "問 AI"], busy: ["可以先打下一句，Enter 排著", "可以先打下一句", "下一句"] };
@@ -71,6 +72,9 @@ export default function AiPanel() {
   const backend = useSettings((x) => x.s.agent_backend || "claude");
   const ai = useSettings((x) => aiState(backend, x));
   const ready = ai === "ready";
+  // 共用的 API 用到一半不能用了（斷線、額度用完、要重新登入）：對話留著，講清楚為什麼
+  const halted = backend === SHARED_ID && (ai === "blocked" || ai === "login");
+  const why = useSettings((x) => x.shared);
   const hasText = useTranscript((s) => !!(mediaId && s.byMedia[mediaId]?.sentences.length));
   const busy = !!running && running.mediaId === mediaId;
   // 換了 AI 的地方（畫面上的小提示，不存進對話）
@@ -96,7 +100,7 @@ export default function AiPanel() {
   useLayoutEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages, busy, queue.length, next?.to.by]);
+  }, [messages, busy, queue.length, next?.to.by, halted]);
   // 換了一個錄音：回到最下面
   useLayoutEffect(() => {
     stick.current = true;
@@ -148,7 +152,8 @@ export default function AiPanel() {
   };
 
   const send = (text = draft) => {
-    if (!mediaId || !ready) return;
+    // 斷線、額度用完之後按「再試一次」：讓它真的再問一次，通了就恢復
+    if (!mediaId || !(ready || (halted && text !== draft))) return;
     const ask = text.trim();
     // 空的時候按送出：把排著的那一句送出去
     if (!ask) {
@@ -197,11 +202,11 @@ export default function AiPanel() {
       </DockHeader>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={list} onScroll={onScroll} role="log" aria-label={t("對話")} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5" data-testid="ai-list">
-          {!ready ? (
+          {!ready && !(halted && messages.length) ? (
             <div className="px-1 pt-6 text-center">
-              <p className="text-[13px] leading-relaxed text-fg/65">{t("還沒接上 AI。接上你自己的 Claude、ChatGPT 或 Gemini 就能開始。")}</p>
+              <p className="text-[13px] leading-relaxed text-fg/65">{halted && why?.note && why.problem !== "login" ? t(why.note, { n: why.minutes }) : t("還沒接上 AI。接上你自己的 Claude、ChatGPT 或 Gemini 就能開始。")}</p>
               <Button variant="accent" className="mt-3" onClick={() => useUi.getState().setAiMenu(true)} data-testid="ai-connect">
-                {t("接上 AI")}
+                {ai === "blocked" ? t("換 AI") : t("接上 AI")}
               </Button>
             </div>
           ) : !mediaId ? (
@@ -225,6 +230,14 @@ export default function AiPanel() {
                 </Fragment>
               ))}
               {next && <Handoff h={next} pending />}
+              {halted && !busy && (
+                <li className="mt-3 text-center text-[12.5px] leading-relaxed text-fg/65" data-testid="ai-halted">
+                  {why?.note && !messages[messages.length - 1].error && <p>{t(why.note, { n: why.minutes })}</p>}
+                  <Button variant="accent" size="sm" className="mt-2" onClick={() => useUi.getState().setAiMenu(true)}>
+                    {t("換 AI")}
+                  </Button>
+                </li>
+              )}
               {/* 還在回的時候又送出的：排在最後面，淡一點；不想送了按 ✕ */}
               {queue.map((q, i) => (
                 <li key={`${i}-${q}`} className="mb-1 mt-2 flex items-center justify-end gap-1" data-testid="ai-queue">
@@ -433,7 +446,7 @@ function AiPicker() {
   const ears = !!hearerOf(backend);
   const hearOk = useHear((x) => !!x.ok[backend]);
   const hearTip = `${t("開：你請它聽的時候，直接把那一段剪好的聲音傳給它。")}\n${t("關：每次要傳之前先問你。")}\n${t("只傳那一段，不傳整集。")}`;
-  const picked = aiLabel(t(aiName(backend)), isApiBackend(backend) ? null : model?.name, effort ? t(EFFORT_LABEL[effort] ?? effort) : null);
+  const picked = aiLabel(t(aiName(backend)), model?.name, effort ? t(EFFORT_LABEL[effort] ?? effort) : null);
 
   useLayoutEffect(() => {
     if (!open) return setAt(null);
@@ -485,7 +498,7 @@ function AiPicker() {
       >
         {/* 提醒疊在標誌的角落，不佔寬度 */}
         <span className="relative grid shrink-0 place-items-center">
-          <span className={state === "ready" || state === "checking" ? "" : "opacity-40"}>{brandOf(backend) ? <BrandIcon id={brandOf(backend)!} size={18} tint /> : <Icon icon={Bot} size={18} />}</span>
+          <span className={state === "ready" || state === "checking" ? "" : "opacity-40"}>{brandOf(backend) ? <BrandIcon id={brandOf(backend)!} size={18} tint /> : <Icon icon={backend === SHARED_ID ? Wallet : Bot} size={18} />}</span>
           {state !== "ready" && state !== "checking" && <span className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
         </span>
         <Icon icon={ChevronDown} size={11} className="shrink-0 text-fg/70" />

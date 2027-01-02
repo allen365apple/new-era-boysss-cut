@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:20（台北時間）
+// 最後更新：2027-01-02 14:39（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：補上語音模型選單、配樂按鈕的說明
+// 修改摘要：加上共用的 Gemini 付費 API
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3403,6 +3403,34 @@ const en: Catalog = {
   "剪接處可能有「啪」一聲": "Cuts may click",
   "錄音設備造成的。平常說話聽不出來，剪過的地方比較容易有。按「一鍵修」就好，聲音不會變。": "Caused by the recording gear. You won't hear it in normal speech, but cuts are more likely to click. One click fixes it, and the sound stays the same.",
   "平常聽不出來": "Not audible in speech",
+  "柏文的 Gemini 付費 API": "柏文's paid Gemini API",
+  "這是柏文自己的 Gemini 付費 API，每個月會有一定額度。能不用就不用，能用自己的訂閱就盡量用自己的訂閱。": "This is 柏文's own paid Gemini API, with a fixed monthly allowance. Avoid it if you can, and use your own subscription whenever possible.",
+  "逐字稿和你打的字會經過柏文的轉送口送到 Google。轉送口只記用量，不記內容。": "The transcript and what you type go to Google through 柏文's relay. The relay records usage only, never content.",
+  "請輸入我們都認識的那個，說台灣是鬼島的馬來西亞人的名字": "Enter the name of the Malaysian we all know, the one who called Taiwan a ghost island",
+  "三個中文字": "Three Chinese characters",
+  "這個月還能用": "Left for you this month",
+  "大家共用 NT${all}，每人最多 NT${one}，每月 1 日重算。": "NT${all} shared by everyone, NT${one} per person, resets on the 1st.",
+  "快用完了，用完就會停。": "Nearly used up. It stops when it runs out.",
+  "正在用這個": "In use",
+  "用這個": "Use this",
+  "登出這個 API": "Sign out of this API",
+  "現在不能用": "Unavailable",
+  "{ai} 現在不能用": "{ai} is unavailable",
+  "這個 API 這個月只剩 NT${left}，用完就會停。有自己的訂閱的話先換過去。": "Only NT${left} left on this API this month. It stops when it runs out, so switch to your own subscription if you have one.",
+  "要先輸入通行碼才能用。也可以改用自己的訂閱。": "Enter the passcode first, or use your own subscription.",
+  "通行碼不對，再試一次。也可以改用自己的訂閱。": "Wrong passcode. Try again, or use your own subscription.",
+  "試錯太多次，{n} 分鐘後才能再試。先改用自己的訂閱。": "Too many wrong tries. Try again in {n} minutes, or use your own subscription.",
+  "這台電腦被停用了。請改用自己的訂閱，或問管理的人。": "This computer has been blocked. Use your own subscription, or ask whoever manages this.",
+  "大家這個月的額度用完了，下個月 1 日重算。請改用自己的訂閱。": "Everyone's allowance for this month is used up. It resets on the 1st. Use your own subscription.",
+  "你這個月的額度用完了，下個月 1 日重算。請改用自己的訂閱。": "Your allowance for this month is used up. It resets on the 1st. Use your own subscription.",
+  "剩下的額度不夠做這一件。請改用自己的訂閱。": "Not enough left for this job. Use your own subscription.",
+  "現在用的人太多，等一分鐘再試，或改用自己的訂閱。": "Too many people are using it. Try again in a minute, or use your own subscription.",
+  "內容太長，這裡做不了。請改用自己的訂閱。": "Too long for this API. Use your own subscription.",
+  "這件工作這裡做不了。請改用自己的訂閱。": "This API can't do this job. Use your own subscription.",
+  "這個 API 暫時停用了。請改用自己的訂閱。": "This API is switched off for now. Use your own subscription.",
+  "連不上轉送口。檢查網路再試一次，或改用自己的訂閱。": "Can't reach the relay. Check your connection and try again, or use your own subscription.",
+  "Gemini 寫到一半就停了，沒有寫完。再試一次，或改用自己的訂閱。": "Gemini stopped before finishing. Try again, or use your own subscription.",
+  "Gemini 沒有回答。等一下再試，或改用自己的訂閱。": "Gemini didn't answer. Try again shortly, or use your own subscription.",
 };
 
 
