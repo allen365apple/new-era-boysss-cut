@@ -1,13 +1,13 @@
-// 最後更新：2027-01-02 15:01（台北時間）
+// 最後更新：2027-01-02 16:10（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：對著麥克風說話變成文字（按鈕和狀態列）
+// 修改摘要：錄到一半 AI 變成不能用，麥克風鈕還是按得到「說完了」
 // 輸入框的麥克風：一顆按鈕，加上輸入框上方的一行狀態。
 // 按一下開始、再按一下結束；或按住說、放開結束；Esc 取消。
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { CircleCheck, Download, Mic, MicOff, Square, X } from "lucide-react";
 import { useT } from "../i18n";
 import { Button, Icon, IconButton, Spinner } from "../ui/index";
-import { BARS, createDictation, isLive, MAX_MS, type Dictation, type DictationHost, type DictationState, type Need, type Trouble } from "./dictation";
+import { BARS, createDictation, isLive, MAX_MS, micOff, type Dictation, type DictationHost, type DictationState, type Need, type Trouble } from "./dictation";
 
 /** 按這麼久才放開，算「按住說」；比這個短是「按一下」。 */
 const HOLD_MS = 450;
@@ -29,6 +29,7 @@ export default function MicButton({ dictation: d, disabled = false }: { dictatio
   const t = useT();
   const s = useDictationState(d);
   const live = isLive(s);
+  const off = micOff(s, disabled);
   const downAt = useRef(0);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export default function MicButton({ dictation: d, disabled = false }: { dictatio
   }, [live, d]);
 
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.button || disabled) return;
+    if (e.button || off) return;
     downAt.current = live ? 0 : performance.now();
     // 手指滑出按鈕才放開也要收得到
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -62,7 +63,7 @@ export default function MicButton({ dictation: d, disabled = false }: { dictatio
   return (
     <button
       type="button"
-      disabled={disabled || s.phase === "setup"}
+      disabled={off}
       onPointerDown={onDown}
       onPointerUp={onUp}
       onPointerCancel={onUp}

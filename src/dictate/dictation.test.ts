@@ -1,10 +1,10 @@
-// 最後更新：2027-01-02 15:02（台北時間）
+// 最後更新：2027-01-02 16:10（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：對著麥克風說話變成文字（測試）
+// 修改摘要：錄到一半 AI 變成不能用，麥克風鈕還是按得到「說完了」
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseGlossary } from "../analysis/glossary";
 import { addSpoken, fixSpoken } from "./desk";
-import { BARS, createDictation, MAX_MS, type Need, type Recognizer } from "./dictation";
+import { BARS, createDictation, MAX_MS, micOff, type Need, type Recognizer } from "./dictation";
 import { joinChunks, loudOf, micWhy, type MicEvents, type Take } from "./mic";
 
 const voice = (sec = 2, loud = 0.2): Take => ({ samples: new Float32Array(16_000 * sec).fill(loud), rate: 16_000 });
@@ -171,6 +171,14 @@ describe("放進輸入框", () => {
     expect(fixSpoken("林小芳講太長，林小方那段也剪", g)).toBe("林曉方講太長，林曉方那段也剪");
     expect(fixSpoken("土伯那段", g)).toBe("土伯那段");
     expect(fixSpoken("", g)).toBe("");
+  });
+
+  it("AI 不能用時按鈕停用，但錄到一半還是按得到「說完了」", () => {
+    expect(micOff({ phase: "idle" }, false)).toBe(false);
+    expect(micOff({ phase: "idle" }, true)).toBe(true);
+    expect(micOff({ phase: "recording", since: 0, levels: [] }, true)).toBe(false);
+    expect(micOff({ phase: "working" }, true)).toBe(false);
+    expect(micOff({ phase: "setup", step: {} as never }, false)).toBe(true);
   });
 
   it("接在打到一半的字後面", () => {
