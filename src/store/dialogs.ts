@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:42（台北時間）
+// 最後更新：2027-01-02 15:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新視窗：電腦裡的語音模型
+// 修改摘要：新視窗：自己修 Bug
 import { create } from "zustand";
 import type { CutRange } from "../analysis/cuts";
 import type { CaptionFormat } from "../analysis/captions";
@@ -33,6 +33,7 @@ export type DialogId =
   | "merge"
   | "versions"
   | "report"
+  | "fixBug"
   | "aiPick"
   | "glossary"
   | "glossaryCheck"

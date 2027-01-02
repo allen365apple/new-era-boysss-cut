@@ -1,14 +1,16 @@
-// 最後更新：2027-01-02 15:53（台北時間）
+// 最後更新：2027-01-02 16:00（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：剪字那一課：框幾個字就能剪；剪完點開「⋯」聽接點、用小箭頭往前往後挪
-import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
+// 修改摘要：最後多一課「遇到問題」：怎麼回報、想自己修怎麼開始
+import { AudioLines, Bot, Captions, Keyboard, LifeBuoy, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
+import { REPORT_SAY } from "../assistant/starters";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
 import { shuttle } from "../commands/appActions";
 import { seek, pause, isPlaying } from "../engine/player";
 import { t } from "../i18n";
+import { useChat } from "../store/chat";
 import { useCuePlace } from "../store/cuePlace";
-import { useDialogs } from "../store/dialogs";
+import { useDialogs, type DialogId } from "../store/dialogs";
 import { docked, useDock, type PanelId } from "../store/dock";
 import { useEdits, type Patch } from "../store/edits";
 import { useIntake } from "../store/intake";
@@ -77,6 +79,8 @@ export interface Step {
   demo?: () => Promise<void>;
   /** demo 動到的不是剪輯的話，怎麼退。 */
   back?: (rep: number) => void;
+  /** 卡片裡畫一張示範用的回報卡片（按不動，不會送出）。 */
+  sample?: boolean;
   /** 可以只跳過這一步。 */
   skip?: boolean;
   /** 剪到一半的地方：可以把教學收起來慢慢剪。 */
@@ -363,11 +367,71 @@ const FIRST: Lesson[] = [
       { id: "export.go", title: t("照預設就好"), text: t("聲音和字幕會一起存好。"), at: () => el("[data-testid=render-go]"), by: () => el("[data-testid=render-go]") ?? el("[data-testid=render-busy]"), side: "right", busy: () => (working("render") ? { title: t("正在輸出"), text: t("等一下就好。"), pct: working("render")!.pct } : null), done: () => (exported ||= !!el("[data-testid=render-open]")) },
       // 沒有逐字稿就沒有上架那顆按鈕，改指檔案在哪裡
       !el("[data-testid=render-publish]") && el("[data-testid=render-open]")
-        ? { id: "export.publish", title: t("檔案在這裡"), text: t("想寫標題和簡介，先做逐字稿，再去上架台。"), at: () => el("[data-testid=render-open]"), side: "bottom", next: t("完成"), done: closed }
-        : { id: "export.publish", title: t("接著去上架台"), text: t("在那裡寫標題、簡介和貼文。"), at: () => el("[data-testid=render-publish]"), side: "bottom", next: t("完成"), done: closed },
+        ? { id: "export.publish", title: t("檔案在這裡"), text: t("想寫標題和簡介，先做逐字稿，再去上架台。"), at: () => el("[data-testid=render-open]"), side: "bottom", next: t("知道了"), done: closed }
+        : { id: "export.publish", title: t("接著去上架台"), text: t("在那裡寫標題、簡介和貼文。"), at: () => el("[data-testid=render-publish]"), side: "bottom", next: t("知道了"), done: closed },
     ],
   },
+  {
+    id: "help",
+    road: "first",
+    icon: LifeBuoy,
+    name: () => t("遇到問題"),
+    live: true,
+    start: () => {
+      asked = formed = fixing = false;
+    },
+    steps: helpSteps,
+  },
 ];
+
+// ---- 遇到問題 ----
+
+/** 選過「回報 Bug」了、打開過回報視窗了、打開過「自己修 Bug」了。之後關掉也不倒退。 */
+let asked = false;
+let formed = false;
+let fixing = false;
+const draft = () => (id() ? (useChat.getState().drafts[id()!] ?? "") : "");
+const chose = () => (asked ||= draft().includes(t(REPORT_SAY)));
+const shown = (d: DialogId) => useDialogs.getState().isOpen(d);
+/** ☰ → 說明 裡的某一項：選單開到哪，就亮哪。 */
+const inHelp = (cmd: string) => el(`[data-cmd="${cmd}"]`) ?? byText("[role=menu]", t("說明")) ?? el("[data-testid=menubar]");
+
+/**
+ * 先教回報，再教自己修。接了 AI 的從常用指令，沒接的從「說明」選單。
+ * 都停在送出之前：這一課裡就算按了送出，report/send.ts 也會擋下來。
+ */
+function helpSteps(): Step[] {
+  // 沒有開錄音的時候，AI 窗格裡沒有常用指令
+  const ai = aiReady() && !!id();
+  const report: Step[] = ai
+    ? [
+        { id: "help.open", title: t("遇到問題，跟 AI 說"), text: t("哪裡壞了、怪怪的，都可以。"), at: () => el("[data-testid=ai-toggle]"), side: "bottom", done: () => chose() || useUi.getState().aiOpen },
+        { id: "help.cmds", title: t("打開「常用指令」"), at: () => el("[data-testid=ai-commands]"), side: "left", done: () => chose() || !!el('[data-cmd="ai.report"]') },
+        { id: "help.pick", title: t("選「回報 Bug」"), at: () => el('[data-cmd="ai.report"]'), side: "left", done: chose },
+        { id: "help.report", title: t("寫一句，它會整理成這樣"), text: t("你看過、按「送出」才會送。送出後是公開的，誰都看得到。這次先不用送。"), at: () => el("[data-ai-box]"), side: "left", sample: true, next: t("知道了"), done: () => false },
+      ]
+    : [
+        { id: "help.menu", title: t("遇到問題就回報"), text: t("☰ → 說明 →「回報問題…」"), at: () => inHelp("help.report"), side: el("[role=menu]") ? "right" : "bottom", done: () => (formed ||= shown("report")) },
+        { id: "help.report", title: t("寫一句發生什麼事"), text: t("按「送出」才會送。送出後是公開的，誰都看得到。這次先不用送。"), at: () => el("[data-testid=report-title]"), by: () => el("[data-testid=report-title]")?.closest("[role=dialog]") ?? null, side: "right", next: t("知道了"), done: () => formed && !shown("report") },
+      ];
+  const fix: Step = {
+    id: "help.fix",
+    title: t("想自己修，也可以"),
+    text: ai ? t("再打開「常用指令」，選「自己修 Bug」。不想就跳過。") : t("☰ → 說明 →「自己修 Bug…」。不想就跳過。"),
+    at: () => (ai ? (el('[data-cmd="ai.fix"]') ?? el("[data-testid=ai-commands]") ?? el("[data-testid=ai-toggle]")) : inHelp("help.fix")),
+    side: ai ? "left" : el("[role=menu]") ? "right" : "bottom",
+    skip: true,
+    enter: () => {
+      // 練習留下來的收乾淨：回報視窗關掉，輸入框裡沒改過的那一段拿掉
+      useDialogs.getState().close("report");
+      const say = t(REPORT_SAY);
+      if (id() && draft().endsWith(say)) useChat.getState().setDraft(id()!, draft().slice(0, -say.length).trimEnd());
+    },
+    done: () => (fixing ||= shown("fixBug")),
+  };
+  const copy: Step = { id: "help.copy", title: t("整段複製，貼給你的 AI"), text: t("貼到 Claude Code 或 Codex。修好你試過，它才會送出去。"), at: () => el("[data-testid=fix-copy]"), by: () => el("[data-testid=fix-copy]")?.closest("[role=dialog]") ?? null, side: "right", next: t("完成"), done: () => fixing && !shown("fixBug") };
+  return useGuide.getState().acks.includes("help.fix") && !fixing ? [...report, fix] : [...report, fix, copy];
+}
 
 /** 第一章是開錄前的試音：它的剪刀。是正片的開場就沒有。 */
 const soundcheck = () => {
