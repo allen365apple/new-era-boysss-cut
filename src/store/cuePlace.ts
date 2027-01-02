@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:05（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：正在挑配樂要放哪裡（時間軸先畫出放下去的樣子，還沒真的放）
+// 修改摘要：剛放在播放線那裡的，留一個「改放建議的位置」
 import { create } from "zustand";
 import type { CueSpot } from "../analysis/cueSpots";
 import type { CueMusic } from "../tracks/cues";
@@ -26,4 +26,11 @@ export interface CuePlacing {
   fresh: boolean;
 }
 
-export const useCuePlace = create<{ now: CuePlacing | null; busy: CueKind | null }>(() => ({ now: null, busy: null }));
+/** 剛放在播放線那裡的那一首：時間軸還是那一份，才問要不要改放建議的位置。 */
+export interface CueJust {
+  mediaId: string;
+  kind: CueKind;
+  tl: Timeline;
+}
+
+export const useCuePlace = create<{ now: CuePlacing | null; busy: CueKind | null; just: CueJust | null }>(() => ({ now: null, busy: null, just: null }));
