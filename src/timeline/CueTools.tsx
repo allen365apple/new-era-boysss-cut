@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:26（台北時間）
+// 最後更新：2027-01-02 13:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：挑中場位置的時候講清楚：墊在講話下面，不會空出時間
+// 修改摘要：「中場」的說明改成後面自動往後讓
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Music, Music4, RefreshCw, RotateCcw, MoveHorizontal, Trash2, X } from "lucide-react";
 import { commandLabel } from "../commands/menuModel";
@@ -39,7 +39,7 @@ function CueButton({ kind, icon }: { kind: CueKind; icon: boolean }) {
   const c = command(`music.${kind}`);
   if (!c) return null;
   const en = c.enabled();
-  const how = on ? t("換位置、換音樂、拿掉") : kind === "opening" ? t("放在精華和正片中間，後面自動往後讓") : t("放在換話題的地方，墊在講話下面");
+  const how = on ? t("換位置、換音樂、拿掉") : kind === "opening" ? t("放在精華和正片中間，後面自動往後讓") : t("放在換話題的地方，後面自動往後讓");
   return (
     <span ref={ref} className="flex shrink-0">
       <Button
@@ -100,8 +100,7 @@ export function CuePicker({ room }: { room: number }) {
   const spot = now.spots[now.i];
   const many = now.spots.length > 1;
   const at = cueOf(now.d.tl, now.kind)?.clip.startMs ?? 0;
-  // 開頭那首會空出時間、中場不會：不講的話會以為疊在一起是放錯
-  const how = now.kind === "break" ? t("墊在講話下面") : t("後面往後讓");
+  const how = t("後面往後讓");
   return (
     <div className="flex min-w-0 items-center gap-0.5 overflow-hidden text-xs whitespace-nowrap" data-testid="cue-picker" role="group" aria-label={cueName(now.kind)}>
       <Line />

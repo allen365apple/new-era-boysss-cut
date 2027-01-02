@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:52（台北時間）
+// 最後更新：2027-01-02 13:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：旁邊已經有音樂時按「開頭」，先問要不要換掉，不會變成兩首
+// 修改摘要：中場配樂改成跟開頭一樣空出時間，後面往後讓；以前墊著放的不動
 import { bestSpot, breakSpots, isSetup, openingSpots, placeCue, spotHere, type CuePart, type CueSpot } from "../analysis/cueSpots";
 import { errMessage } from "../api";
 import { rowsNow } from "../assistant/chapterList";
@@ -52,7 +52,7 @@ const SONG_MS = 8000;
 const BESIDE_MS = 15_000;
 /** 比這長的是整集墊底的音樂，跟開頭配樂不衝突。 */
 const BED_MS = 120_000;
-/** 要放開頭配樂的地方旁邊已經有的音樂（人自己拖進來的）；沒有回 null。 */
+/** 要放配樂的地方旁邊已經有的音樂（人自己拖進來的）；沒有回 null。 */
 export function musicBeside(base: Timeline, spot: CueSpot): { id: string; name: string; locked: boolean } | null {
   const near = (c: Clip) => !c.cue && !c.muted && lenOf(c) >= SONG_MS && lenOf(c) <= BED_MS && c.startMs < spot.atMs + BESIDE_MS && endOf(c) > spot.atMs - BESIDE_MS;
   for (const x of base.tracks) {
@@ -62,11 +62,10 @@ export function musicBeside(base: Timeline, spot: CueSpot): { id: string; name: 
   return null;
 }
 
-/** 放開頭配樂的時候順便講一聲的事：照放，但不講會以為放錯。base 是還沒放的時間軸。 */
+/** 放配樂的時候順便講一聲的事：照放，但不講會以為放錯。base 是還沒放的時間軸。 */
 export function cueNotes(mediaId: string, kind: CueKind, base: Timeline, spot: CueSpot): string[] {
-  if (kind !== "opening") return [];
   const had = musicBeside(base, spot);
-  const first = partsOf(mediaId, derived(mediaId, base))[0];
+  const first = kind === "opening" ? partsOf(mediaId, derived(mediaId, base))[0] : undefined;
   return [
     ...(had ? [t("旁邊本來就有「{name}」，現在有兩段音樂，不要的那段刪掉", { name: had.name })] : []),
     ...(first && first.startMs < 2000 && isSetup(first.title) ? [t("最前面的「{name}」還沒剪掉，剪掉之後配樂就在最前面", { name: first.title })] : []),
@@ -79,7 +78,7 @@ const MOVE: Record<CueKind, string> = { opening: "換開頭配樂的位置", bre
 /** 真的放上去，一筆復原。mediaId 的時間軸要還是算的時候那一份。 */
 export function commitCue(mediaId: string, kind: CueKind, base: Timeline, spot: CueSpot, music: CueMusic): boolean {
   const had = !!cueNow(kind, mediaId);
-  return editTimeline(mediaId, had ? MOVE[kind] : LABEL[kind], () => placeCue(base, kind, spot, music, trackLabel()), kind === "opening");
+  return editTimeline(mediaId, had ? MOVE[kind] : LABEL[kind], () => placeCue(base, kind, spot, music, trackLabel()));
 }
 
 /** 放好之後帶過去：畫面上看得到、播放線停在音樂前幾秒，按空白鍵就聽得到接得順不順。 */
@@ -104,8 +103,8 @@ function preview(p: Omit<CuePlacing, "d" | "clip">): CuePlacing | null {
   return clip ? { ...p, d: derived(p.mediaId, tl), clip: clip.id } : null;
 }
 
-/** 中場不動到別的時間，播放線可以先帶過去聽；開頭的預覽後面整個往後移了，播的還是原本的，只捲過去。 */
-const look = (p: CuePlacing) => reveal(cueOf(p.d.tl, p.kind)!.clip.startMs, p.kind === "break");
+/** 預覽的後面整個往後移了，播的還是原本的：只捲過去，播放線不動。 */
+const look = (p: CuePlacing) => reveal(cueOf(p.d.tl, p.kind)!.clip.startMs, false);
 
 let off: (() => void) | null = null;
 function begin(p: Omit<CuePlacing, "d" | "clip" | "headMs">): void {
@@ -137,7 +136,7 @@ const NEAR_PX = 24;
 export function pickPlaceAt(ms: number): void {
   const { now } = useCuePlace.getState();
   if (!now) return;
-  // 畫面上開頭配樂後面的東西都往後移了一段，點的位置要換回還沒放的時候
+  // 畫面上配樂後面的東西都往後移了一段，點的位置要換回還沒放的時候
   const x = cueOf(now.d.tl, now.kind)!;
   const gap = x.cue.gapMs ?? 0;
   const at = gap && ms > x.clip.startMs ? Math.max(x.clip.startMs, ms - gap) : ms;
@@ -176,6 +175,9 @@ export async function confirmPlace(): Promise<void> {
   close();
   const at = spotName(now.spots[now.i]);
   await withUndoToast(t("{name}：{at}", { name: cueName(now.kind), at }), () => void commitCue(now.mediaId, now.kind, now.base, now.spots[now.i], now.music));
+  if (!cueNow(now.kind, now.mediaId)) return;
+  showCue(now.kind);
+  cueNotes(now.mediaId, now.kind, now.base, now.spots[now.i]).forEach((s) => toast.info(s));
 }
 
 // ---- 按鈕 ----
@@ -256,7 +258,7 @@ export function moveCue(kind: CueKind): void {
   const base = removeCue(from, kind);
   if (base === from) return void toast.info(t("這一軌鎖住了"));
   const spots = spotsOf(mediaId, kind, base, usePlayback.getState().outMs);
-  begin({ mediaId, kind, spots, i: nearest(spots, kind === "opening" ? x.clip.startMs : x.clip.startMs + x.cue.leadMs), music: musicOf(x), from, base, fresh: false });
+  begin({ mediaId, kind, spots, i: nearest(spots, kind === "opening" || x.cue.next ? x.clip.startMs : x.clip.startMs + x.cue.leadMs), music: musicOf(x), from, base, fresh: false });
 }
 
 export async function dropCue(kind: CueKind): Promise<void> {
@@ -264,7 +266,7 @@ export async function dropCue(kind: CueKind): Promise<void> {
   if (!mediaId) return;
   cancelPlace();
   if (cueNow(kind)?.track.locked) return void toast.info(t("這一軌鎖住了"));
-  await withUndoToast(t("拿掉了{name}", { name: cueName(kind) }), () => void editTimeline(mediaId, kind === "opening" ? "拿掉開頭配樂" : "拿掉中場配樂", (tl) => removeCue(tl, kind), kind === "opening"));
+  await withUndoToast(t("拿掉了{name}", { name: cueName(kind) }), () => void editTimeline(mediaId, kind === "opening" ? "拿掉開頭配樂" : "拿掉中場配樂", (tl) => removeCue(tl, kind)));
 }
 
 /** 就地換一首：還是同一個片段、同一個開頭，長短不一樣時空出來的時間會跟著變（tracks/cues.ts 的 keepCues）。 */
@@ -275,7 +277,7 @@ export function replaceCue(mediaId: string, kind: CueKind, music: CueMusic): boo
   return editTimeline(mediaId, kind === "opening" ? "換開頭配樂" : "換中場配樂", (tl) => ({
     ...tl,
     tracks: tl.tracks.map((row) => (row.id !== x.track.id ? row : { ...row, clips: row.clips.map((c) => (c.id === x.clip.id ? { ...c, mediaId: music.mediaId, inMs: music.inMs, outMs: music.outMs, gainDb } : c)) })),
-  }), kind === "opening");
+  }));
 }
 
 /** 換成別的音樂（以後每一集都用它）；builtin = 換回內建的。已經放著的就地換掉，位置不變。 */

@@ -1,8 +1,8 @@
-// 最後更新：2027-01-02 05:26（台北時間）
+// 最後更新：2027-01-02 13:54（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加上「開頭還留著試音」的情況（內容都是編的）
+// 修改摘要：中場配樂空出時間：音樂墊著前一句的尾巴進來、自己播一段、快播完新話題淡進來；以前墊著放的不動
 import { describe, expect, it } from "vitest";
-import { cueOf, removeCue, type CueMusic } from "../tracks/cues";
+import { cueOf, keepCues, removeCue, type CueMusic } from "../tracks/cues";
 import { derive } from "../tracks/derive";
 import { endOf, mainOf, type Clip, type Timeline } from "../tracks/model";
 import { bestSpot, breakSpots, openingSpots, placeCue } from "./cueSpots";
@@ -119,9 +119,39 @@ describe("放下去", () => {
     expect(cueOf(next, "opening")!.clip.startMs).toBeGreaterThanOrEqual(24_400);
     expect(b.startMs - endOf(a)).toBeGreaterThan(13_000);
   });
-  it("中場不切錄音，原本沒有剪接的地方不加淡化", () => {
-    const next = placeCue(whole, "break", { atMs: 130_000, endMs: 129_400, title: "", score: 0 }, song, "配樂");
-    expect(mainOf(next).clips).toEqual(mainOf(whole).clips);
-    expect(cueOf(next, "break")!.clip.startMs).toBe(128_500);
+  const spot = { atMs: 130_000, endMs: 129_400, title: "", score: 0 };
+  /** 音樂自己播的那一段有沒有字（頭 2 秒、尾 1.5 秒本來就墊著講話）。 */
+  const said = (x: Timeline) => {
+    const m = cueOf(x, "break")!.clip;
+    return t.words.filter((w) => mainOf(x).clips.some((c) => w.startMs >= c.inMs && w.endMs <= c.outMs && c.startMs + w.endMs - c.inMs > m.startMs + 2000 && c.startMs + w.startMs - c.inMs < endOf(m) - 1500)).length;
+  };
+  it("中場也切在停頓裡：音樂自己播的那一段一個字都沒有；新話題淡入半秒", () => {
+    const next = placeCue(whole, "break", spot, song, "配樂");
+    const [a, b] = mainOf(next).clips;
+    expect([a.outMs, b.inMs]).toEqual([129_750, 129_750]);
+    expect(cueOf(next, "break")!.clip.startMs).toBe(127_750);
+    expect(b.startMs - endOf(a)).toBe(10_500);
+    expect([a.fadeOutMs, b.fadeInMs]).toEqual([160, 500]);
+    expect(said(next)).toBe(0);
+  });
+  it("拿掉之後，為了放配樂切的那一刀也接回去；另一首補的淡出還記得住", () => {
+    const first = placeCue(whole, "break", { ...spot, atMs: 30_000, endMs: 29_400 }, song, "配樂");
+    const both = keepCues(first, placeCue(first, "opening", { ...spot, atMs: 200_000, endMs: 199_400 }, song, "配樂"));
+    expect(mainOf(both).clips).toHaveLength(3);
+    const one = removeCue(both, "break");
+    expect(mainOf(one).clips).toHaveLength(2);
+    expect(mainOf(removeCue(one, "opening")).clips).toEqual(mainOf(whole).clips);
+  });
+  it("兩句貼在一起、字前面沒有安靜：不淡入，第一個字才聽得清楚", () => {
+    const [, b] = mainOf(placeCue(whole, "break", { ...spot, atMs: 130_000, endMs: 130_000 }, song, "配樂")).clips;
+    expect([b.inMs, b.fadeInMs]).toEqual([130_000, undefined]);
+  });
+  it("那裡本來就有自己留的空白：補成音樂要的長度，不會再多一塊", () => {
+    const own = { ...tl([clip("a", 0, 129_600, 0), clip("b", 129_600, N * 5000, 141_600)]), autoJoin: false };
+    const next = placeCue(own, "break", { ...spot, atMs: 142_000 }, song, "配樂");
+    const [a, b] = mainOf(next).clips;
+    expect(cueOf(next, "break")!.clip.startMs).toBe(endOf(a) - 2000);
+    expect(endOf(cueOf(next, "break")!.clip) - b.startMs).toBe(1500);
+    expect(said(next)).toBe(0);
   });
 });

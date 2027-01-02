@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:52（台北時間）
+// 最後更新：2027-01-02 13:54（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：旁邊已經有音樂時，AI 先問使用者要不要換掉
+// 修改摘要：AI 放中場配樂也會空出時間；旁邊已經有音樂一樣先問
 import { bestSpot, spotHere, type CueSpot } from "../analysis/cueSpots";
 import { t as tr } from "../i18n";
 import { cueName, loadMusic } from "../pipeline/showMusic";
@@ -52,13 +52,13 @@ function quick(mediaId: string, args: Args): ToolOut | null {
     const at = now ? `現在放在 ${clock(now.clip.startMs)}–${clock(endOf(now.clip))}。` : "現在還沒放。";
     return { label: tr("看{name}可以放哪裡", { name: cueName(kind) }), text: `${name(kind)}：${at}\n可以放的位置（時間是還沒放這首的時候）：\n${spots.map((s, i) => `- ${clock(s.atMs)} ${spotName(s)}${i === best ? "（最適合）" : ""}`).join("\n")}` };
   }
-  if (kind === "opening") needMain(tl);
+  needMain(tl);
   if (now?.track.locked) throw new ToolError("放配樂的那一軌鎖住了，請使用者先解鎖。");
   if (action === "remove") {
     if (!now) throw new ToolError(`本來就沒有${name(kind)}。`);
     cancelPlace();
-    editTimeline(mediaId, kind === "opening" ? "拿掉開頭配樂" : "拿掉中場配樂", (x) => removeCue(x, kind), kind === "opening");
-    return { edit: true, label: tr("拿掉了{name}", { name: cueName(kind) }), text: `拿掉了${kind === "opening" ? "，讓出來的空白也收掉了" : ""}。${lengthLine(derivedOf(mediaId))}` };
+    editTimeline(mediaId, kind === "opening" ? "拿掉開頭配樂" : "拿掉中場配樂", (x) => removeCue(x, kind));
+    return { edit: true, label: tr("拿掉了{name}", { name: cueName(kind) }), text: `拿掉了${now.cue.gapMs ? "，讓出來的空白也收掉了" : ""}。${lengthLine(derivedOf(mediaId))}` };
   }
   if (!now) {
     if (action === "move") throw new ToolError(`還沒有${name(kind)}，要放就用 action: add。`);
@@ -77,14 +77,13 @@ function put(mediaId: string, kind: CueKind, base: Parameters<typeof commitCue>[
   showCue(kind);
   const x = cueNow(kind, mediaId)!;
   const notes = cueNotes(mediaId, kind, base, spot);
-  const how = kind === "opening" ? "前一段講完音樂就進來，後面的錄音整個往後讓了" : "比新話題的第一句早 1.5 秒進來，之後小聲墊在講話下面，沒有空出時間";
-  return { edit: true, label: tr("{name}：{at}", { name: cueName(kind), at: spotName(spot) }), text: `${name(kind)}放在 ${clock(x.clip.startMs)}–${clock(endOf(x.clip))}（${spotName(spot)}），${how}。之後再剪，它會跟著那個接點走。${lengthLine(derivedOf(mediaId))}${notes.map((s) => `\n要跟使用者說：${s}。`).join("")}` };
+  return { edit: true, label: tr("{name}：{at}", { name: cueName(kind), at: spotName(spot) }), text: `${name(kind)}放在 ${clock(x.clip.startMs)}–${clock(endOf(x.clip))}（${spotName(spot)}），${kind === "opening" ? "前一段講完音樂就進來" : "前一段快講完音樂就墊進來，快播完新話題淡進來，中間只有音樂"}，後面的錄音整個往後讓了。之後再剪，它會跟著那個接點走。${lengthLine(derivedOf(mediaId))}${notes.map((s) => `\n要跟使用者說：${s}。`).join("")}` };
 }
 
 export const CUE_TOOL: ToolSpec = {
   name: "show_music",
   description:
-    "節目固定的兩段配樂：kind 給 opening（開頭配樂，放在精華和正片中間，沒有精華就最前面，後面自動往後讓）或 break（中場配樂，放在中段換話題的地方，墊在講話下面）。action：add 放上去（預設）、move 換位置、remove 拿掉、list 看可以放哪些地方。位置不給就自動挑最適合的；要指定就給 at（start 或 m:ss）、before_sentence、before_chapter 或 after_chapter。旁邊已經有別的音樂會先擋下來，問過使用者再給 replace（true 換掉、false 兩段都留）。音樂、音量、淡化、避開講到一半的字都會自己處理，不用另外調。使用者說「加開頭音樂」「加中場音樂」「大哉問前面放音樂」用這個，不要用 add_audio。分完章節之後可以順口問一句要不要加，但他沒說要就不要放。",
+    "節目固定的兩段配樂：kind 給 opening（開頭配樂，放在精華和正片中間，沒有精華就最前面，後面自動往後讓）或 break（中場配樂，放在中段換話題的地方，一樣空出時間、後面自動往後讓）。action：add 放上去（預設）、move 換位置、remove 拿掉、list 看可以放哪些地方。位置不給就自動挑最適合的；要指定就給 at（start 或 m:ss）、before_sentence、before_chapter 或 after_chapter。旁邊已經有別的音樂會先擋下來，問過使用者再給 replace（true 換掉、false 兩段都留）。音樂、音量、淡化、避開講到一半的字都會自己處理，不用另外調。使用者說「加開頭音樂」「加中場音樂」「大哉問前面放音樂」用這個，不要用 add_audio。分完章節之後可以順口問一句要不要加，但他沒說要就不要放。",
   inputSchema: {
     type: "object",
     properties: { kind: { type: "string", enum: KINDS }, action: { type: "string", enum: ACTIONS }, at: { type: "string" }, before_sentence: LINE, before_chapter: NUM, after_chapter: NUM, replace: { type: "boolean" } },
@@ -102,7 +101,7 @@ export const CUE_TOOL: ToolSpec = {
     if (!out) {
       const { kind } = read(args);
       const first = plan(mediaId, kind, args); // 位置有問題先講，不要等音樂準備好才說
-      const old = kind === "opening" ? musicBeside(first.base, first.spot) : null;
+      const old = musicBeside(first.base, first.spot);
       const swap = bool(args.replace);
       if (old && swap === undefined) throw new ToolError(`那裡已經有「${old.name}」了，直接放會變成兩段音樂。先問使用者要不要換掉：要換就帶 replace: true，兩段都要就帶 replace: false。`);
       if (old?.locked && swap) throw new ToolError(`「${old.name}」那一軌鎖住了，請使用者先解鎖。`);

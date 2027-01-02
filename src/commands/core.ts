@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:57（台北時間）
+// 最後更新：2027-01-02 13:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加開頭配樂、加中場配樂兩個指令
+// 修改摘要：中場配樂也要往後讓：主軌鎖著一樣先請人解鎖
 import { ArrowLeftFromLine, ArrowRightFromLine, Unlink2, ArchiveRestore, PanelBottom, ArrowLeftToLine, BookMarked, Bot, Bug, ListChecks, ArrowRightToLine, AppWindow, PanelTop, Captions, ChevronsLeft, ChevronsRight, Cog, Crop, FileInput, FileMusic, FilePlus, FileText, Flag, GraduationCap, FolderOpen, History, Info, Keyboard, Languages, Layers, LayoutPanelTop, ListOrdered, MoveHorizontal, MoveVertical, Mic, Music, Palette, Play, Redo2, Save, Scissors, Search, Copy, CopyPlus, ClipboardPaste, ArrowUpToLine, ArrowDownToLine, ListPlus, SkipBack, SkipForward, Slice, SquareDashed, Undo2, Volume2, ScanText, ZoomIn, ZoomOut, AudioLines, Music4 } from "lucide-react";
 import { ExportIcon, PublishIcon } from "../ui/actionIcons";
 import { LANGUAGES, useLang } from "../i18n";
@@ -13,7 +13,6 @@ import { useProject } from "../store/project";
 import { useSettings } from "../store/settings";
 import { activeRange, hasMarks, useTimeline, ZOOM_STEP } from "../store/timeline";
 import { timelineOf } from "../tracks/current";
-import type { CueKind } from "../tracks/model";
 import { flipPanel, inFront, useDock } from "../store/dock";
 import { useUi, type Density } from "../store/ui";
 import { useTheme } from "../theme";
@@ -40,10 +39,10 @@ const needsPublish = (): Enabled => {
   return a.ok ? needsIdle() : a;
 };
 
-/** 開頭配樂要把後面往後推，主軌鎖著就做不到；中場只是墊在下面。 */
-const needsCue = (kind: CueKind): Enabled => {
+/** 配樂要把後面往後推，主軌鎖著就做不到。 */
+const needsCue = (): Enabled => {
   const a = needsMedia();
-  if (!a.ok || kind === "break") return a;
+  if (!a.ok) return a;
   return timelineOf(useProject.getState().activeMediaId!).tracks[0].locked ? { ok: false, why: "主軌鎖住了，先解鎖才能改" } : a;
 };
 
@@ -385,8 +384,8 @@ export const CORE_COMMANDS: Command[] = [
     enabled: needsNotAnalyzing,
     run: () => A.recognize(),
   },
-  { id: "music.opening", title: "加開頭配樂", group: "edit", section: "聲音", icon: Music, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "opening", "intro", "片頭", "音樂"], checked: () => !!cueNow("opening"), enabled: () => needsCue("opening"), run: () => addCue("opening") },
-  { id: "music.break", title: "加中場配樂", group: "edit", section: "聲音", icon: Music4, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "break", "大哉問", "音樂"], checked: () => !!cueNow("break"), enabled: () => needsCue("break"), run: () => addCue("break") },
+  { id: "music.opening", title: "加開頭配樂", group: "edit", section: "聲音", icon: Music, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "opening", "intro", "片頭", "音樂"], checked: () => !!cueNow("opening"), enabled: () => needsCue(), run: () => addCue("opening") },
+  { id: "music.break", title: "加中場配樂", group: "edit", section: "聲音", icon: Music4, surfaces: ["menu", "palette", "toolbar"], keywords: ["music", "break", "大哉問", "音樂"], checked: () => !!cueNow("break"), enabled: () => needsCue(), run: () => addCue("break") },
   {
     id: "ai.music.introOutro",
     title: "加片頭 / 片尾音樂",

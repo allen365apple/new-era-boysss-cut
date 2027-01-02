@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:26（台北時間）
+// 最後更新：2027-01-02 13:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：量音量的時候音樂被收掉了就再加回來
+// 修改摘要：註解：中場配樂不再墊在講話下面
 import { api, type SoundJob } from "../api";
 import { AUDIO_EXTENSIONS } from "../brand";
 import { t } from "../i18n";
@@ -13,7 +13,7 @@ import type { CueKind } from "../tracks/model";
 import { ensureLocalAnalysis } from "./waveform";
 import { pickOpenFile, toast } from "../ui";
 
-/** 音樂比人聲小這麼多：單獨放的時候夠明顯，墊在講話下面也蓋不過去。 */
+/** 音樂比人聲小這麼多：單獨放的時候夠明顯，接到講話也不會突然變大聲。 */
 const UNDER_VOICE_DB = 5;
 const GAIN = { min: -30, max: 9 };
 /** 量不到的時候當作一般成品音樂的大小。 */
