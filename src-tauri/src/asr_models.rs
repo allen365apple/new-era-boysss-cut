@@ -1,6 +1,6 @@
-//! 最後更新：2026-12-26 06:41（台北時間）
+//! 最後更新：2027-01-02 14:19（台北時間）
 //! 誰幫忙的：Claude Code（Claude Opus 5.6）
-//! 修改摘要：新增：找出電腦裡已有的語音模型、下載（有進度、可續傳、可取消）
+//! 修改摘要：模型清單帶上這台電腦量過的速度、用什麼跑、建議用哪一個
 //!
 //! 語音辨識的模型：這台電腦有哪些、要用哪一個、沒有就下載。
 //!
@@ -10,6 +10,7 @@
 //! 只看固定的幾個地方加上 Spotlight 找到的，不翻桌面、文件、下載項目：
 //! 那幾個資料夾一碰，macOS 就會跳出要權限的視窗。放在那裡的請使用者自己選資料夾。
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -303,7 +304,7 @@ fn order(ram_gb: u32, vram_mb: Option<u32>) -> Vec<&'static str> {
 }
 
 /// 沒有的話下載哪一個。
-fn suggested(vram_mb: Option<u32>) -> &'static str {
+pub fn suggested(vram_mb: Option<u32>) -> &'static str {
     if cfg!(target_os = "macos") { "large-v3-turbo" } else { pick_for_vram(vram_mb) }
 }
 
@@ -352,6 +353,8 @@ pub struct ModelRow {
     pub partial_mb: u64,
     /// 可以下載的那四個之一；false = 使用者自己的。
     pub known: bool,
+    /// 在這台電腦上量過的：一小時的錄音要辨識幾分鐘。
+    pub pace: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -361,9 +364,14 @@ pub struct ModelList {
     pub active: usize,
     /// 別的程式的模型，格式不同用不到。
     pub foreign: Vec<String>,
+    /// 辨識用什麼跑："apple"、"nvidia"、"cpu"。
+    pub device: &'static str,
+    /// 這台電腦建議用哪一個。
+    pub suggested: &'static str,
 }
 
-pub fn list(have: Vec<Found>, want: Want, own: &Path, foreign: Vec<String>) -> ModelList {
+pub fn list(have: Vec<Found>, want: Want, own: &Path, foreign: Vec<String>, paces: &HashMap<String, f64>, device: &'static str, suggested: &'static str) -> ModelList {
+    let pace = |n: &str| paces.get(n).copied().filter(|p| p.is_finite() && *p > 0.0);
     let mut rows: Vec<ModelRow> = MODELS
         .iter()
         .rev()
@@ -375,6 +383,7 @@ pub fn list(have: Vec<Found>, want: Want, own: &Path, foreign: Vec<String>) -> M
                 size_mb: mb(got.map_or(m.bytes(), |f| f.bytes)),
                 partial_mb: if got.is_some() { 0 } else { partial(own, m) / 1_000_000 },
                 known: true,
+                pace: pace(m.name),
             }
         })
         .collect();
@@ -384,12 +393,13 @@ pub fn list(have: Vec<Found>, want: Want, own: &Path, foreign: Vec<String>) -> M
         size_mb: mb(f.bytes),
         partial_mb: 0,
         known: false,
+        pace: pace(&f.name),
     }));
     let active = match &want {
         Want::Ready(f) => rows.iter().position(|r| r.path.as_deref() == Some(&*f.path.to_string_lossy())),
         Want::Download(n) => rows.iter().position(|r| r.name == *n),
     };
-    ModelList { rows, active: active.unwrap_or(0), foreign }
+    ModelList { rows, active: active.unwrap_or(0), foreign, device, suggested }
 }
 
 // ---- 下載 ----
@@ -671,7 +681,10 @@ mod tests {
     #[test]
     fn the_list_marks_what_will_be_used() {
         let r = tmp();
-        let l = list(vec![f("large-v3"), f("my-zh")], Want::Ready(f("my-zh")), &r, vec![]);
+        let l = list(vec![f("large-v3"), f("my-zh")], Want::Ready(f("my-zh")), &r, vec![], &HashMap::from([("large-v3".into(), 9.5), ("my-zh".into(), 0.0)]), "apple", suggested(None));
+        // 量過的才有；壞掉的數字不用
+        assert_eq!((l.rows[0].pace, l.rows[1].pace, l.rows[4].pace), (Some(9.5), None, None));
+        assert!(spec(l.suggested).is_some());
         assert_eq!(l.rows.iter().map(|x| (x.name.as_str(), x.path.is_some())).collect::<Vec<_>>(), [
             ("large-v3", true),
             ("large-v3-turbo", false),
@@ -681,7 +694,7 @@ mod tests {
         ]);
         assert_eq!(l.active, 4);
         assert_eq!(l.rows[1].size_mb, 1622);
-        assert_eq!(list(vec![], Want::Download("small"), &r, vec![]).active, 3);
+        assert_eq!(list(vec![], Want::Download("small"), &r, vec![], &HashMap::new(), "cpu", "small").active, 3);
     }
 
     // ---- 下載：對著自己開的小伺服器跑，不碰網路 ----

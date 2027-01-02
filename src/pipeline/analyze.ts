@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:24（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：記下辨識從什麼時候開始跑，畫面才寫得出跑了多久
+// 修改摘要：辨識時記下用的是哪一個模型
 // 分析流程狀態機：probe → [本機波形/響度（waveform.ts，開檔時多半已好）∥ prepare → 本機轉寫] → normalize → 存 store / 專案。
 import { listen } from "@tauri-apps/api/event";
 import { api, errMessage, errKind, type SpeechEvent } from "../api";
@@ -9,7 +9,7 @@ import type { Transcript } from "../analysis/types";
 import { t } from "../i18n";
 import { newJobId, useJobs, type JobPhase } from "../store/jobs";
 import { useProject } from "../store/project";
-import { sizeText, useSpeech } from "../store/speech";
+import { activeModel, sizeText, useSpeech } from "../store/speech";
 import { useEdits } from "../store/edits";
 import { useTranscript } from "../store/transcript";
 import { toast } from "../ui";
@@ -63,6 +63,7 @@ export async function runAnalyze(mediaId: string, opts: AnalyzeOptions = {}): Pr
     pct: null,
     status: "running",
     imported: !!opts.subtitlePath,
+    model: activeModel(useSpeech.getState().models)?.name,
     cancel: () => {
       ac.abort();
       void api.mediaCancel(jobId).catch(() => {});
