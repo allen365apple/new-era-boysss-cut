@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:11（台北時間）
+// 最後更新：2027-01-02 14:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「搬到…」改成「搬移」，補按住拖的提示
+// 修改摘要：配樂按鈕放在播放線那裡的說明
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3310,8 +3310,15 @@ const en: Catalog = {
   "換音樂…": "Change track…",
   "換回內建的": "Use the built-in track",
   "換位置、換音樂、拿掉": "Move, change track or remove",
-  "放在精華和正片中間，後面自動往後讓": "Goes between the teaser and the episode; everything after moves back",
-  "放在換話題的地方，後面自動往後讓": "Goes where the topic changes; everything after moves back",
+  "{name}搬到播放線這裡了": "{name} moved to the playhead",
+  "{name}已經在播放線這裡了": "{name} is already at the playhead",
+  "看不出哪裡是精華，先放在最前面。點時間軸可以換地方": "Couldn't spot a teaser, so it's at the very start. Click the timeline to move it",
+  "再按一次：搬到播放線那裡": "Press again: move it to the playhead",
+  "放在播放線那裡，後面自動往後讓": "Goes at the playhead; everything after moves back",
+  "播放線在最前面：自動找位置": "Playhead at the start: finds a spot for you",
+  "改放建議的位置": "Use the suggested spot",
+  "自動找，左右可以換": "Finds a spot; use the arrows to change it",
+  "就放這裡": "Keep it here",
   "後面往後讓": "Everything after moves back",
   "幫我調好": "Fix it for me",
   "有人說話時，配樂會自動變小聲": "Music now lowers itself when someone speaks",
