@@ -1,6 +1,6 @@
-//! 最後更新：2027-01-02 14:40（台北時間）
+//! 最後更新：2027-01-02 14:58（台北時間）
 //! 誰幫忙的：Claude Code（Claude Opus 5.6）
-//! 修改摘要：可以直接用 Memo AI 等程式裝過的模型；「幫我找」列出電腦裡全部的模型
+//! 修改摘要：辨識的準備步驟也給麥克風（dictate.rs）用
 //!
 //! 本機語音辨識（faster-whisper）：不上傳、不需要金鑰。
 //!
@@ -106,12 +106,14 @@ async fn find_engine(dir: &Path) -> Option<String> {
     None
 }
 
+/// 裝好的辨識程式在哪；還沒裝回 None，不會去裝。
+pub(crate) async fn python(app: &AppHandle) -> Option<String> {
+    find_engine(&engine_dir(app).ok()?).await
+}
+
 /// 語音辨識的程式裝好了沒。
 pub async fn ready(app: &AppHandle) -> bool {
-    match engine_dir(app) {
-        Ok(d) => find_engine(&d).await.is_some(),
-        Err(_) => false,
-    }
+    python(app).await.is_some()
 }
 
 /// 跑一個安裝步驟；失敗時把它自己說的原因帶回來。
@@ -178,7 +180,7 @@ async fn install_engine(dir: &Path, cancel: &AtomicBool) -> AppResult<String> {
 /// 同時按了兩個檔案：第二個等第一個裝完。
 static INSTALLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn engine(job: &Job<'_>) -> AppResult<String> {
+pub(crate) async fn engine(job: &Job<'_>) -> AppResult<String> {
     let dir = engine_dir(&job.app)?;
     if let Some(py) = find_engine(&dir).await {
         return Ok(py);
@@ -271,7 +273,7 @@ fn models_dir(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(crate::store::app_config_dir(app)?.join("models"))
 }
 
-async fn scan(app: &AppHandle, s: &AppSettings) -> AppResult<(models::Places, Vec<models::Found>)> {
+pub(crate) async fn scan(app: &AppHandle, s: &AppSettings) -> AppResult<(models::Places, Vec<models::Found>)> {
     let p = models::Places::on_this_computer(models_dir(app)?, s.asr_model_dir.as_deref());
     let mut have = models::scan(&p);
     for f in models::spotlight(&proc::home_dir().unwrap_or_default()).await {
@@ -302,17 +304,22 @@ pub async fn find_models(app: &AppHandle, dir: Option<&Path>) -> AppResult<Vec<m
 }
 
 /// 準備好可以載入的模型。
-struct Loadable {
-    name: String,
-    path: PathBuf,
+pub(crate) struct Loadable {
+    pub name: String,
+    pub path: PathBuf,
     /// ggml 檔要配的設定檔放在哪。
-    parts: Option<PathBuf>,
+    pub parts: Option<PathBuf>,
 }
 
-/// 沒有就下載。
-async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> AppResult<Loadable> {
+/// 照 `pick` 挑一個，沒有就下載。
+pub(crate) async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> AppResult<Loadable> {
     let (p, have) = scan(&job.app, &job.settings).await?;
-    match pick(&have) {
+    prepare(job, &p, pick(&have)).await
+}
+
+/// 挑好的那一個準備到可以載入。
+pub(crate) async fn prepare(job: &Job<'_>, p: &models::Places, want: Want) -> AppResult<Loadable> {
+    match want {
         Want::Ready(f) => {
             let parts = match f.needs_parts() {
                 Some(m) => Some(models::fetch_parts(m, &p.own, &models::hub_url(), job.cancel).await?),
@@ -364,11 +371,11 @@ pub async fn transcribe(job: Job<'_>, audio_path: String) -> AppResult<serde_jso
 }
 
 /// 領域詞欄位是一行一個或用逗號、頓號隔開。
-fn terms(raw: &str) -> Vec<&str> {
+pub(crate) fn terms(raw: &str) -> Vec<&str> {
     raw.split(['\n', ',', '，', '、', ';', '；']).map(str::trim).filter(|w| !w.is_empty()).collect()
 }
 
-async fn write_scripts(app: &AppHandle, name: &str, body: &str) -> AppResult<PathBuf> {
+pub(crate) async fn write_scripts(app: &AppHandle, name: &str, body: &str) -> AppResult<PathBuf> {
     let dir = crate::store::app_config_dir(app)?;
     let fail = |e: std::io::Error| AppError::Io(format!("寫入語音辨識腳本失敗：{e}"));
     tokio::fs::create_dir_all(&dir).await.map_err(fail)?;
@@ -381,7 +388,7 @@ async fn write_scripts(app: &AppHandle, name: &str, body: &str) -> AppResult<Pat
 
 /// 一行一行讀到沒有為止。壞掉的一行（不是合法 UTF-8）跳過就好，**不能停** ——
 /// 沒有人讀的話管線會塞滿，子程序就卡死在寫入。
-async fn each_line(r: impl AsyncBufRead + Unpin, mut f: impl FnMut(String)) {
+pub(crate) async fn each_line(r: impl AsyncBufRead + Unpin, mut f: impl FnMut(String)) {
     let mut lines = r.lines();
     loop {
         match lines.next_line().await {
@@ -460,7 +467,7 @@ async fn watch(mut cmd: Command, cancel: &AtomicBool, on: impl Fn(&serde_json::V
     Err(AppError::Agent(error_message(status.code(), detail.as_deref())))
 }
 
-fn error_message(code: Option<i32>, detail: Option<&str>) -> String {
+pub(crate) fn error_message(code: Option<i32>, detail: Option<&str>) -> String {
     match detail {
         Some(m) => format!("語音辨識失敗：{m}"),
         None => format!("語音辨識沒有完成（結束碼 {}）", code.map_or("無".into(), |c| c.to_string())),
@@ -471,7 +478,7 @@ fn error_message(code: Option<i32>, detail: Option<&str>) -> String {
 ///
 /// 形狀是 `SomeError: 說明` —— 開頭不縮排、冒號前是一個結尾為 Error / Exception 的識別字。
 /// 縮排的是呼叫堆疊，`Traceback (most recent call last):` 也不算（冒號後面是空的）。
-fn is_exception_line(line: &str) -> bool {
+pub(crate) fn is_exception_line(line: &str) -> bool {
     if line.starts_with(' ') || line.starts_with('\t') {
         return false;
     }

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:40（台北時間）
+// 最後更新：2027-01-02 14:59（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「幫我找」電腦裡的語音模型
+// 修改摘要：對著麥克風說話變成文字
 //! Tauri command 薄層：`AppState` + 設定 / ffmpeg / 媒體 / 專案 / 開啟路徑。
 use std::path::PathBuf;
 use std::collections::HashMap;
@@ -728,6 +728,36 @@ pub async fn local_asr_transcribe(state: State<'_, AppState>, app: AppHandle, jo
     let cancel = state.cancel_flag(&job_id);
     let job = crate::local_asr::Job { app, id: job_id.clone(), settings: state.settings.read().clone(), cancel: &cancel };
     let r = crate::local_asr::transcribe(job, audio_path).await;
+    state.clear_flag(&job_id);
+    r
+}
+
+/// 按下麥克風：先把模型載入好。缺東西就回還缺什麼。
+#[tauri::command]
+pub async fn dictate_open(state: State<'_, AppState>, app: AppHandle, job_id: String, hint: String) -> AppResult<Option<crate::dictate::Need>> {
+    let s = state.settings.read().clone();
+    crate::dictate::open(app, s, job_id, hint).await
+}
+
+/// 說完了：16 kHz 單聲道 16-bit 的聲音（raw body），job id 在 `x-job` header。回文字，沒聽到人說話回空的。
+#[tauri::command]
+pub async fn dictate_finish(request: tauri::ipc::Request<'_>) -> AppResult<String> {
+    let id = request.headers().get("x-job").and_then(|v| v.to_str().ok()).ok_or_else(|| AppError::Invalid("缺 x-job header".into()))?.to_string();
+    let tauri::ipc::InvokeBody::Raw(pcm) = request.body() else { return Err(AppError::Invalid("dictate_finish 要 raw body".into())) };
+    crate::dictate::finish(&id, pcm.clone()).await
+}
+
+#[tauri::command]
+pub fn dictate_cancel(job_id: String) {
+    crate::dictate::cancel(&job_id);
+}
+
+/// 下載麥克風要用的辨識程式和模型；用 `media_cancel` 取消，進度走 `local-asr`。
+#[tauri::command]
+pub async fn dictate_setup(state: State<'_, AppState>, app: AppHandle, job_id: String) -> AppResult<()> {
+    let cancel = state.cancel_flag(&job_id);
+    let job = crate::local_asr::Job { app, id: job_id.clone(), settings: state.settings.read().clone(), cancel: &cancel };
+    let r = crate::dictate::setup(job).await;
     state.clear_flag(&job_id);
     r
 }

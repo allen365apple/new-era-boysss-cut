@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:42（台北時間）
+// 最後更新：2027-01-02 15:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：語音模型寫出原名和佔多少空間；可以找電腦裡已經有的模型來用
+// 修改摘要：對著麥克風說話變成文字
 import { invoke } from "@tauri-apps/api/core";
 import type { Heard as HeardTone } from "./sound/spec";
 import type { RenderFxRegion, RenderRangeFx } from "./analysis/fx/regions";
@@ -704,6 +704,13 @@ export const api = {
   /** 匯入現成的 SRT / VTT：文字照用，只算每個字的時間。 */
   localAsrAlign: (jobId: string, audioPath: string, subtitlePath: string) =>
     invoke<unknown>("local_asr_align", { jobId, audioPath, subtitlePath }),
+  /** 按下麥克風：先把語音模型載入好。缺東西回缺什麼，準備好了回 null。 */
+  dictateOpen: (jobId: string, hint: string) => invoke<{ engine: boolean; model_mb: number } | null>("dictate_open", { jobId, hint }),
+  /** 說完了：16 kHz 單聲道 16-bit 的聲音 → 文字。 */
+  dictateFinish: (jobId: string, pcm: Int16Array) => invoke<string>("dictate_finish", new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), { headers: { "x-job": jobId } }),
+  dictateCancel: (jobId: string) => invoke<void>("dictate_cancel", { jobId }),
+  /** 下載麥克風要用的；用 mediaCancel(jobId) 取消，進度走 `local-asr`。 */
+  dictateSetup: (jobId: string) => invoke<void>("dictate_setup", { jobId }),
   claudeSend: (reqId: string, prompt: string, sessionId: string | null, model: string | null, mode: "agent" | "advise", systemPrompt: string | null) =>
     invoke<void>("claude_send", { reqId, prompt, sessionId, model, mode, systemPrompt }),
   claudeCancel: (reqId: string) => invoke<void>("claude_cancel", { reqId }),
