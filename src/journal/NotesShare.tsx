@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錯誤訊息的紅字讀得清楚
+// 修改摘要：會傳什麼直接寫在旁邊
 import { Check, Loader2, RotateCw } from "lucide-react";
 import { api } from "../api";
 import { useT } from "../i18n";
@@ -13,7 +13,7 @@ export function NotesOption({ on, setOn, off }: { on: boolean; setOn: (v: boolea
   const t = useT();
   const { on: canSend, known } = useShare();
   const about = canSend
-    ? t("輸出完，把剪了哪裡、怎麼剪的，還有被剪掉的字，傳到節目的私人資料夾；成品旁邊也留一份\n不會傳聲音\n會附上你電腦的使用者名稱和電腦名稱，讓人知道是誰剪的\n裡面有被剪掉的話，不要公開\n不想傳就取消勾選，下次會記得")
+    ? t("輸出完，傳到節目的私人資料夾；成品旁邊也留一份\n裡面有被剪掉的話，不要公開\n不想傳就取消勾選，下次會記得")
     : t("把這一集每一刀剪了什麼、怎麼剪的整理成一個檔案，放在成品旁邊\n裡面有被剪掉的話，不要公開");
   return (
     <div className="flex items-start gap-1">
@@ -29,6 +29,8 @@ export function NotesOption({ on, setOn, off }: { on: boolean; setOn: (v: boolea
               <span className="inline-block text-xs text-fg/55">{t("（建議傳送，讓直男戰士的剪輯流程越來越順）")}</span>
             )
           )}
+          {/* 預設就會傳，所以會傳什麼直接寫出來，不藏在提示裡 */}
+          {canSend && !off && <span className="block text-xs leading-5 text-fg/55" data-testid="notes-what">{t("會傳：剪掉的話和前後十幾個字、怎麼剪的、集名和章節、電腦的使用者名稱和電腦名稱。錄音不會傳。")}</span>}
         </span>
       </label>
       {/* 預設就會傳，傳什麼、傳去哪裡要找得到 */}
