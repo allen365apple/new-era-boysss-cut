@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:56（台北時間）
+// 最後更新：2027-01-02 16:18（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：主程式換過版重開後，舊頁面只跳提示、不自己重新整理
+// 修改摘要：新增：做比較久的指令，結果剛好在問的途中出來
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installWebBridge } from "./bridge";
 import { useWebLink } from "./env";
@@ -74,5 +74,54 @@ describe("主程式重開之後，還開著的這一頁", () => {
     page = "/assets/index-new.js";
     await restart("一");
     expect(useWebLink.getState()).toMatchObject({ state: "ok", updated: false, boots: 0 });
+  });
+});
+
+describe("做比較久的指令", () => {
+  const invoke = (cmd: string) => (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: object) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(cmd, {});
+  const done = (id: string) => sources[sources.length - 1].onmessage?.({ data: JSON.stringify({ event: "web-result", payload: id }) });
+
+  /** 跟後端一樣：結果只給一次，拿走就沒有了。 */
+  function backend(onAsk: (n: number, ready: (v: unknown) => void, id: string) => void) {
+    let slot: { v: unknown } | "pending" | null = null;
+    let asked = 0;
+    vi.stubGlobal("fetch", async (url: string, o?: { headers: Record<string, string> }) => {
+      if (url.startsWith("/api/invoke/")) {
+        slot = "pending";
+        return new Response(null, { status: 202, headers: { "x-id": o!.headers["x-aicut-id"] } });
+      }
+      const id = url.split("/").pop()!;
+      onAsk(++asked, (v) => (slot = { v }), id);
+      const now = slot;
+      if (now && now !== "pending") slot = null;
+      await new Promise((r) => setTimeout(r, asked === 1 ? 50 : 5));
+      return now === null ? new Response(null, { status: 404 }) : now === "pending" ? new Response(null, { status: 202 }) : new Response(JSON.stringify(now.v), { headers: { "content-type": "application/json" } });
+    });
+    return () => asked;
+  }
+
+  it("問的途中剛好做完：拿到結果，不會說重新啟動過", async () => {
+    const asked = backend((n, ready, id) => {
+      if (n !== 1) return;
+      ready("好了");
+      setTimeout(() => done(id), 1);
+    });
+    const r = invoke("slow");
+    r.catch(() => {});
+    await wait(200);
+    await expect(r).resolves.toBe("好了");
+    expect(asked()).toBe(1);
+  });
+
+  it("問到「還在做」的途中做完了：馬上再問一次，不會一直等", async () => {
+    let ready: (v: unknown) => void = () => {};
+    const asked = backend((n, r, id) => {
+      ready = r;
+      if (n === 1) setTimeout(() => (ready("好了"), done(id)), 1);
+    });
+    const r = invoke("slow");
+    await wait(200);
+    await expect(r).resolves.toBe("好了");
+    expect(asked()).toBe(2);
   });
 });
