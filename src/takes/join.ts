@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:07（台北時間）
+// 最後更新：2027-01-02 15:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：接錄音的進度寫成白話，沒接成在同一個視窗講
+// 修改摘要：接錄音從頭到尾都說在接錄音，算波形寫在小字
 // 做法：主要錄音的代號不變，只把底下的檔案換成接好的那一份。逐字稿、剪輯、章節、復原紀錄、對話都認代號，
 // 所以都留著；復原就是把檔案換回原本那一份。接好的檔放在錄音旁邊，原本的檔都不動。
 import { undoToast } from "../commands/undoToast";
@@ -374,7 +374,8 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
   /** 開始寫檔了。之前在聽哪幾個聲道有聲音，那個進度不算，不然數字會走到一半又退回來。 */
   let writing = false;
   const canceled = () => stop;
-  jobs.upsert({ id: job, kind: "merge", mediaId: mainId, step: t("正在接上這段錄音"), pct: null, status: "running", cancel: () => ((stop = true), void api.mediaCancel(job).catch(() => {})) });
+  const title = side === "after" ? t("正在接上下一段錄音") : t("正在接上前一段錄音");
+  jobs.upsert({ id: job, kind: "merge", mediaId: mainId, step: title, pct: null, status: "running", cancel: () => ((stop = true), void api.mediaCancel(job).catch(() => {})) });
   const unlisten = await listen<StemsProgress>("stems-progress", (ev) => {
     if (ev.payload.job_id === job && writing) useJobs.getState().upsert({ id: job, pct: halfOf(ev.payload.pct) });
   });
@@ -404,13 +405,14 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
     }
     const plan = stop ? null : await planOf(a, b, side, job);
     writing = true;
-    useJobs.getState().upsert({ id: job, step: t("正在接上這段錄音") });
+    useJobs.getState().upsert({ id: job, step: title });
     const at = plan && !stop ? await write(plan, job, canceled) : null;
     if (!plan || at === null || stop) return false;
     const probes = await Promise.all(plan.lanes.map((l) => api.mediaProbe(l.out)));
     const mix = probes[0];
     const total = mix.duration_ms;
-    useJobs.getState().upsert({ id: job, step: t("正在畫出聲音的波形"), pct: 50 });
+    // 算波形是接錄音的後半段：標題不換，不然看起來像沒在接
+    useJobs.getState().upsert({ id: job, detail: t("正在畫出聲音的波形"), pct: 50 });
     // 波形先算好再換上，時間軸才不會先空一陣子
     const local = parseAnalysis(await api.mediaAnalyzeLocal(job, mix.path, mix.fingerprint, total));
     const own = await ownWork(b);
