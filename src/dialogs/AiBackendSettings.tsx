@@ -1,12 +1,12 @@
-// 最後更新：2027-01-02 14:39（台北時間）
+// 最後更新：2027-01-02 16:56（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「API 金鑰」下面加上「柏文的 Gemini 付費 API」
+// 修改摘要：「柏文的 Gemini 付費 API」改用自己的標誌
 // 選 AI：工具列的小選單與設定畫面共用這一份。
 //
 // 左邊選哪一家、中間選模型、右邊選推理強度。前三家用各自的訂閱（本機裝的官方程式），
 // 再來是自己貼 API 金鑰，最後一個是共用的 Gemini 付費 API。還不能用的時候，中間換成一顆登入的按鈕。
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, KeyRound, RefreshCw, Trash2, Wallet } from "lucide-react";
+import { Check, Copy, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { api, type AppSettings } from "../api";
 import { Badge, BrandIcon, Button, Field, Icon, IconButton, Input, Select, Spinner, type BadgeTone } from "../ui/index";
 import { copyToClipboard, toast } from "../ui";
@@ -101,7 +101,7 @@ export default function AiBackendSettings({ className = "" }: { className?: stri
               }}
               className={`relative grid h-9 w-9 place-items-center rounded transition-colors ${FOCUS} ${on ? "bg-fg/12 text-fg" : "text-fg/45 hover:bg-fg/5 hover:text-fg"}`}
             >
-              {v.id === SHARED_ID ? <Icon icon={Wallet} size={18} /> : isApiBackendId(v.id) ? <Icon icon={KeyRound} size={18} /> : <BrandIcon id={v.id} tint className={on ? "" : "opacity-60"} />}
+              {isApiBackendId(v.id) ? <Icon icon={KeyRound} size={18} /> : <BrandIcon id={v.id} tint className={on ? "" : "opacity-60"} />}
               {on && <span className="absolute -right-[7px] h-5 w-0.5 rounded-full bg-accent" aria-hidden />}
               <span className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${STATE[st].dot}`} aria-hidden />
             </button>

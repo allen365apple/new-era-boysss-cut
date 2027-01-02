@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:59（台北時間）
+// 最後更新：2027-01-02 16:56（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：常用指令多一個「自己修 Bug」，清單搬到 starters.ts
+// 修改摘要：「柏文的 Gemini 付費 API」改用自己的標誌
 // AI 對話窗格：跟自己接的 AI（Claude、ChatGPT、Gemini、API 金鑰）聊這一集，也能請它動手剪。
 // 預設開在最右邊，跟其他面板一樣可以拖走或浮著。右上角的機器人就是它的開關。
 //
@@ -8,7 +8,7 @@
 // 回覆一路跟到最下面，往上捲去看前面的就不再自動捲；AI 做的修改是一張小卡，可以整則復原（Reply.tsx）。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowRight, ArrowUp, Bot, ChevronDown, Ear, Lock, LockOpen, MessageSquareText, Square, SquarePen, Wallet, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Bot, ChevronDown, Ear, Lock, LockOpen, MessageSquareText, Square, SquarePen, X } from "lucide-react";
 import { errMessage } from "../api";
 import AiBackendSettings from "../dialogs/AiBackendSettings";
 import { addSpoken, deskRecognizer } from "../dictate/desk";
@@ -525,7 +525,7 @@ function AiPicker() {
       >
         {/* 提醒疊在標誌的角落，不佔寬度 */}
         <span className="relative grid shrink-0 place-items-center">
-          <span className={state === "ready" || state === "checking" ? "" : "opacity-40"}>{brandOf(backend) ? <BrandIcon id={brandOf(backend)!} size={18} tint /> : <Icon icon={backend === SHARED_ID ? Wallet : Bot} size={18} />}</span>
+          <span className={state === "ready" || state === "checking" ? "" : "opacity-40"}>{brandOf(backend) ? <BrandIcon id={brandOf(backend)!} size={18} tint /> : <Icon icon={Bot} size={18} />}</span>
           {state !== "ready" && state !== "checking" && <span className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
         </span>
         <Icon icon={ChevronDown} size={11} className="shrink-0 text-fg/70" />
