@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:15（台北時間）
+// 最後更新：2027-01-02 15:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：放進錄音後畫面中間的進度視窗
+// 修改摘要：接錄音時標題講接錄音，算波形寫在小字
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { openMedia, analyzeWithPreflight } from "../commands/appActions";
@@ -89,7 +89,7 @@ export default function IntakeProgress() {
   const pct = job?.pct ?? null;
   const dur = useProject.getState().media.find((m) => m.id === main)?.probe?.duration_ms;
   const left = job && (job.kind === "stems" || job.kind === "waveform") ? leftMs(Date.now() - phase.current.at, pct) : null;
-  const note = job?.kind === "analyze" ? paceText(job, dur) || job.step : left ? leftText(t, left) : "";
+  const note = job?.kind === "analyze" ? paceText(job, dur) || job.step : left ? leftText(t, left) : (job?.detail ?? "");
   const free = canWork();
   return (
     <Modal
@@ -127,7 +127,7 @@ export default function IntakeProgress() {
           )}
         </div>
         {/* 會講還要多久的那幾種先留好位置，字出來時視窗不會跳 */}
-        {(note || job?.kind === "stems" || job?.kind === "analyze") && <p className="mt-2.5 min-h-5 text-xs tabular-nums text-fg/60">{note}</p>}
+        {(note || job?.kind === "stems" || job?.kind === "analyze" || (job?.kind === "merge" && job.mediaId)) && <p className="mt-2.5 min-h-5 text-xs tabular-nums text-fg/60">{note}</p>}
       </div>
     </Modal>
   );
