@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 17:14（台北時間）
+// 最後更新：2027-01-02 21:32（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
+// 修改摘要：登入、登出、用過一次，記著舊狀態的地方馬上知道
 //! 共用的 Gemini 付費 API。金鑰只在轉送口（`scripts/shared-ai`），這台電腦上沒有；這裡只跟轉送口講話。
 //!
 //! 轉送口的網址跟收件口一樣：寫在 `team/source.json` 的 `ai`，或編譯時寫好的 `AICUT_SHARED_AI`；都沒有就沒有這個選項。
@@ -102,6 +102,23 @@ async fn trouble(res: Response) -> Trouble {
     match res.json::<Body>().await {
         Ok(Body { error: e }) if known && !e.code.is_empty() => Trouble { code: e.code, minutes: e.minutes, resets_at: e.resets_at },
         _ => Trouble::new("failed"),
+    }
+}
+
+// ------------------------------------------------------------------ 狀態變了
+
+static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// 登入、登出、問過一次就往上加。記著狀態的地方（`studio_link.rs`）看到數字不一樣就重新問。
+pub fn turn() -> u64 {
+    TURN.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// 做完（成功、失敗、中途取消都算）才加。
+struct Moved;
+impl Drop for Moved {
+    fn drop(&mut self) {
+        TURN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -264,6 +281,7 @@ async fn sign_in(home: &Home, base: &Url, word: &str, name: &str) -> AppResult<R
     struct Got {
         token: String,
     }
+    let _moved = Moved;
     let _lock = home.lock().await?;
     let how: How = match ask(http().get(at(base, "login"))).await {
         Ok(h) => h,
@@ -283,6 +301,7 @@ async fn sign_in(home: &Home, base: &Url, word: &str, name: &str) -> AppResult<R
 }
 
 async fn sign_out(home: &Home) -> AppResult<()> {
+    let _moved = Moved;
     let _lock = home.lock().await?;
     let mine = home.login();
     // 轉送口那邊也要失效。連不上也照樣登出，那張權杖放著也會過期
@@ -430,6 +449,7 @@ impl Heard {
 
 /// 送一題，邊收邊交出去。`purpose`：write（長的）、chat（能用工具）、quick（人在畫面上等的）。
 async fn send(cfg: &LlmConfig, purpose: &str, mut body: Map<String, Value>, sink: Sink<'_>) -> Result<Heard, Trouble> {
+    let _moved = Moved;
     body.insert("purpose".into(), json!(purpose));
     body.insert("model".into(), json!(cfg.model));
     let url = Url::parse(&cfg.base).map(|b| at(&b, "chat")).map_err(|_| Trouble::new("closed"))?;

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:33（台北時間）
+// 最後更新：2027-01-02 21:32（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：工作台也能選共用的 Gemini 付費 API（只收文字）
+// 修改摘要：在剪輯台登入、登出或用過共用的 API，上架工作台馬上知道
 //! 連接網頁版的上架工作台。
 //!
 //! 工作台自己沒有 AI。使用者在網頁上按了「產文案」，題目由這裡領回來，
@@ -1424,8 +1424,8 @@ struct ThisMac {
     checked: Mutex<BTreeMap<String, (Instant, Health)>>,
     /// Gemini 的模型清單要上網問，也先記著。
     gemini: Mutex<Option<(Instant, Vec<Model>)>>,
-    /// 共用的 API 還剩多少，要上網問。
-    shared: Mutex<Option<(Instant, shared_ai::Status)>>,
+    /// 共用的 API 還剩多少，要上網問。第一個是問的時候的 `shared_ai::turn()`。
+    shared: Mutex<Option<(u64, Instant, shared_ai::Status)>>,
 }
 
 impl ThisMac {
@@ -1493,12 +1493,15 @@ impl ThisMac {
     }
 
     /// 還沒登入的不用上網問，也不記著：在剪輯台輸入完通行碼，這裡馬上就要知道。
+    /// 這台電腦登入、登出、用過一次就重新問。別台用掉的最晚 5 分鐘知道；這段時間真的送出去，轉送口還是會擋。
+    /// 記著不是為了快（問一次 0.1 秒），是轉送口的免費方案一天只有 10 萬次，報到卻幾秒就一次。
     async fn shared(&self) -> shared_ai::Status {
-        if let Some((_, s)) = self.shared.lock().as_ref().filter(|(at, s)| s.problem.as_deref() != Some("login") && at.elapsed() < Duration::from_secs(if s.problem.is_none() { 300 } else { 60 })) {
+        let turn = shared_ai::turn();
+        if let Some((_, _, s)) = self.shared.lock().as_ref().filter(|(t, at, s)| *t == turn && s.problem.as_deref() != Some("login") && at.elapsed() < Duration::from_secs(if s.problem.is_none() { 300 } else { 60 })) {
             return s.clone();
         }
         let s = shared_ai::status(&self.app).await;
-        *self.shared.lock() = Some((Instant::now(), s.clone()));
+        *self.shared.lock() = Some((turn, Instant::now(), s.clone()));
         s
     }
 
@@ -1593,10 +1596,7 @@ impl Desk for ThisMac {
             return Err(Fail::new(FailKind::Login, "這件工作還不能用 Gemini 做"));
         }
         if backend == shared_ai::ID {
-            let r = ask_shared(&self.app, &task, &model, &tell).await;
-            // 剛花了錢，或剛發現不能用：下次報到重新問還剩多少
-            *self.shared.lock() = None;
-            return r;
+            return ask_shared(&self.app, &task, &model, &tell).await;
         }
         // 領到之後才換 AI 的話，新的那個也要先檢查過
         if self.check(&backend, false).await.problem.is_some() {

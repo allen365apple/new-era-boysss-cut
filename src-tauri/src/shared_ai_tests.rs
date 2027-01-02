@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 17:14（台北時間）
+// 最後更新：2027-01-02 21:32（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：模型換成 Gemini Helium
+// 修改摘要：登入、登出、問過一次，記著舊狀態的地方要知道
 use super::*;
 use crate::llm::{LlmKind, ToolOutput, ToolSpec};
 use axum::extract::State;
@@ -139,8 +139,12 @@ async fn two_programs_take_turns() {
 async fn signing_out_ends_it_on_both_sides() {
     let (site, base) = relay(&[(200, r#"{"token":"sg_abc"}"#)]).await;
     let (_tmp, home) = home();
+    let t0 = turn();
     sign_in(&home, &base, "假的字", "").await.unwrap().unwrap();
+    let t1 = turn();
     sign_out(&home).await.unwrap();
+    // 上架工作台記著的狀態要跟著作廢
+    assert!(t0 < t1 && t1 < turn());
     assert!(home.token(&base).is_none());
     let (what, auth, _) = site.seen.lock().remove(1);
     assert_eq!((what.as_str(), auth.as_str()), ("logout", "Bearer sg_abc"));

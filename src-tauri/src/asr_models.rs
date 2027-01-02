@@ -1,6 +1,6 @@
-//! 最後更新：2027-01-02 14:40（台北時間）
+//! 最後更新：2027-01-02 21:32（台北時間）
 //! 誰幫忙的：Claude Code（Claude Opus 5.6）
-//! 修改摘要：Memo AI 等程式裝過的 whisper.cpp 模型可以直接共用；模型清單帶上實際佔多少空間
+//! 修改摘要：找語音模型：資料夾太多時，已經排到的還是會看完
 //!
 //! 語音辨識的模型：這台電腦有哪些、要用哪一個、沒有就下載。
 //!
@@ -355,22 +355,23 @@ fn look(path: PathBuf) -> Option<Seen> {
     Some(Seen { name, from: app_of(&path), disk_mb: mb(on_disk(&path)), why, path: path.to_string_lossy().into_owned() })
 }
 
-/// 往下幾層找 ggml 檔和放 model.bin 的資料夾。看過的資料夾有上限，選到整顆硬碟也不會卡住。
-fn walk(top: &Path, depth: usize) -> Vec<PathBuf> {
-    let (mut out, mut todo, mut left) = (Vec::new(), std::collections::VecDeque::from([(top.to_path_buf(), depth)]), 20_000);
+/// 一次最多看幾個資料夾，選到整顆硬碟時用的。在一台用了一陣子的 Mac 上量過：「Application Support」往下三層 1,850 個、0.6 秒，
+/// 「桌面」往下四層 1,600 個、0.2 秒；兩萬個大約 6 秒，平常碰不到。
+const MAX_DIRS: usize = 20_000;
+
+/// 往下幾層找 ggml 檔和放 model.bin 的資料夾。淺的先看；到了 `max` 個就不再往下，已經排到的還是會看完。
+fn walk(top: &Path, depth: usize, max: usize) -> Vec<PathBuf> {
+    let (mut out, mut todo, mut left) = (Vec::new(), std::collections::VecDeque::from([(top.to_path_buf(), depth)]), max);
     while let Some((dir, deep)) = todo.pop_front() {
         if dir.join("model.bin").is_file() {
             out.push(dir.clone());
         }
         out.extend(ggml_files(&dir));
-        if deep > 0 {
-            for d in subdirs(&dir) {
-                if left == 0 {
-                    return out;
-                }
-                left -= 1;
-                todo.push_back((d, deep - 1));
-            }
+        if deep > 0 && left > 0 {
+            // 同一層的兄弟一起排進去，不切一半
+            let next = subdirs(&dir);
+            left = left.saturating_sub(next.len());
+            todo.extend(next.into_iter().map(|d| (d, deep - 1)));
         }
     }
     out
@@ -379,10 +380,10 @@ fn walk(top: &Path, depth: usize) -> Vec<PathBuf> {
 /// 把電腦裡的語音模型都找出來；給了 `dir` 就只看那個資料夾。能用的排前面。
 pub async fn find(p: &Places, dir: Option<&Path>, home: &Path) -> Vec<Seen> {
     let mut all = match dir {
-        Some(d) => walk(d, 4),
+        Some(d) => walk(d, 4, MAX_DIRS),
         None => {
             let mut v = places(p);
-            v.extend(walk(&home.join("Library/Application Support"), 3).into_iter().filter(|x| is_ggml_name(x)));
+            v.extend(walk(&home.join("Library/Application Support"), 3, MAX_DIRS).into_iter().filter(|x| is_ggml_name(x)));
             v.extend(spotlight_paths(home, true).await);
             // 沒有人指著說這是語音模型，少檔案的就可能是別的東西，不列
             v.retain(|x| x.is_file() || inspect(x).is_ok());
@@ -762,6 +763,19 @@ mod tests {
     }
 
     const OK: &[&str] = &["model.bin", "config.json", "tokenizer.json", "vocabulary.txt"];
+
+    /// 到了上限時，已經排到的資料夾不能跳過。
+    #[test]
+    fn a_crowded_folder_is_still_searched_to_the_end() {
+        let r = tmp();
+        for i in 0..6 {
+            put(&r.join(format!("d{i}")), &[]);
+        }
+        put(&r.join("d5"), &["ggml-tiny.bin"]);
+        put(&r.join("d0/deep"), &["ggml-base.bin"]);
+        assert_eq!(walk(&r, 3, 3), [r.join("d5/ggml-tiny.bin")]);
+        assert_eq!(walk(&r, 3, 100).len(), 2);
+    }
 
     fn places(root: &Path) -> Places {
         Places { own: root.join("own"), hubs: vec![root.join("hub")], picked: None, ggml: vec![root.join("memo")] }
