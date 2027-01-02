@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:02（台北時間）
+// 最後更新：2027-01-02 15:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併語音模型、新手模式，和共用的 Gemini 付費 API
+// 修改摘要：合併 next-cut2 和共用的 Gemini 付費 API
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -2886,19 +2886,18 @@ const en: Catalog = {
   "拉動改變寬度": "Drag to change the width",
   "主軌自動接合開著，整群搬不動": "Auto-join is on for the main track, so the group can't move",
   "關掉再搬": "Turn off and move",
-  "加進媒體清單了，拖到時間軸的「錄音」或「音效配樂」": "Added to the media list. Drag it to Recordings or Music & effects on the timeline",
   "{name} 沒開成：{why}": "Couldn’t open {name}: {why}",
   "新增錄音軌": "Add recording track",
   "主要錄音": "Main recording",
-  "拖到時間軸的「錄音」或「音效配樂」": "Drag to Recordings or Music & effects on the timeline",
   "當成主要錄音": "Make this the main recording",
   "加入錄音": "Add a recording",
-  "加入音效配樂": "Add music or effects",
   "「{name}」跟主要錄音一樣長，應該是同一場的另一支麥克風。\n一起剪的話，主要錄音剪哪裡，它就跟著剪哪裡。": "\"{name}\" is as long as the main recording, so it is probably another mic from the same session.\nIf you cut them together, every cut on the main recording also applies to it.",
   "一起剪嗎？": "Cut them together?",
   "一起剪": "Cut together",
   "分開放": "Keep separate",
-  "音效配樂": "Music & effects",
+  "加進媒體清單了，拖到時間軸的「錄音」或「音效」": "Added to the media list. Drag it to Recordings or SFX on the timeline",
+  "拖到時間軸的「錄音」或「音效」": "Drag to Recordings or SFX on the timeline",
+  "放到播放線：音效": "Place at playhead: SFX",
   "錄音 {n}": "Recording {n}",
   "整集都剪掉了，沒有東西可以輸出": "Everything has been cut, so there is nothing to export",
   "先把要留的地方放回來。": "Put back the parts you want to keep first.",
@@ -3138,7 +3137,6 @@ const en: Catalog = {
   "時間軸的片段上": "a clip on the timeline",
   "從頭播放": "Play from the start",
   "放到播放線：錄音": "Place at playhead: recording",
-  "放到播放線：音效配樂": "Place at playhead: music & effects",
   "從專案移除": "Remove from project",
   "檔案還在電腦上": "The file stays on your computer",
   "媒體清單的檔案上": "a file in the media list",
@@ -3497,6 +3495,14 @@ const en: Catalog = {
   "又開始播了，再停一次": "It’s playing again. Stop it once more",
   "最常用的一顆，播放和停都是它。": "The one you’ll use most. It plays and stops.",
   "再一次": "Once more",
+  "配樂比說話小聲，所以整集平均是 {lufs}。不用再調，節目越長差得越少。": "The music is quieter than the speech, so the whole episode averages {lufs}. Nothing to adjust; the longer the episode, the smaller the difference.",
+  "說話的音量對準了（{voice} LUFS）": "Speech is on target ({voice} LUFS)",
+  "說話已經對準了，是配樂比較小聲。不用再調": "Speech is already on target; it's the music that is quieter. Nothing to adjust",
+  "錄音機的每個麥克風孔各錄成一個聲道。這份有 {n} 個，其中 {e} 個完全沒有聲音，通常是沒接麥克風。\n拿掉不會少掉任何聲音，要拿掉嗎？": "The recorder saves each mic input as its own channel. This recording has {n}, and {e} of them are completely silent, usually because no mic was plugged in.\nRemoving them won't lose any sound. Remove them?",
+  "我有字幕檔（SRT）": "I have a subtitle file (SRT)",
+  "已經有這一集的字幕檔（SRT 或 VTT）就選它，不用再辨識一次": "If you already have this episode's subtitle file (SRT or VTT), pick it and skip transcription",
+  "輸出完會傳到節目的私人資料夾：\n・剪掉的話和前後留著的十幾個字，剪了又放回來的話\n・每一刀在哪裡、怎麼剪的，AI 調接點的理由\n・集名、錄音檔的檔名、長度、輸出時間\n・章節名稱、AI 分的章節和小重點、你交代 AI 怎麼分的話\n・電腦帳號的名稱（Mac 是全名，常常就是本名）、登入名稱、電腦名稱、系統和程式版本\n錄音不會傳。裡面有被剪掉的話，不要公開\n不想傳就取消勾選，下次會記得": "After exporting, this goes to the show's private folder:\n・What you cut and a few kept words around it, and anything you cut and then put back\n・Where and how each cut was made, and why the AI adjusted a join\n・Episode name, recording file name, length, export time\n・Chapter names, the AI's chapters and key points, and what you told the AI about splitting them\n・Your computer account name (on a Mac it's the full name, often your real name), login name, computer name, system and app version\nThe recording is not sent. It contains what you cut out, so don't make it public\nUncheck it if you don't want to send it; your choice is remembered",
+  "會傳：剪掉的話、怎麼剪的、章節、帳號名稱（常是本名）、電腦名稱。不傳錄音。": "Sends: what you cut, how you cut it, chapters, account name (often your real name), computer name. Never the recording.",
 };
 
 

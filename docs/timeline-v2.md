@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-30 14:02（台北時間）
+最後更新：2027-01-02 14:49（台北時間）
 誰幫忙的：Claude Code（Claude Opus 5.6）
-修改摘要：軌道分成錄音、音效配樂兩區
+修改摘要：時間軸下面那一區改叫「音效」
 -->
 # 時間軸 v2：軌道＋片段
 
@@ -11,7 +11,7 @@
 ## 資料（`src/tracks/model.ts`）
 
 - `Timeline { autoJoin, tracks[] }`，每個媒體一份，跟標記、效果共用同一份復原紀錄。
-- `Track { id, kind: "main" | "voice" | "audio", name?, muted?, locked?, duck?, gainDb?, clips[] }`；`tracks[0]` 一定是主軌，接著是其他錄音軌（voice），最後是音效配樂（audio）；讀檔時照這個順序排好（`sanitize`）。
+- `Track { id, kind: "main" | "voice" | "audio", name?, muted?, locked?, duck?, gainDb?, clips[] }`；`tracks[0]` 一定是主軌，接著是其他錄音軌（voice），最後是音效（audio）；讀檔時照這個順序排好（`sanitize`）。
 - `Clip { id, mediaId, inMs, outMs, startMs, gainDb?, fadeInMs?, fadeOutMs?, muted?, join? }`。
 - **時間一律是整數毫秒**。48 kHz 下 1 毫秒剛好 48 個 frame，前端、播放引擎、Rust 三邊不會有進位差。
 - 每次修改後都過一次 `tidy`：依起點排序、去掉太短的、同一時間最多兩段重疊、淡化不超過片段長度、自動接合時主軌沒有空隙。
@@ -26,8 +26,8 @@
 
 - 自動接合（主軌）：開 = 前後相連，刪除與搬走會補上，拖曳是換順序；關 = 放哪裡就在哪裡，刪掉留空白。
 - 其他軌一律自由擺放。
-- 兩區（`src/tracks/zones.ts`）：main 和 voice 是「錄音」，audio 是「音效配樂」。片段換區時 `moveClips` 會照那一區的樣子換音量和淡化，自己調過的不動；新增軌道、換順序都只在自己那一區。錄音區任何沒靜音的片段都算「有人說話」，配樂會讓開（`engine/input.ts`）。
-- 分區之前的程式打開有錄音軌的專案：內容和位置都在，錄音軌會變成一般音軌；用舊版存檔之後，再回新版那一條就在音效配樂區。
+- 兩區（`src/tracks/zones.ts`）：main 和 voice 是「錄音」，audio 是「音效」。片段換區時 `moveClips` 會照那一區的樣子換音量和淡化，自己調過的不動；新增軌道、換順序都只在自己那一區。錄音區任何沒靜音的片段都算「有人說話」，配樂會讓開（`engine/input.ts`）。
+- 分區之前的程式打開有錄音軌的專案：內容和位置都在，錄音軌會變成一般音軌；用舊版存檔之後，再回新版那一條就在音效區。
 - 同一軌部分重疊 = 重疊的地方交叉淡化。整段蓋在別的片段裡 = 蓋掉那一段（原本那段切成前後兩塊）。
 - 前後相連但來源不連續 = 不自動加交叉淡化，只各往外借 10 毫秒（聽不出來，只是不要「喀」一聲），總長不變。要交叉淡化自己加：點一下接點（選起來，`useTimeline.seam` 記後面那一段）再按 `T` 或工具列的交叉淡化鈕、把那顆鈕拖到接點上（`timeline/xfadeDrag.ts` 傳話，`geometry.joinNear` 找最近放得上去的接點）、播放線停在接點旁邊按 `T`，或在接點按右鍵（一開始 0.2 秒）；記在後面那一段的 `xfade`（連同當時接在來源的哪裡，接點之後動過就不算數）。加上去的在接點上有記號：點一下選起來、Delete 拿掉、抓兩邊拉長短。
 - 分軌拆開來修（`U`，`useTimeline.unlinked`，不存進專案）：開著時在主錄音片段的其中一條上拖，選的是 `useTimeline.lane`（哪一條、哪條軌、成品時間的一段；`geometry.laneAt` 判斷滑鼠在第幾條）。這種選取**不算在 `activeRange()` 裡**，只有認得它的指令會動（`guards.needsAnyPick`：Delete、Esc；另外 R、C、Alt+/、Z）。改的東西記成 `Stem.patches`（錄音時間的區段：靜音或加減 dB，`stems/model.ts`），`engine/mix.ts` 把它寫進那一條的音量曲線，播放與輸出吃同一份，不動 Rust。

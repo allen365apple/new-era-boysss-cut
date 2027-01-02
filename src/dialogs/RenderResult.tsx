@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 14:44（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：總音量是手動、沒到目標時直接寫出來
+// 修改摘要：音量的解釋可以帶數字
 import { useEffect, useState } from "react";
 import { Captions, ChevronDown, ChevronRight, CircleCheck, Folder } from "lucide-react";
 import { api } from "../api";
@@ -55,7 +55,7 @@ export default function RenderResult({ path, outMs, stems, srt, loud, notes }: {
                 <Icon icon={why ? ChevronDown : ChevronRight} size={12} />
                 {t(loud.title, loud.vars)}
               </button>
-              {why && <p className="pl-4 leading-5 text-fg/60">{t(loud.detail)}</p>}
+              {why && <p className="pl-4 leading-5 text-fg/60">{t(loud.detail, loud.vars)}</p>}
             </>
           ) : (
             <div className="text-center text-fg/50">{t(loud.title, loud.vars)}</div>

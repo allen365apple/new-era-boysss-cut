@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：AI 加的交叉淡化不算使用者的第一次，不跳說明
+// 修改摘要：時間軸下面那一區改叫「音效」
 // 時間軸上做得到的事，做成 AI 能用的工具。都走使用者自己按的時候同一批函式，每個工具一筆復原。
 // 不動使用者的選取：他可能正在選別的東西。
 import { placeBed } from "../analysis/bedPlacement";
@@ -59,10 +59,10 @@ export function change(mediaId: string, label: string, fn: (tl: Timeline) => Tim
 }
 
 /** 軌道屬於哪一區，寫給 AI 看的。 */
-const zoneName = (x: Track): string => (x.kind === "main" ? "主軌，錄音區" : x.kind === "voice" ? "錄音區" : "音效配樂區");
+const zoneName = (x: Track): string => (x.kind === "main" ? "主軌，錄音區" : x.kind === "voice" ? "錄音區" : "音效區");
 function zoneIn(v: unknown): Zone | undefined {
   if (!given(v)) return undefined;
-  if (v !== "voice" && v !== "audio") throw new ToolError("zone 要是 voice（錄音）或 audio（音效配樂）。");
+  if (v !== "voice" && v !== "audio") throw new ToolError("zone 要是 voice（錄音）或 audio（音效，配樂也放這裡）。");
   return v;
 }
 
@@ -403,7 +403,7 @@ function timelineOption(mediaId: string, args: Args): ToolOut {
       made = r.id;
       return given(args.name) ? ops.setTrack(r.tl, r.id, { name: text(args.name, 40) }) : r.tl;
     }, "沒有變化。", false);
-    return { edit: true, label: tr("多開一條音軌"), text: `在${zone === "voice" ? "錄音" : "音效配樂"}區多了一條，是第 ${now.tl.tracks.findIndex((x) => x.id === made) + 1} 條。` };
+    return { edit: true, label: tr("多開一條音軌"), text: `在${zone === "voice" ? "錄音" : "音效"}區多了一條，是第 ${now.tl.tracks.findIndex((x) => x.id === made) + 1} 條。` };
   }
   if (act === "remove_empty_tracks") {
     change(mediaId, "刪除空的音軌", ops.removeEmptyTracks, "沒有空的音軌。", false);
@@ -563,7 +563,7 @@ const DB = { type: "number" } as const;
 export const EDIT_TOOLS: ToolSpec[] = [
   {
     name: "get_timeline",
-    description: "看時間軸：每條軌道（屬於錄音區還是音效配樂區、音量、靜音、鎖）、上面的片段（id、成品起訖、音量、淡化）、加過的效果、分軌麥克風、專案裡其他音檔。片段很多時給 start、end 只看一段。",
+    description: "看時間軸：每條軌道（屬於錄音區還是音效區（配樂也在這裡）、音量、靜音、鎖）、上面的片段（id、成品起訖、音量、淡化）、加過的效果、分軌麥克風、專案裡其他音檔。片段很多時給 start、end 只看一段。",
     inputSchema: S({ start: AT, end: AT }),
     run: (id, args) => ({ label: tr("看時間軸"), text: timelineText(id, args) }),
   },
@@ -601,7 +601,7 @@ export const EDIT_TOOLS: ToolSpec[] = [
   },
   {
     name: "timeline_option",
-    description: "整條時間軸的動作：auto_join_on／auto_join_off（剪掉後要不要自動補上）、close_gaps（收掉主軌空白；給 at 就只收那一處，track 是第幾條軌）、add_track（可以給 name；zone 給 voice 是加錄音軌，不給是音效配樂軌）、remove_empty_tracks。",
+    description: "整條時間軸的動作：auto_join_on／auto_join_off（剪掉後要不要自動補上）、close_gaps（收掉主軌空白；給 at 就只收那一處，track 是第幾條軌）、add_track（可以給 name；zone 給 voice 是加錄音軌，不給是音效軌（放配樂也用這種））、remove_empty_tracks。",
     inputSchema: S({ action: { type: "string", enum: ["auto_join_on", "auto_join_off", "close_gaps", "add_track", "remove_empty_tracks"] }, name: { type: "string" }, zone: ZONE, at: AT, track: NUM }, ["action"]),
     run: timelineOption,
   },

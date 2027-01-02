@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錯誤訊息的紅字讀得清楚
+// 修改摘要：時間軸下面那一區改叫「音效」
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeftToLine, ArrowRightToLine, AudioLines, Check, ListX, Mic, Music, Play, Plus, ScanText, Trash, TriangleAlert, X } from "lucide-react";
@@ -99,7 +99,7 @@ export default function Sidebar() {
                   { label: t("接在主要錄音後面"), icon: ArrowRightToLine, onClick: () => void A.joinMedia(m.id, "after") },
                   { label: t("接在主要錄音前面"), icon: ArrowLeftToLine, onClick: () => void A.joinMedia(m.id, "before") },
                   { label: t("放到播放線：錄音"), icon: Mic, onClick: () => void A.addTo("voice", [m.path]) },
-                  { label: t("放到播放線：音效配樂"), icon: Music, onClick: () => void A.addTo("audio", [m.path]) },
+                  { label: t("放到播放線：音效"), icon: Music, onClick: () => void A.addTo("audio", [m.path]) },
                 ]
               : []),
           ]),
@@ -190,7 +190,7 @@ export default function Sidebar() {
                 }}
                 onDragEnd={endMediaDrag}
                 onDoubleClick={active ? playFromStart : undefined}
-                title={[m.name, m.probe?.audio && `${m.probe.audio.codec} · ${Math.round(m.probe.audio.sample_rate / 1000)}k · ${m.probe.audio.channels}ch`, active && !gone ? t("主要錄音") : t("拖到時間軸的「錄音」或「音效配樂」"), active && t("雙擊從頭播放")].filter(Boolean).join("\n")}
+                title={[m.name, m.probe?.audio && `${m.probe.audio.codec} · ${Math.round(m.probe.audio.sample_rate / 1000)}k · ${m.probe.audio.channels}ch`, active && !gone ? t("主要錄音") : t("拖到時間軸的「錄音」或「音效」"), active && t("雙擊從頭播放")].filter(Boolean).join("\n")}
                 className={`group relative flex items-center gap-2 px-3 py-2 border-b border-fg/5 ${active ? "bg-fg/8" : "hover:bg-fg/5"} ${!active || gone ? "cursor-grab active:cursor-grabbing" : ""}`}
               >
                 <span className={`shrink-0 ${active ? "text-fg" : "text-fg/50"}`}>

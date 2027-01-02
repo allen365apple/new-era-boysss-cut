@@ -1,6 +1,7 @@
-// 最後更新：2027-01-02 04:54（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：練習場裡不寫「未儲存」
+// 修改摘要：存好了一直寫著「已儲存」
+import { Check } from "lucide-react";
 import { commandLabel } from "../commands/menuModel";
 import { command, runCommand, useCommandTick } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -14,9 +15,9 @@ import { usePractice } from "../guide/flag";
 import { useProject } from "../store/project";
 import Icon from "../ui/Icon";
 import { Input } from "../ui/Input";
-import { isDraftPath } from "../web/session";
 import MenuBar from "./MenuBar";
 import ModelMenu from "./ModelMenu";
+import { saveState, type SaveState } from "./saveState";
 import { PANEL_OFF, PANEL_ON, PANEL_SWITCH } from "./toolbarStyle";
 import { useProbeLoop } from "./StatusBar";
 
@@ -24,6 +25,21 @@ import { useProbeLoop } from "./StatusBar";
 const LINE = <span className="mx-1 h-5 w-px shrink-0 bg-fg/10" aria-hidden />;
 
 const BOX = "relative grid h-8 w-9 shrink-0 place-items-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent/60";
+
+const SAVE_TEXT: Record<SaveState, string> = { saving: "暫存中", unsaved: "未儲存", draft: "已自動暫存", saved: "已儲存" };
+const SAVE_BOX = "col-start-1 row-start-1 flex shrink-0 items-center gap-1 whitespace-nowrap px-1.5 py-1 text-[11px]";
+
+/** 存檔狀態：沒存到前面有警示點，存好了有小勾勾。 */
+function SaveMark({ state }: { state: SaveState }) {
+  const t = useT();
+  return (
+    <>
+      {state === "unsaved" && <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
+      {state === "saved" && <Icon icon={Check} size={12} />}
+      {t(SAVE_TEXT[state])}
+    </>
+  );
+}
 
 /** 檔名去掉副檔名。 */
 const bare = (name: string) => name.replace(/\.[A-Za-z0-9]{2,5}$/, "");
@@ -34,12 +50,8 @@ export default function Toolbar() {
   useCommandTick();
   useProbeLoop();
   const practice = usePractice((s) => s.on);
-  // 練習場的片段不存檔，不用提醒
-  const dirty = useProject((s) => s.dirty) && !practice;
   const path = useProject((s) => s.path);
-  // 改完 2 秒內會自己存（installAutosave），這時候不用提醒他；存失敗、還沒有地方存的才算沒存到
-  const saving = useProject((s) => s.dirty && !!s.path && !s.saveFailed);
-  const bad = dirty && !saving;
+  const state = useProject((s) => saveState(s, practice));
   // 這一集的名字：現在開著的那個音檔
   const episode = useProject((s) => s.media.find((m) => m.id === s.activeMediaId)?.name);
   // 專案名稱：自己取過就用取的，沒有就是音檔的名字
@@ -74,8 +86,8 @@ export default function Toolbar() {
     if (!en.ok) return `${commandLabel(c)}${key}\n${t(en.why)}`;
     const what = c.id === "edit.undo" ? undo : c.id === "edit.redo" ? redo : undefined;
     if (c.id !== "file.save") return `${commandLabel(c)}${what ? `：${t(what)}` : ""}${key}`;
-    const state = saving ? t("暫存中") : dirty ? t("未儲存") : isDraftPath(path) ? t("已自動暫存") : path;
-    return `${commandLabel(c)}${key}${state ? `\n${state}` : ""}`;
+    const more = state === "saved" ? path : state && t(SAVE_TEXT[state]);
+    return `${commandLabel(c)}${key}${more ? `\n${more}` : ""}`;
   };
 
   /** 開面板的開關：樣子跟旁邊的 AI 對話那顆一樣。 */
@@ -126,7 +138,6 @@ export default function Toolbar() {
   };
 
   const save = command("file.save");
-  const state = saving ? t("暫存中") : dirty ? t("未儲存") : isDraftPath(path) ? t("已自動暫存") : "";
 
   return (
     <div data-area="top" className="flex h-11 shrink-0 items-center gap-1 border-b border-fg/10 bg-bar px-1.5">
@@ -169,13 +180,14 @@ export default function Toolbar() {
           )}
           {/* 存檔狀態會換字、會消失：位子固定留最長的那麼寬，後面的復原、重做才不會跑來跑去 */}
           <span className="grid shrink-0 items-center justify-items-start">
-            {[`● ${t("未儲存")}`, t("已自動暫存")].map((x) => (
-              <span key={x} aria-hidden className="invisible col-start-1 row-start-1 whitespace-nowrap px-1.5 text-[11px]">{x}</span>
+            {(Object.keys(SAVE_TEXT) as SaveState[]).map((x) => (
+              <span key={x} aria-hidden className={`invisible ${SAVE_BOX}`}>
+                <SaveMark state={x} />
+              </span>
             ))}
             {state && (
-              <button type="button" title={tipOf(save)} aria-label={`${state} · ${commandLabel(save)}`} data-cmd="file.save" data-testid="save-state" onClick={() => void runCommand("file.save", "toolbar")} className={`col-start-1 row-start-1 flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] transition-colors duration-150 hover:bg-fg/10 active:bg-fg/[0.14] focus-visible:outline-2 focus-visible:outline-accent/60 ${bad ? "text-warning" : "text-fg/55"}`}>
-                {bad && <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
-                {state}
+              <button type="button" title={tipOf(save)} aria-label={`${t(SAVE_TEXT[state])} · ${commandLabel(save)}`} data-cmd="file.save" data-testid="save-state" onClick={() => void runCommand("file.save", "toolbar")} className={`${SAVE_BOX} rounded-md transition-colors duration-150 hover:bg-fg/10 active:bg-fg/[0.14] focus-visible:outline-2 focus-visible:outline-accent/60 ${state === "unsaved" ? "text-warning" : "text-fg/55"}`}>
+                <SaveMark state={state} />
               </button>
             )}
           </span>

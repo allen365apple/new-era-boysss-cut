@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:40（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：K 練第二次時講清楚是又開始播了；播放那一步換掉重複的話
+// 修改摘要：輸出那一步拿掉跟按鈕重複的話
 import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -339,7 +339,7 @@ const FIRST: Lesson[] = [
       exported = false;
     },
     steps: () => [
-      { id: "export.open", title: t("剪好了，按輸出"), text: t("不急，想再剪就慢慢剪，這裡會等你。"), at: () => el('[data-cmd="file.export"]'), side: "bottom", slow: true, done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
+      { id: "export.open", title: t("剪好了，按輸出"), at: () => el('[data-cmd="file.export"]'), side: "bottom", slow: true, done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
       { id: "export.go", title: t("照預設就好"), text: t("聲音和字幕會一起存好。"), at: () => el("[data-testid=render-go]"), by: () => el("[data-testid=render-go]") ?? el("[data-testid=render-busy]"), side: "right", busy: () => (working("render") ? { title: t("正在輸出"), text: t("等一下就好。"), pct: working("render")!.pct } : null), done: () => (exported ||= !!el("[data-testid=render-open]")) },
       // 沒有逐字稿就沒有上架那顆按鈕，改指檔案在哪裡
       !el("[data-testid=render-publish]") && el("[data-testid=render-open]")
