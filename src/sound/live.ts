@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 17:43（台北時間）
+// 最後更新：2027-01-02 18:41（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：寫明為什麼等手停才量響度
+// 修改摘要：壓縮器該多用力，條件沒變就不重找；寫明為什麼等手停才量響度
 // 聲音設定 → 播放器與後端要的數字。設定變了就重量一次響度，總音量才會一直對著目標。
 import { api, errMessage, type SoundFit, type SoundJob, type SoundPlan } from "../api";
 import { levelCurve, levelPlan, type LevelPlan } from "../analysis/loudness/plan";
@@ -125,6 +125,8 @@ export function liftBase(mediaId: string, s: SoundSpec = specOf(mediaId)): LiftB
   return rest.base;
 }
 
+/** 上一次找到的用力程度：跟再往上補幾 dB 無關，拉桿拉到後半段時不用每停一次就重找。 */
+let aimed: { gains: LevelPlan["gains"]; local: LocalAnalysis; key: string; hard: Pick<Squeeze, "threshold" | "ratio"> | null } | null = null;
 /**
  * 照設定的大小聲差距，壓縮器該多用力。null = 逐段平衡自己就到了，不用壓縮器；
  * undefined = 沒有設差距、逐段平衡關著，或還沒分析完，壓縮器不要動。s 可以給還沒存進去的設定。
@@ -132,7 +134,10 @@ export function liftBase(mediaId: string, s: SoundSpec = specOf(mediaId)): LiftB
 export function aimFor(mediaId: string, s: SoundSpec = specOf(mediaId)): Pick<Squeeze, "threshold" | "ratio"> | null | undefined {
   const l = useProject.getState().leveling && s.rangeDb > 0 ? leveled(mediaId, s.rangeDb, s.rideDb) : null;
   if (!l) return undefined;
-  const hard = aimSqueeze(l.plan.units, seenBy(mediaId, l.db), l.local, s.rangeDb, s.comp, LIMITS);
+  const key = `${s.rangeDb}|${s.comp.attackMs}|${s.comp.releaseMs}|${foldOf(mediaId)}`;
+  if (aimed?.gains !== l.plan.gains || aimed.local !== l.local || aimed.key !== key)
+    aimed = { gains: l.plan.gains, local: l.local, key, hard: aimSqueeze(l.plan.units, seenBy(mediaId, l.db), l.local, s.rangeDb, s.comp, LIMITS) };
+  const { hard } = aimed;
   return hard && s.rideDb > 0 ? easeOff(hard, s.rideDb, LIMITS) : hard;
 }
 

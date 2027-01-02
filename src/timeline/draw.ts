@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 17:17（台北時間）
+// 最後更新：2027-01-02 05:25（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：分軌高度一條軌只算一次
+// 修改摘要：拖著交叉淡化的圖示時，放得上去的接點都標出來
 // 時間軸的畫面：時間尺、字幕、每條軌的片段與波形、接點、選取。只負責畫，不碰 store。
 import type { CutRange } from "../analysis/cuts";
 import { effectLabel, type AudioEffect } from "../analysis/effects";
@@ -251,9 +251,7 @@ function drawRow(g: CanvasRenderingContext2D, s: Scene, t: Track, row: Row, top:
   let last = first;
   while (last < clips.length && clips[last].startMs < toMs) last++;
   const tags: Tag[] = [];
-  // 分軌每一條在哪裡，整條軌都一樣：算一次就好
-  const bands = laneBands(row.h, s.lanes.map((ln) => ln.size));
-  for (let i = first; i < last; i++) tags.push(...drawClip(g, s, t, clips[i], top, row.h, bands, x));
+  for (let i = first; i < last; i++) tags.push(...drawClip(g, s, t, clips[i], top, row.h, x));
   for (let i = Math.max(1, first); i < Math.min(clips.length, last + 1); i++) seam(g, s, clips[i - 1], clips[i], top, row.h, x);
   // 太窄的效果：名字寫在旁邊，疊到前一個的就不寫（那條實線還在）
   let free = -Infinity;
@@ -298,7 +296,7 @@ function waveIn(g: CanvasRenderingContext2D, s: Scene, wave: Wave, c: Clip, x0: 
   }
 }
 
-function drawClip(g: CanvasRenderingContext2D, s: Scene, t: Track, c: Clip, top: number, rowH: number, bands: ReturnType<typeof laneBands>, x: (ms: number) => number): Tag[] {
+function drawClip(g: CanvasRenderingContext2D, s: Scene, t: Track, c: Clip, top: number, rowH: number, x: (ms: number) => number): Tag[] {
   const { pxPerMs, w } = s;
   const x0 = x(c.startMs);
   const x1 = x(endOf(c));
@@ -348,6 +346,7 @@ function drawClip(g: CanvasRenderingContext2D, s: Scene, t: Track, c: Clip, top:
   const lanes = bed ? [] : s.lanes;
   if (lanes.length) {
     // 分軌：同一個片段從上到下一條一條，跟左邊的名字對齊（每條多高、有沒有收起來，兩邊用同一份算法）
+    const bands = laneBands(rowH, lanes.map((ln) => ln.size));
     const paint = g.fillStyle;
     lanes.forEach((ln, i) => {
       const [by, bh] = [top + bands[i].y, bands[i].h];
