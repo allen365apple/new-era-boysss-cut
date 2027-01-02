@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:58（台北時間）
+// 最後更新：2027-01-02 15:05（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併接到一半取消、中場空出時間的測試
+// 修改摘要：接錄音時標題和小字的測試
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type MediaProbe } from "../api";
 
@@ -377,6 +377,19 @@ describe("接上的那一段還沒辨識就按上架", () => {
     await openPublish();
     expect([pick.mock.calls.length, publish.mock.calls.length]).toEqual([0, 1]);
   });
+});
+
+it("算波形的時候，標題還是說在接錄音，波形寫在小字", async () => {
+  await openPaths(["/r/REC001.wav"]);
+  const seen: unknown[] = [];
+  const spy = vi.spyOn(api, "mediaAnalyzeLocal").mockImplementation(async () => {
+    const j = useJobs.getState().jobs.find((x) => x.kind === "merge");
+    seen.push([j?.step, j?.detail]);
+    return new ArrayBuffer(0);
+  });
+  await openPaths(["/r/REC002.wav"]);
+  spy.mockRestore();
+  expect(seen[0]).toEqual(["正在接上下一段錄音", "正在畫出聲音的波形"]);
 });
 
 it("接到一半按取消：時間軸不變，這次寫的檔收掉；再接一次接得上", async () => {
