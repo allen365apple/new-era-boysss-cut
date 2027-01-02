@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:21（台北時間）
+// 最後更新：2027-01-02 15:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：Worker 的入口，把帳本放進 Durable Object
+// 修改摘要：多一個封面結帳
 import { DurableObject } from "cloudflare:workers";
 import { Ledger } from "./ledger.js";
 import { handle } from "./relay.js";
@@ -30,6 +30,9 @@ export class LedgerObject extends DurableObject {
   }
   settle(v, now) {
     return this.book.settle(v, now);
+  }
+  settleCover(v, now) {
+    return this.book.settleCover(v, now);
   }
 }
 

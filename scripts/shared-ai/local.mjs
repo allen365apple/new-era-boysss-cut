@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:39（台北時間）
+// 最後更新：2027-01-02 15:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：在自己電腦上開一個假的轉送口，測試用
+// 修改摘要：可以接本機的封面主機一起測
 //
 // 測試用：在自己電腦上開一個轉送口。規則、上限、錯誤都是真的那一份（relay.js、ledger.js），
 // 只有 Gemini 是假的，不上網、不花錢、不用金鑰。帳記在記憶體裡，關掉就沒了。
@@ -9,6 +9,8 @@
 //
 // 環境變數：MONTH_TWD、PERSON_TWD（額度小一點就看得到用完）、OFF=1（停用）、
 // FAKE=slow（慢慢寫）｜cut（寫到一半斷掉）｜429｜403｜500（Google 拒絕）、ANSWER=檔案（照檔案內容回答）。
+//
+// 封面：COVER_PORT=8766 COVER_SECRET=至少32個字，就把 /cover 轉給自己電腦上那個埠的主機程式；不設就沒有封面。
 //
 // 問話裡寫「用工具 名稱 {"參數":1}」，假的 Gemini 就會叫那支工具，收到結果後再回答。
 
@@ -62,6 +64,7 @@ async function* speak(body, mode) {
   yield `data: ${JSON.stringify({ candidates: [{ finishReason: "STOP" }], usageMetadata: { ...u, totalTokenCount: u.promptTokenCount + 1200 } })}\r\n\r\n`;
 }
 
+const real = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   const mode = process.env.FAKE ?? "";
   if (/^\d+$/.test(mode)) return new Response("{}", { status: Number(mode) });
@@ -77,6 +80,7 @@ const plain = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const env = {
   ...process.env,
   LOCAL: "1",
+  COVER: process.env.COVER_PORT && { fetch: (url, init) => real(url.replace(":8766", `:${Number(process.env.COVER_PORT)}`), init) },
   GEMINI_API_KEY: "not-a-key",
   PASS: passOf({ iterations: 100_000, salt_hex: salt.toString("hex"), hash_hex: pbkdf2Sync(word.normalize("NFC").replace(/\s+/gu, ""), salt, 100_000, 32, "sha256").toString("hex") }),
   LEDGER: { idFromName: (n) => n, get: () => new Proxy({}, { get: (_, k) => async (...a) => plain(book[k](...a)) }) },

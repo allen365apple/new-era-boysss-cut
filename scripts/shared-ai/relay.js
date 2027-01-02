@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:33（台北時間）
+// 最後更新：2027-01-02 15:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：共用 Gemini 的轉送口：只收三種文字工作，重新組過才送出去
+// 修改摘要：加三條封面的路：扣額度後轉給做封面的主機
 //
 // 「柏文的 Gemini 付費 API」的轉送口（Cloudflare Worker）。金鑰只在這裡；剪輯台拿通行碼換一張權杖，
 // 之後只帶權杖。權杖只能在這裡用，換通行碼就全部失效。
@@ -10,6 +10,7 @@
 //   POST /logout  這張權杖不要了
 //   GET  /status  這個月還剩多少
 //   POST /chat    一次文字請求，逐字回
+//   POST /cover、GET /cover?id=、GET /cover.png?id=  請主機做封面（沒接主機就沒有這三條）
 //   GET  /people  每一台這個月用了多少；POST 停用一台（只有管理的人）
 //
 // 通行碼不會送到這裡：剪輯台自己算 PBKDF2，只送結果；這裡存的是結果再雜湊一次的值，拿那個值登入不了。
@@ -50,7 +51,14 @@ const UPSTREAM_MS = 280_000;
 /** 對方按了停止：最多再等這麼久，讀到實際用量才能把多扣的退回去。 */
 const DRAIN_MS = 25_000;
 
-const STATUS = { login: 401, wrong: 403, off: 403, locked: 423, spent: 402, mine: 402, short: 402, busy: 429, big: 413, bad: 400, closed: 503, failed: 502 };
+/** 一張封面先扣這麼多（百萬分之一美元），做完照主機說的退。 */
+export const COVER_HOLD = 500_000;
+const COVER_BYTES = 4096;
+const COVER_MS = 30_000;
+/** 主機的錯誤只認這些；其他的（包括我們跟主機之間的秘密不對）一律說暫停。 */
+const COVER_SAYS = ["login", "off", "spent", "many", "busy", "bad", "text", "gone", "canva", "closed"];
+
+const STATUS = { many: 429, text: 400, gone: 404, canva: 502, login: 401, wrong: 403, off: 403, locked: 423, spent: 402, mine: 402, short: 402, busy: 429, big: 413, bad: 400, closed: 503, failed: 502 };
 
 const say = (body, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const no = (code, more = {}) => say({ error: { code, message: code, ...more } }, STATUS[code] ?? 502);
@@ -250,6 +258,60 @@ async function chat(req, env, ctx, book, token, pass, now) {
   return new Response(readable, { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } });
 }
 
+/** 主機說不行：只帶代碼和要等幾分鐘，原文不往外傳。 */
+async function refused(r) {
+  const e = (await r.json().catch(() => null))?.error;
+  const code = COVER_SAYS.includes(e?.code) ? e.code : r.status >= 500 ? "failed" : "closed";
+  return no(code, Number.isInteger(e?.minutes) && e.minutes > 0 ? { minutes: e.minutes } : {});
+}
+
+/**
+ * 封面：主機做，這裡只管權杖和錢。主機還會拿同一張權杖自己來問一次 /status。
+ * 帳的編號（job）和花費（cost）是主機跟這裡之間的事，不給對方看。
+ */
+async function cover(req, url, env, ctx, book, raw, token, pass, now) {
+  const ask = (path, more = {}) =>
+    env.COVER.fetch(`http://127.0.0.1:8766${path}`, { ...more, redirect: "manual", headers: { ...more.headers, authorization: `Bearer ${raw}`, "x-cover-secret": env.COVER_SECRET } });
+
+  if (req.method === "POST") {
+    if (Number(req.headers.get("content-length") ?? 0) > COVER_BYTES) return no("big");
+    const body = await req.arrayBuffer();
+    if (body.byteLength > COVER_BYTES) return no("big");
+    const job = await book.begin({ token, pass: pass.version, purpose: "cover", model: "cover", hold: COVER_HOLD, limits: settings(env).limits }, now);
+    if (!job.ok) return no(job.code, job.code === "spent" || job.code === "mine" ? { resets_at: nextMonth(now) / 1000 } : {});
+    const end = (state, cost) => book.settle({ id: job.id, state, cost }, Date.now());
+    let r;
+    try {
+      r = await ask("/cover", { method: "POST", body, headers: { "content-type": "application/json", "x-cover-job": String(job.id) }, signal: AbortSignal.timeout(COVER_MS) });
+    } catch {
+      // 主機收下了沒有不知道：扣的不退
+      await end("lost", null);
+      return no("failed");
+    }
+    if (r.status !== 200) {
+      await end(`http ${r.status}`, 0);
+      return refused(r);
+    }
+    const id = (await r.json().catch(() => null))?.id;
+    if (/^[0-9a-f]{32}$/.test(id)) return say({ id });
+    await end("lost", null);
+    return no("failed");
+  }
+
+  const me = await book.status({ token, pass: pass.version }, now);
+  if (!me.ok) return no(me.code);
+  const id = url.searchParams.get("id") ?? "";
+  if (!/^[0-9a-f]{32}$/.test(id)) return no("gone");
+  const picture = url.pathname === "/cover.png";
+  const r = await ask(`${url.pathname}?id=${id}`, { signal: picture ? req.signal : AbortSignal.timeout(COVER_MS) });
+  if (r.status !== 200) return refused(r);
+  // 圖直接流過去，不放進記憶體
+  if (picture) return new Response(r.body, { headers: { "content-type": "image/png", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  const v = await r.json();
+  if (/^\d{1,15}$/.test(v.job) && Number.isSafeInteger(v.cost) && v.cost >= 0) await book.settleCover({ id: Number(v.job), who: me.who, cost: v.cost, state: v.state === "done" ? "ok" : "failed" }, now);
+  return say({ state: v.state, url: v.url ?? null, why: v.why ?? null });
+}
+
 /** 管理的人：看每一台用了多少、停用一台。鑰匙不對就當沒有這個網址。 */
 async function manage(req, env, book, now) {
   const key = /^Bearer (.{32,200})$/.exec(req.headers.get("authorization") ?? "")?.[1];
@@ -266,7 +328,9 @@ async function manage(req, env, book, now) {
 export async function handle(req, env, ctx, now = Date.now()) {
   const url = new URL(req.url);
   const job = `${req.method} ${url.pathname}`;
-  if (!["GET /login", "POST /login", "POST /logout", "GET /status", "POST /chat", "GET /people", "POST /people"].includes(job)) return new Response(null, { status: 404 });
+  const covers = !!env.COVER && !!env.COVER_SECRET;
+  const making = covers && ["POST /cover", "GET /cover", "GET /cover.png"].includes(job);
+  if (!making && !["GET /login", "POST /login", "POST /logout", "GET /status", "POST /chat", "GET /people", "POST /people"].includes(job)) return new Response(null, { status: 404 });
   if (url.protocol !== "https:" && env.LOCAL !== "1") return new Response(null, { status: 404 });
   const pass = await passOf(env);
   // 全部人同一本帳
@@ -275,13 +339,14 @@ export async function handle(req, env, ctx, now = Date.now()) {
   if (!pass || !env.GEMINI_API_KEY || env.OFF === "1") return no("closed");
   if (env.LIMIT && !(await env.LIMIT.limit({ key: req.headers.get("cf-connecting-ip") ?? "" })).success) return no("busy");
   try {
-    if (job === "GET /login") return say({ salt: pass.salt, rounds: pass.rounds });
+    if (job === "GET /login") return say({ salt: pass.salt, rounds: pass.rounds, ...(covers ? { cover: true } : {}) });
     if (job === "POST /login") return await login(req, env, book, pass, now);
     const raw = /^Bearer (sg_[0-9a-f]{64})$/.exec(req.headers.get("authorization") ?? "")?.[1];
     if (!raw) return no("login");
     const token = await sha(raw);
     if (job === "POST /logout") return say(await book.logout(token));
     if (job === "POST /chat") return await chat(req, env, ctx, book, token, pass, now);
+    if (making) return await cover(req, url, env, ctx, book, raw, token, pass, now);
     const s = await book.status({ token, pass: pass.version }, now);
     if (!s.ok) return no(s.code);
     const { rate, limits } = settings(env);
@@ -296,6 +361,7 @@ export async function handle(req, env, ctx, now = Date.now()) {
       spent: left < limits.least,
       resets_at: nextMonth(now) / 1000,
       models: Object.entries(MODELS).map(([id, m]) => ({ id, name: m.name })),
+      ...(covers ? { cover: true } : {}),
     });
   } catch {
     return no("failed");

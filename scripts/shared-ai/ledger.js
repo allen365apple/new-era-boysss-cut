@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:33（台北時間）
+// 最後更新：2027-01-02 15:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：共用 Gemini 的帳本：先扣再做、每月上限、通行碼試錯鎖定
+// 修改摘要：封面另外算：不佔同時 2 件，只能結自己的封面
 //
 // 帳本。放在一個 Durable Object 裡：全部人的請求排成一列，一次只有一個在改，
 // 所以「看還剩多少」和「先扣下來」中間插不進別人，同時按也衝不過上限。
@@ -113,7 +113,7 @@ export class Ledger {
     const p = this.who(token, pass, now);
     if (p.code) return p;
     const month = monthOf(now);
-    return { ok: true, spent: this.spent(month), mine: this.spent(month, p.id) };
+    return { ok: true, who: p.id, spent: this.spent(month), mine: this.spent(month, p.id) };
   }
 
   /** 先扣 hold。扣不下去就不准做。整個方法中間沒有等待，所以不會跟別人交錯。 */
@@ -128,7 +128,9 @@ export class Ledger {
     if (mine < hold) return { code: mine < limits.least ? "mine" : "short" };
     const count = (sql, ...args) => Number(this.one(`SELECT COUNT(*) AS n FROM jobs WHERE ${sql}`, ...args).n);
     if (count("at > ? AND who = ?", now - MIN, p.id) >= limits.personMinute || count("at > ?", now - MIN) >= limits.allMinute) return { code: "busy" };
-    if (count("at > ? AND ended IS NULL AND who = ?", now - STUCK, p.id) >= limits.personOpen || count("at > ? AND ended IS NULL", now - STUCK) >= limits.allOpen) return { code: "busy" };
+    // 封面在主機排隊，一張可能十幾分鐘，不佔文字工作的位子；錢照扣，張數由主機管
+    const open = "at > ? AND ended IS NULL AND purpose != 'cover'";
+    if (purpose !== "cover" && (count(`${open} AND who = ?`, now - STUCK, p.id) >= limits.personOpen || count(open, now - STUCK) >= limits.allOpen)) return { code: "busy" };
     const r = this.one("INSERT INTO jobs (month, who, name, purpose, model, at, cost, state) VALUES (?, ?, ?, ?, ?, ?, ?, 'open') RETURNING id", month, p.id, p.name, purpose, model, now, hold);
     return { ok: true, id: Number(r.id) };
   }
@@ -136,6 +138,12 @@ export class Ledger {
   /** 做完了。cost 是 null 就是不知道用了多少：扣的不退。算在開始的那個月。同一件只結一次。 */
   settle({ id, cost, tin = null, tout = null, state }, now) {
     this.run("UPDATE jobs SET ended = ?, cost = COALESCE(?, cost), tin = ?, tout = ?, state = ? WHERE id = ? AND ended IS NULL", now, cost, tin, tout, state, id);
+    return { ok: true };
+  }
+
+  /** 封面做完了。編號是主機說的，所以再對一次：只能是這個人自己的封面。 */
+  settleCover({ id, who, cost, state }, now) {
+    this.run("UPDATE jobs SET ended = ?, cost = ?, state = ? WHERE id = ? AND who = ? AND purpose = 'cover' AND ended IS NULL", now, cost, state, id, who);
     return { ok: true };
   }
 }

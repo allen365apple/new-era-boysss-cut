@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:33（台北時間）
+// 最後更新：2027-01-02 15:22（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：共用 Gemini 轉送口的測試（假的 Gemini、假的通行碼）
+// 修改摘要：加封面三條路的測試（假主機）
 import { pbkdf2Sync } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -330,6 +330,116 @@ describe("只收剪輯台的文字工作", () => {
     const jobs = w.db.prepare("SELECT * FROM jobs").all();
     expect(JSON.stringify([jobs, w.db.prepare("SELECT * FROM people").all(), w.db.prepare("SELECT * FROM tries").all()])).not.toContain("秘密");
     expect(jobs).toMatchObject([{ month: "2026-06", name: "測試電腦", purpose: "quick", tin: 1000, tout: 500, state: "ok" }]);
+  });
+});
+
+describe("封面", () => {
+  const ID = "a".repeat(32);
+  const SECRET = "made-up-shared-secret".padEnd(40, "x");
+  /** 假的主機，記下收到什麼。 */
+  function host(say: (url: URL, init: RequestInit) => Response | Promise<Response>) {
+    const seen: { url: string; headers: Record<string, string>; body: string }[] = [];
+    const COVER = {
+      fetch: async (url: string, init: RequestInit) => {
+        seen.push({ url, headers: init.headers as never, body: init.body ? Buffer.from(init.body as ArrayBuffer).toString() : "" });
+        return say(new URL(url), init);
+      },
+    };
+    return { seen, env: { COVER, COVER_SECRET: SECRET } };
+  }
+  const words = { ref: "b".repeat(32), no: "64", episode: "第六十四話", main: "主標", sub: "副標" };
+
+  it("沒接主機：三條都是 404，也不說有封面", async () => {
+    for (const more of [{}, { COVER: { fetch: () => expect.fail("不該送出去") } }, { COVER_SECRET: SECRET }]) {
+      const w = world(more);
+      const { token } = await w.login();
+      for (const job of ["POST /cover", `GET /cover?id=${ID}`, `GET /cover.png?id=${ID}`]) expect((await w.call(job, job.startsWith("POST") ? words : undefined, { token })).status).toBe(404);
+      expect(await (await w.call("GET /login")).json()).not.toHaveProperty("cover");
+      expect(await (await w.call("GET /status", undefined, { token })).json()).not.toHaveProperty("cover");
+    }
+  });
+
+  it("先扣 US$0.5 再轉給主機，做完照實際退；帳的編號和花費不給對方看", async () => {
+    let cost: number | null = null;
+    const h = host((url, init) => Response.json(init.method === "POST" ? { id: ID } : { state: cost === null ? "working" : "done", url: null, why: null, job: "1", cost }));
+    const w = world(h.env);
+    const { token } = await w.login();
+    expect(await (await w.call("GET /login")).json()).toMatchObject({ cover: true });
+    expect(await (await w.call("GET /status", undefined, { token })).json()).toMatchObject({ cover: true });
+    expect(await (await w.call("POST /cover", words, { token })).json()).toEqual({ id: ID });
+    expect(w.spent()).toBe(500_000);
+    expect(h.seen[0]).toMatchObject({ url: "http://127.0.0.1:8766/cover", body: JSON.stringify(words), headers: { authorization: `Bearer ${token}`, "x-cover-secret": SECRET, "x-cover-job": "1" } });
+    expect(await (await w.call(`GET /cover?id=${ID}`, undefined, { token })).json()).toEqual({ state: "working", url: null, why: null });
+    expect(w.spent()).toBe(500_000);
+    cost = 123_456;
+    for (let i = 0; i < 2; i++) expect(await (await w.call(`GET /cover?id=${ID}`, undefined, { token })).json()).toEqual({ state: "done", url: null, why: null });
+    expect(w.spent()).toBe(123_456);
+    cost = 1;
+    await w.call(`GET /cover?id=${ID}`, undefined, { token });
+    expect(w.spent()).toBe(123_456);
+    expect(w.db.prepare("SELECT purpose, state FROM jobs").all()).toMatchObject([{ purpose: "cover", state: "ok" }]);
+  });
+
+  it("主機說的編號也只能結自己的封面：別人的、文字工作的都動不到", async () => {
+    let job = "1";
+    const h = host((_, init) => Response.json(init.method === "POST" ? { id: ID } : { state: "done", url: null, why: null, job, cost: 0 }));
+    const w = world(h.env);
+    const [a, b] = [await w.login(), await w.login(undefined, { device: 2 })];
+    await w.call("POST /cover", words, { token: a.token });
+    w.db.prepare("INSERT INTO jobs (month, who, name, purpose, model, at, cost, state) VALUES ('2026-06', 2, '', 'chat', 'm', ?, 70000, 'open')").run(NOW);
+    for (job of ["1", "2", "1 OR 1=1", ""]) await w.call(`GET /cover?id=${ID}`, undefined, { token: b.token });
+    expect(w.spent()).toBe(570_000);
+  });
+
+  it("主機不收就全退，原文不外傳；不確定收了沒有就不退", async () => {
+    let say = () => Promise.resolve(new Response());
+    const h = host(() => say());
+    const w = world(h.env);
+    const { token } = await w.login();
+    for (const [status, error, want] of [[429, { code: "many", minutes: 12, message: SECRET }, { code: "many", minutes: 12 }], [400, { code: "text" }, { code: "text" }], [403, { code: "no" }, { code: "closed" }], [500, SECRET, { code: "failed" }]] as const) {
+      say = async () => Response.json({ error }, { status });
+      const said = await (await w.call("POST /cover", words, { token })).text();
+      expect(said).not.toContain(SECRET);
+      expect(JSON.parse(said).error).toEqual({ message: want.code, ...want });
+      expect(w.spent()).toBe(0);
+    }
+    say = () => Promise.reject(new Error("斷"));
+    expect(await code(await w.call("POST /cover", words, { token }))).toBe("failed");
+    expect(w.spent()).toBe(500_000);
+  });
+
+  it("權杖不對、太長、編號不像編號，都不會打到主機；額度不夠也不送", async () => {
+    const h = host(() => Response.json({ id: ID }));
+    const w = world({ ...h.env, PERSON_TWD: "20" });
+    const { token } = await w.login();
+    for (const job of ["POST /cover", `GET /cover?id=${ID}`, `GET /cover.png?id=${ID}`]) expect(await code(await w.call(job, job.startsWith("POST") ? words : undefined, { token: `sg_${"0".repeat(64)}` }))).toBe("login");
+    expect(await code(await w.call("POST /cover", { ...words, main: "字".repeat(1400) }, { token }))).toBe("big");
+    for (const id of ["", "../people", `${ID}&x=1`.replace("&", "%26")]) expect(await code(await w.call(`GET /cover?id=${id}`, undefined, { token }))).toBe("gone");
+    expect(h.seen).toHaveLength(0);
+    expect((await w.call("POST /cover", words, { token })).status).toBe(200);
+    expect(await code(await w.call("POST /cover", words, { token }))).toBe("short");
+    expect(h.seen).toHaveLength(1);
+  });
+
+  it("封面不佔同時 2 件的位子，文字工作照樣能做", async () => {
+    const h = host(() => Response.json({ id: ID }));
+    const w = world(h.env);
+    const { token } = await w.login();
+    for (let i = 0; i < 3; i++) expect((await w.call("POST /cover", words, { token })).status).toBe(200);
+    expect((await w.call("POST /chat", ask(), { token })).status).toBe(200);
+  });
+
+  it("圖直接流過去，不等它整張到", async () => {
+    let more!: ReadableStreamDefaultController;
+    const h = host(() => new Response(new ReadableStream({ start: (c) => void (more = c, c.enqueue(new Uint8Array([1, 2]))) }), { headers: { "x-cover-secret": SECRET } }));
+    const w = world(h.env);
+    const { token } = await w.login();
+    const r = await w.call(`GET /cover.png?id=${ID}`, undefined, { token });
+    expect(Object.fromEntries(r.headers)).toEqual({ "content-type": "image/png", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    const reader = r.body!.getReader();
+    expect([...(await reader.read()).value!]).toEqual([1, 2]);
+    more.close();
+    expect((await reader.read()).done).toBe(true);
   });
 });
 
