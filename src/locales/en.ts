@@ -3419,7 +3419,6 @@ const en: Catalog = {
   "大家共用 NT${all}，每人最多 NT${one}，每月 1 日重算。": "NT${all} shared by everyone, NT${one} per person, resets on the 1st.",
   "快用完了，用完就會停。": "Nearly used up. It stops when it runs out.",
   "正在用這個": "In use",
-  "用這個": "Use this",
   "登出這個 API": "Sign out of this API",
   "現在不能用": "Unavailable",
   "{ai} 現在不能用": "{ai} is unavailable",
