@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:20（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：開頭、中場配樂不再提醒會蓋過人聲：自己拖進來的也認得
+// 修改摘要：輸出完的音量說明分得出是不是配樂的關係
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderOpen, TriangleAlert, Volume1, Volume2 } from "lucide-react";
 import { api, errMessage, type RenderProgress } from "../api";
@@ -36,7 +36,7 @@ import { buildRenderPlan, defaultOutPath, runRender, withSuffix, type RenderForm
 import { readSrt, rememberSrt, saveSrt, srtOf } from "../pipeline/subtitles";
 import { renderStems, stemsOf, type StemProgress } from "../pipeline/stems";
 import { fileSafe } from "../project/format";
-import { missesTarget, outlook, START } from "../sound/spec";
+import { missesTarget, outlook, START, voiceOnTarget } from "../sound/spec";
 import type { Pending } from "../takes/join";
 import { useEdits } from "../store/edits";
 import { useJobs } from "../store/jobs";
@@ -296,6 +296,12 @@ export default function RenderDialog({
     }
   };
 
+  /** 說話對準了沒。量的是整集、照平常的做法，所以只輸出一段、不壓縮，或跟輸出時開的音量對不上就不說。 */
+  const voiceNow = (gain: number | null) => {
+    const now = useSound.getState().fits[mediaId];
+    return range || preserveDynamics || gain === null || !now || Math.abs(now.gain_db - gain) > 1 ? null : voiceOnTarget(gainDb, now, target);
+  };
+
   const start = async () => {
     if (!ready || !built) return;
     setBusy(true);
@@ -329,7 +335,7 @@ export default function RenderDialog({
         stems: split?.labels.slice(1) ?? [],
         episode,
         srt: srtFile,
-        loud: loudnessNote({ outputLufs: r.output_lufs, outputTp: r.output_tp, targetLufs: target, truePeakDbtp: ceiling, manual }),
+        loud: loudnessNote({ outputLufs: r.output_lufs, outputTp: r.output_tp, targetLufs: target, truePeakDbtp: ceiling, manual, voiceLufs: voiceNow(r.gain_db) }),
       });
       // 這一集的成品：記下在哪裡、是哪一段。上架台帶人去找檔案，也只讀那一段
       if (r.out_path && episode) usePublish.getState().setOutput(mediaId, { path: r.out_path, at: new Date().toISOString(), outMs: d.outMs, ...(range ? { range } : {}) });

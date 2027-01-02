@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 14:24（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：小聲拉大每一集都能拉到 12
+// 修改摘要：說話對準了、只是配樂拉低平均時不亮橘色
 import { useRef } from "react";
 import { LOUDNESS_TARGETS } from "../../analysis/exportPresets";
 import { SILENCE_LUFS } from "../../analysis/meter";
@@ -12,7 +12,7 @@ import { useSound } from "../../store/sound";
 import { useTranscript } from "../../store/transcript";
 import { Select, Slider, Spinner, Switch } from "../../ui/index";
 import { evened, liftBase, spreadOf, targetOf, type Evened } from "../live";
-import { levelsOfLift, LIFT_RANGE, liftOf, outlook, START } from "../spec";
+import { levelsOfLift, LIFT_RANGE, liftOf, outlook, START, voiceOnTarget } from "../spec";
 import { regrab, setLift } from "../tune";
 import { NumberBox, signed, useFrame } from "./controls";
 
@@ -62,11 +62,12 @@ export default function Loudness({ mediaId }: { mediaId: string }) {
   const { lufs } = outlook(spec.gainDb, fit, target);
   const known = lufs > SILENCE_LUFS;
   const off = known ? lufs - target : 0;
+  const music = known && voiceOnTarget(spec.gainDb, fit, target) !== null;
   return (
     <div className="space-y-1.5">
       <div className="flex items-end gap-2">
         <div
-          title={`${t("整集的響度")}${known ? `\n${t("跟目標差")} ${signed(off, 1)} LU` : ""}`}
+          title={`${t("整集的響度")}${known ? `\n${t("跟目標差")} ${signed(off, 1)} LU` : ""}${music ? `\n${t("說話已經對準了，是配樂比較小聲。不用再調")}` : ""}`}
         >
           <div className="flex h-4 items-center gap-1.5 text-[11px] text-fg/55">
             {t("整體")}
@@ -75,7 +76,7 @@ export default function Loudness({ mediaId }: { mediaId: string }) {
           <div className="flex items-baseline gap-1">
             <span
               data-testid="sound-overall"
-              className={`mono text-[28px] font-semibold leading-8 tabular-nums ${!known ? "text-fg/30" : Math.abs(off) <= CLOSE ? "text-success" : off < 0 ? "text-warning" : "text-danger"}`}
+              className={`mono text-[28px] font-semibold leading-8 tabular-nums ${!known ? "text-fg/30" : music || Math.abs(off) <= CLOSE ? "text-success" : off < 0 ? "text-warning" : "text-danger"}`}
             >
               {known ? signed(lufs, 1) : "—"}
             </span>

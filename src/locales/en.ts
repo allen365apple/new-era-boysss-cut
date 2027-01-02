@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:40（台北時間）
+// 最後更新：2027-01-02 14:51（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：練習第二次的提示
+// 修改摘要：新手看不懂的幾句改白話，寫清楚會傳什麼
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3463,6 +3463,14 @@ const en: Catalog = {
   "又開始播了，再停一次": "It’s playing again. Stop it once more",
   "最常用的一顆，播放和停都是它。": "The one you’ll use most. It plays and stops.",
   "再一次": "Once more",
+  "配樂比說話小聲，所以整集平均是 {lufs}。不用再調，節目越長差得越少。": "The music is quieter than the speech, so the whole episode averages {lufs}. Nothing to adjust; the longer the episode, the smaller the difference.",
+  "說話的音量對準了（{voice} LUFS）": "Speech is on target ({voice} LUFS)",
+  "說話已經對準了，是配樂比較小聲。不用再調": "Speech is already on target; it's the music that is quieter. Nothing to adjust",
+  "錄音機的每個麥克風孔各錄成一個聲道。這份有 {n} 個，其中 {e} 個完全沒有聲音，通常是沒接麥克風。\n拿掉不會少掉任何聲音，要拿掉嗎？": "The recorder saves each mic input as its own channel. This recording has {n}, and {e} of them are completely silent, usually because no mic was plugged in.\nRemoving them won't lose any sound. Remove them?",
+  "我有字幕檔（SRT）": "I have a subtitle file (SRT)",
+  "已經有這一集的字幕檔（SRT 或 VTT）就選它，不用再辨識一次": "If you already have this episode's subtitle file (SRT or VTT), pick it and skip transcription",
+  "輸出完，傳到節目的私人資料夾；成品旁邊也留一份\n裡面有被剪掉的話，不要公開\n不想傳就取消勾選，下次會記得": "After exporting, this goes to the show's private folder; a copy is also kept next to the exported file\nIt contains what you cut out, so don't make it public\nUncheck it if you don't want to send it; your choice is remembered",
+  "會傳：剪掉的話和前後十幾個字、怎麼剪的、集名和章節、電腦的使用者名稱和電腦名稱。錄音不會傳。": "Sends: what you cut plus a few words around it, how you cut it, episode and chapter names, and your computer's user name and computer name. The recording is not sent.",
 };
 
 
