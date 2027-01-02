@@ -1,10 +1,10 @@
-// 最後更新：2027-01-02 16:18（台北時間）
+// 最後更新：2027-01-02 16:28（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：AI 自己分的章節最多 8 段
+// 修改摘要：AI 分的章節最多 8 段、每段小重點最多 3 個
 // 分析章節：把整份逐字稿交給 AI，要回大段與小重點。
 import { api, errMessage } from "../api";
 import { outputLanguageLine } from "../analysis/lang";
-import { applySections, basisOf, capParts, normalizeOutline, NOTE_MAX, OUTLINE_SCHEMA, OUTLINE_SYSTEM, outlinePrompt, saysHowMany, transcriptKey } from "../analysis/outline";
+import { applySections, basisOf, capParts, capPoints, normalizeOutline, NOTE_MAX, OUTLINE_SCHEMA, OUTLINE_SYSTEM, outlinePrompt, saysHowMany, transcriptKey } from "../analysis/outline";
 import { aiOutputLanguage, t } from "../i18n";
 import { shownChapters } from "../store/chapters";
 import { useEdits } from "../store/edits";
@@ -72,7 +72,9 @@ export async function runOutline(mediaId: string, opts: { auto?: boolean; free?:
     const made = normalizeOutline(raw, now, { basis: basisOf(sections, now) });
     if (!made) throw new Error(t("AI 沒有分出章節，再試一次"));
     // 最多 8 段，AI 沒照做就併起來。塗好的、現有章節改出來的、交代裡講了要幾段的，段數聽使用者的
-    const outline = sections.length || revise || saysHowMany(note) ? made : capParts(made, now);
+    const few = sections.length || revise || saysHowMany(note) ? made : capParts(made, now);
+    // 每段最多 3 個小重點；交代裡特別講到小重點的照他的
+    const outline = /小重點|子章節|小節/.test(note) ? few : { ...few, parts: few.parts.map((p) => ({ ...p, points: capPoints(p.points, now) })) };
     // AI 當下分的結果留一份：之後會被調整、被下一次分析蓋掉
     noteOutline(mediaId, outline, now, note);
     const store = useOutline.getState();

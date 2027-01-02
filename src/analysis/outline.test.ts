@@ -1,9 +1,9 @@
-// 最後更新：2027-01-02 16:19（台北時間）
+// 最後更新：2027-01-02 16:28（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新增：章節最多 8 段，超過就併最短的
+// 修改摘要：新增：每段小重點最多 3 個
 import { describe, expect, it } from "vitest";
 import type { Section } from "../tracks/sections";
-import { applySections, basisOf, capParts, cutRangeOf, normalizeOutline, numberedLines, outlinePrompt, PARTS_MAX, saysHowMany, sentenceBlocks, sentenceText, transcriptKey } from "./outline";
+import { applySections, basisOf, capParts, capPoints, cutRangeOf, normalizeOutline, numberedLines, outlinePrompt, PARTS_MAX, POINTS_MAX, saysHowMany, sentenceBlocks, sentenceText, transcriptKey } from "./outline";
 import type { Transcript } from "./types";
 
 /** 第 i 句：i×10 秒開始、講 8 秒（中間停 2 秒），兩個字。 */
@@ -200,5 +200,39 @@ describe("最多 8 段", () => {
   it("交代裡講了要幾段才聽他的", () => {
     for (const s of ["分成 12 段", "拆十章", "要 10 個大段"]) expect(saysHowMany(s)).toBe(true);
     for (const s of ["", "來賓叫小明", "標題輕鬆一點"]) expect(saysHowMany(s)).toBe(false);
+  });
+});
+
+describe("每段小重點最多 3 個", () => {
+  const points = (list: [number, boolean?][]) => normalizeOutline({ parts: [part(0, list.map(([f, chat]) => point(f, chat)))] }, T)!.parts[0].points;
+  const brief = (list: ReturnType<typeof points>) => list.map((x) => [x.title, x.from, x.to, x.chat]);
+
+  it("3 個以內原樣", () => {
+    const p = points([[0], [5], [9, true]]);
+    expect(capPoints(p, T)).toEqual(p);
+  });
+
+  it("多的先併相鄰同一種的，最短的先；長的閒聊留得住", () => {
+    expect(brief(capPoints(points([[0], [6], [8], [9, true], [13]]), T))).toEqual([
+      ["點0", 0, 8, false],
+      ["點9", 9, 12, true],
+      ["點13", 13, 19, false],
+    ]);
+  });
+
+  it("閒聊跟正題輪流來、非併不可：併完算正題，名字用正題的", () => {
+    const o = capPoints(points([[0], [6, true], [7], [15, true]]), T);
+    expect(o).toHaveLength(POINTS_MAX);
+    expect(brief(o)[0]).toEqual(["點0", 0, 6, false]);
+    o.slice(1).forEach((x, i) => expect(x.from).toBe(o[i].to + 1));
+    expect(o[2].to).toBe(19);
+  });
+
+  it("提示詞三種分法都說最多 3 個", () => {
+    const now = [{ title: "自介", from: 0, to: 19 }];
+    for (const p of [outlinePrompt(T), outlinePrompt(T, "", [sec("a", 0, 60)]), outlinePrompt(T, "", [], { note: "拆開", parts: now })]) {
+      expect(p).toContain("1 到 3 個小重點，最多 3 個");
+      expect(p).not.toContain("2 到 8 個小重點");
+    }
   });
 });
