@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:49（台北時間）
+// 最後更新：2027-01-02 15:02（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「音效配樂」改叫「音效」；標題列的「已儲存」
+// 修改摘要：麥克風的說明和提示
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3468,6 +3468,32 @@ const en: Catalog = {
   "又開始播了，再停一次": "It’s playing again. Stop it once more",
   "最常用的一顆，播放和停都是它。": "The one you’ll use most. It plays and stops.",
   "再一次": "Once more",
+  "說完了": "Done talking",
+  "用說的": "Speak instead",
+  "Esc 取消": "Esc to cancel",
+  "按一下開始，再按一下結束\n也可以按住說，放開結束\n說的話會變成文字放進輸入框，不會直接送出\n在這台電腦上辨識，聲音不上傳、不留檔": "Click to start, click again to finish\nOr hold to talk and release to finish\nYour words go into the input box; nothing is sent yet\nRecognized on this computer. Audio is never uploaded or saved",
+  "還剩 {n} 秒": "{n}s left",
+  "這台 Mac 沒讓瀏覽器用麥克風。到「系統設定 → 隱私權與安全性 → 麥克風」打開它，再按一次。": "This Mac isn't letting the browser use the microphone. Turn it on in System Settings → Privacy & Security → Microphone, then try again.",
+  "這台電腦沒讓瀏覽器用麥克風。到系統設定的「麥克風」打開它，再按一次。": "This computer isn't letting the browser use the microphone. Turn it on in the system's microphone settings, then try again.",
+  "麥克風沒開放。按網址列最左邊的圖示，把麥克風改成「允許」，再按一次。": "The microphone is blocked. Click the icon at the left end of the address bar, set Microphone to Allow, then try again.",
+  "還沒允許用麥克風。再按一次麥克風，跳出來的視窗選「允許」。": "The microphone hasn't been allowed yet. Press the mic again and choose Allow.",
+  "找不到麥克風。接上一支，再按一次。": "No microphone found. Connect one and try again.",
+  "麥克風打不開，可能正被別的程式用。關掉那個程式，再按一次。": "The microphone won't open. Another app may be using it. Close that app and try again.",
+  "這個瀏覽器不能錄音。請改用 Chrome。": "This browser can't record. Please use Chrome.",
+  "太短了。按一下開始說，說完再按一下；或按住說完再放開。": "Too short. Click, speak, then click again; or hold while you speak.",
+  "沒聽到聲音。看看麥克風是不是靜音，或系統設定裡選到別支。": "No sound came in. Check whether the microphone is muted, or a different one is selected in system settings.",
+  "沒聽清楚。靠近一點再說一次。": "Couldn't make that out. Move closer and say it again.",
+  "辨識失敗，再說一次試試。": "Recognition failed. Please try again.",
+  "用說的要先裝語音辨識程式，只裝一次。": "Speaking needs the speech recognizer installed first, one time only.",
+  "用說的要先下載語音辨識（程式和 {n} MB 的模型），只下載一次。": "Speaking needs a one-time download: the recognizer and a {n} MB model.",
+  "用說的要先下載語音模型（{n} MB），只下載一次。": "Speaking needs a one-time download: a {n} MB speech model.",
+  "等瀏覽器開麥克風，問的話選「允許」": "Opening the microphone. If asked, choose Allow",
+  "正在聽": "Listening",
+  "正在變成文字…": "Turning it into text…",
+  "正在裝語音辨識程式…": "Installing the speech recognizer…",
+  "正在下載語音模型 {n}%": "Downloading the speech model {n}%",
+  "好了，按麥克風開始說。": "Ready. Press the mic and speak.",
+  "取消（Esc）": "Cancel (Esc)",
 };
 
 
