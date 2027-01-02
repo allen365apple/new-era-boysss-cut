@@ -1,12 +1,12 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 14:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「波形偏一邊」改成聽得懂的話
+// 修改摘要：開頭、中場配樂不再提醒會蓋過人聲：自己拖進來的也認得
 // 輸出前的檢查：按下輸出之前就看得出來的事。只有整集是空的才擋，其他都是「可以先聽一下」，不處理也能輸出。
 import type { CutRange } from "./cuts";
 import type { QcFinding } from "./audioQc";
 import type { Params } from "../i18n";
 import { outRuns, toOut, type Derived } from "../tracks/derive";
-import { endOf } from "../tracks/model";
+import { endOf, type Clip } from "../tracks/model";
 import { formatMs } from "../time";
 
 /** 可以點去聽的一處。 */
@@ -36,19 +36,47 @@ export interface PreflightFinding {
 /** 沒展開時先列幾處。 */
 export const FIRST_SPOTS = 5;
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** 比這短的是音效，不用變小聲。 */
 const MUSIC_MS = 10_000;
 
-/** 配樂跟人聲疊在一起、那一軌又沒開「有人說話時自動變小聲」：從開始疊到的地方聽。 */
-function loudMusic(d: Derived): (Spot & { track: string })[] {
+/** 頭尾疊到講話的那一段，離音樂的頭尾差這麼一點還算頭尾。 */
+const EDGE_MS = 50;
+
+/** 放的樣子就是開頭、中場：至少一半是自己播，只有頭尾疊到講話。墊在講話下面的不是。 */
+function onItsOwn(c: Clip, said: readonly Clip[]): boolean {
+  const [from, to] = [c.startMs, endOf(c)];
+  let [talk, end, ok] = [0, -Infinity, true];
+  let open = -Infinity;
+  const close = () => {
+    if (end <= open) return;
+    talk += end - open;
+    ok &&= open <= from + EDGE_MS || end >= to - EDGE_MS;
+  };
+  for (const m of [...said].sort((a, b) => a.startMs - b.startMs)) {
+    const [a, b] = [Math.max(from, m.startMs), Math.min(to, endOf(m))];
+    if (b <= a) continue;
+    if (a > end + EDGE_MS) {
+      close();
+      open = a;
+    }
+    end = Math.max(end, b);
+  }
+  close();
+  return ok && talk * 2 <= to - from;
+}
+
+/** 配樂跟人聲疊在一起、那一軌又沒開「有人說話時自動變小聲」：從開始疊到的地方聽。show：節目的開頭、中場是哪幾個音檔。 */
+function loudMusic(d: Derived, show: ReadonlySet<string>): (Spot & { track: string })[] {
   // 不是音效配樂的軌都是錄音（可能不只一條）：錄音不用讓開，配樂疊到任何一條都算
   const said = d.tl.tracks.flatMap((x) => (x.kind === "audio" || x.muted ? [] : x.clips.filter((c) => !c.muted)));
   return d.tl.tracks.flatMap((x) =>
     x.kind !== "audio" || x.muted || x.duck
       ? []
       : x.clips.flatMap((c) => {
-          // 一鍵放的開頭、中場配樂：放的時候音量就照人聲算好了，不用再提醒
-          if (c.cue || c.mediaId === d.mediaId || c.muted || c.outMs - c.inMs < MUSIC_MS) return [];
+          // 節目的開頭、中場本來就是要跟講話接在一起的，一鍵放的、自己拖的都不提醒
+          if (c.cue || show.has(c.mediaId) || onItsOwn(c, said) || c.mediaId === d.mediaId || c.muted || c.outMs - c.inMs < MUSIC_MS) return [];
           const over = said.filter((m) => m.startMs < endOf(c) && endOf(m) > c.startMs).map((m) => Math.max(c.startMs, m.startMs));
           return over.length ? [{ ms: Math.min(...over), size: c.outMs - c.inMs, track: x.id }] : [];
         }),
@@ -56,7 +84,10 @@ function loudMusic(d: Derived): (Spot & { track: string })[] {
 }
 
 /** 該打開「有人說話時自動變小聲」的那幾軌。 */
-export const loudTracks = (d: Derived): string[] => [...new Set(loudMusic(d).map((s) => s.track))];
+export const loudTracks = (d: Derived, show: ReadonlySet<string> = NONE): string[] => [...new Set(loudMusic(d, show).map((s) => s.track))];
+
+/** 要先查是不是節目配樂的那幾個音檔。 */
+export const maybeShow = (d: Derived): string[] => [...new Set(d.tl.tracks.flatMap((x) => (x.kind === "audio" ? x.clips.filter((c) => !c.cue && c.mediaId !== d.mediaId && c.outMs - c.inMs >= MUSIC_MS).map((c) => c.mediaId) : [])))].sort();
 
 const TIP: Partial<Record<QcFinding["kind"], (v: number) => Pick<Spot, "tip" | "vars">>> = {
   clipping: (v) => ({ tip: "{n} 個波峰被切平", vars: { n: Math.round(v) } }),
@@ -93,8 +124,9 @@ export const spotMs = (d: Derived, f: QcFinding): number => (f.kind === "level_j
  * qc 是聲音體檢的全部結果；還沒分析完是 null（「沒檢查」不等於「沒問題」，所以什麼都不說）。
  * pending 是接上之後還沒辨識的那幾段（錄音上的時間）。
  * range 是只輸出的那一段（剪完之後的時間）：外面的事跟這次輸出無關，不列。
+ * show 是節目的開頭、中場是哪幾個音檔；還沒查完是 null，配樂那一項先不說。
  */
-export function preflight(d: Derived, qc: readonly QcFinding[] | null, range: CutRange | null = null, pending: readonly CutRange[] = []): PreflightFinding[] {
+export function preflight(d: Derived, qc: readonly QcFinding[] | null, range: CutRange | null = null, pending: readonly CutRange[] = [], show: ReadonlySet<string> | null = NONE): PreflightFinding[] {
   if (d.outMs <= 0) return [{ id: "empty", blocker: true, title: "整集都剪掉了，沒有東西可以輸出", detail: "先把要留的地方放回來。", spots: [] }];
 
   const inside = (list: Spot[]) => list.filter((s) => !range || (s.ms >= range.startMs && s.ms < range.endMs)).sort((a, b) => a.ms - b.ms);
@@ -105,7 +137,7 @@ export function preflight(d: Derived, qc: readonly QcFinding[] | null, range: Cu
     { id: "qc-clipping", title: "可能破音", detail: "錄音當下開太大聲，波形的頂端被切平了。聽得出來再修就好。", spots: of("clipping") },
     { id: "qc-clip-left", title: "修過還是有點破", detail: "錄音時就破了，只能減輕。聽起來很刺耳的話，剪掉那一句或重錄。", spots: of("clip_left") },
     { id: "qc-dead-air", title: "很長的空白", detail: "剪完之後還有 4 秒以上沒有聲音。刻意留的就不用管。", spots: of("dead_air") },
-    { id: "duck", title: "說話時配樂沒變小聲", detail: "配樂會一直維持原本的大小。聽起來會蓋過說話的話，打開那一軌左邊的「有人說話時自動變小聲」。", spots: inside(loudMusic(d).map(({ ms, size }) => ({ ms, size }))) },
+    { id: "duck", title: "說話時配樂沒變小聲", detail: "配樂會一直維持原本的大小。聽起來會蓋過說話的話，打開那一軌左邊的「有人說話時自動變小聲」。", spots: show ? inside(loudMusic(d, show).map(({ ms, size }) => ({ ms, size }))) : [] },
   ];
   const found = out.filter((f) => f.spots.length);
   const bare = missingWords(d, pending, range);
