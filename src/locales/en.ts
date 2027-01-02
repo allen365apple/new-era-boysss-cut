@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:06（台北時間）
+// 最後更新：2027-01-02 15:09（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併軌道按鈕、已儲存，和章節時間一致、講白話
+// 修改摘要：教學多一步「小聲拉大」，提示先講什麼時候用
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3165,7 +3165,7 @@ const en: Catalog = {
   "移動{s}": "Move {s}",
   "放到「{title}」前面": "Before “{title}”",
   "按住拖可以搬到別處": "Drag to move it",
-  "小聲拉大\n往右：說話小聲的地方拉得越大\n0＝不另外拉，只做逐段平衡\n前幾格一段一段拉齊，不夠的由壓縮器補上（會改壓縮器的設定）\n再往右，只補說話小聲的那幾個字，換氣聲和底噪不跟著拉\n實際拉了多少看下面那行（原本差多少、調完約差多少）": "Lift quiet parts\nFurther right = quiet speech is raised more\n0 = no extra lift, section leveling only\nThe first steps even out section by section; the compressor covers the rest (its settings change)\nFurther right, only the quiet words are raised; breaths and background noise are not\nThe line below shows what it actually did (the gap before, and roughly after)",
+  "小聲拉大\n小聲的地方還是太小聲，就往右拉，越右拉得越大\n0＝不另外拉，只做逐段平衡\n前幾格一段一段拉齊，不夠的由壓縮器補上（會改壓縮器的設定）\n再往右，只補說話小聲的那幾個字，換氣聲和底噪不跟著拉\n實際拉了多少看下面那行（原本差多少、調完約差多少）": "Lift quiet parts\nQuiet parts still too quiet? Drag right; further right raises them more\n0 = no extra lift, section leveling only\nThe first steps even out section by section; the compressor covers the rest (its settings change)\nFurther right, only the quiet words are raised; breaths and background noise are not\nThe line below shows what it actually did (the gap before, and roughly after)",
   "連接這台電腦的工作台": "Connect the publishing site on this computer",
   "這台電腦": "This computer",
   "正在打開上架工作台…": "Opening the publishing site…",
@@ -3266,7 +3266,6 @@ const en: Catalog = {
   "打開聲音": "Open Sound",
   "整集的音量、雜音都在這裡。": "Volume and noise for the whole episode live here.",
   "按這顆就好": "Just press this",
-  "下面那些都不用動，它聽完整集會幫你調。": "Leave the rest. It listens through and sets everything.",
   "雜音變少、每個人差不多大聲。": "Less noise, and everyone at a similar level.",
   "調好了": "All set",
   "按「處理前」「處理後」，比比看差在哪。": "Switch Before and Processed to hear the difference.",
@@ -3421,7 +3420,6 @@ const en: Catalog = {
   "正在聽每支麥克風有沒有聲音": "Checking each mic for sound",
   "正在把每支麥克風分開": "Separating each mic",
   "正在把錄音接成一個": "Joining the recordings into one",
-  "正在接上這段錄音": "Adding this recording to the end",
   "等聽寫完就接上": "Joining once transcription finishes",
   "錄音沒有放成功": "Couldn’t add the recording",
   "沒有聽寫成功": "Transcription didn’t finish",
@@ -3476,6 +3474,12 @@ const en: Catalog = {
   "已經有這一集的字幕檔（SRT 或 VTT）就選它，不用再辨識一次": "If you already have this episode's subtitle file (SRT or VTT), pick it and skip transcription",
   "輸出完會傳到節目的私人資料夾：\n・剪掉的話和前後留著的十幾個字，剪了又放回來的話\n・每一刀在哪裡、怎麼剪的，AI 調接點的理由\n・集名、錄音檔的檔名、長度、輸出時間\n・章節名稱、AI 分的章節和小重點、你交代 AI 怎麼分的話\n・電腦帳號的名稱（Mac 是全名，常常就是本名）、登入名稱、電腦名稱、系統和程式版本\n錄音不會傳。裡面有被剪掉的話，不要公開\n不想傳就取消勾選，下次會記得": "After exporting, this goes to the show's private folder:\n・What you cut and a few kept words around it, and anything you cut and then put back\n・Where and how each cut was made, and why the AI adjusted a join\n・Episode name, recording file name, length, export time\n・Chapter names, the AI's chapters and key points, and what you told the AI about splitting them\n・Your computer account name (on a Mac it's the full name, often your real name), login name, computer name, system and app version\nThe recording is not sent. It contains what you cut out, so don't make it public\nUncheck it if you don't want to send it; your choice is remembered",
   "會傳：剪掉的話、怎麼剪的、章節、帳號名稱（常是本名）、電腦名稱。不傳錄音。": "Sends: what you cut, how you cut it, chapters, account name (often your real name), computer name. Never the recording.",
+  "正在接上下一段錄音": "Adding the next recording",
+  "正在接上前一段錄音": "Adding the previous recording",
+  "下面那些先不用動，它聽完整集會幫你調。": "Leave the rest for now. It listens through and sets everything.",
+  "小聲的地方還是太小聲？": "Quiet parts still too quiet?",
+  "按 {k} 播放，把「小聲拉大」往右拉。": "Press {k} to play, then drag Lift quiet parts right.",
+  "這樣就好": "Sounds good",
 };
 
 

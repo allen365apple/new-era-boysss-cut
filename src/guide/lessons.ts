@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:51（台北時間）
+// 最後更新：2027-01-02 15:09（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：輸出那一步拿掉跟按鈕重複的話
+// 修改摘要：聲音那一課多一步：小聲的地方還是太小聲，就往右拉「小聲拉大」
 import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -304,7 +304,7 @@ const FIRST: Lesson[] = [
       {
         id: "sound.auto",
         title: t("按這顆就好"),
-        text: t("下面那些都不用動，它聽完整集會幫你調。"),
+        text: t("下面那些先不用動，它聽完整集會幫你調。"),
         at: () => el("[data-testid=sound-auto]"),
         side: "left",
         enter: () => raise("tools"),
@@ -313,6 +313,22 @@ const FIRST: Lesson[] = [
         done: () => tuned() && useSound.getState().step === null,
       },
       { id: "sound.hear", title: t("調好了"), text: t("按 {k} 播放，邊聽邊換「處理前」「處理後」。", { k: key("playback.toggle") }), at: () => byText('[data-panel="tools"]', t("處理前"))?.parentElement ?? null, side: "left", next: t("知道了"), done: () => false },
+      // 逐段平衡關著的時候拉不動，就不教這一步
+      ...(useProject.getState().leveling || !tuned()
+        ? [
+            {
+              id: "sound.lift",
+              title: t("小聲的地方還是太小聲？"),
+              text: t("按 {k} 播放，把「小聲拉大」往右拉。", { k: key("playback.toggle") }),
+              at: () => el("[data-testid=sound-range]"),
+              side: "left" as const,
+              // 停在「處理前」的話，拉了聽不出差別
+              enter: () => (raise("tools"), useSound.setState({ dry: false })),
+              next: t("這樣就好"),
+              done: () => false,
+            },
+          ]
+        : []),
     ],
   },
   {
