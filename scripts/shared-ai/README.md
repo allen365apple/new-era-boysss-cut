@@ -1,14 +1,14 @@
 <!--
-最後更新：2027-01-02 20:10（台北時間）
+最後更新：2027-01-02 21:20（台北時間）
 誰幫忙的：Claude Code（Claude Opus 5.6）
-修改摘要：已部署文字功能，寫上真的 Gemini 核對結果
+修改摘要：封面也部署了；從這裡直接部署會把封面關掉，寫清楚
 -->
 
 # 共用 Gemini 的轉送口
 
 夥伴沒有自己的 AI 訂閱時，用專案負責人的 Gemini 付費 API。金鑰只放在轉送口，不在剪輯台、安裝包、repo 或夥伴的電腦裡。
 
-**2027-01-02 已部署文字功能，封面還沒接。** 沒有設定網址時，剪輯台的選單不會出現這一項。
+**2027-01-02 已部署文字和封面。** 封面的通道編號不在 `wrangler.jsonc` 裡，直接從這裡部署會把封面關掉，要先補上（見下面「部署」）。沒有設定網址時，剪輯台的選單不會出現這一項。
 
 ## 跑在哪裡、多少錢
 
@@ -55,6 +55,7 @@ Cloudflare Worker＋一個 SQLite Durable Object（記帳、擋試錯）。
 2. `PASS`：`node pass.mjs 雜湊檔.json | npx wrangler secret put PASS`。
 3. `ADMIN`：管理用鑰匙的 SHA-256。不設就沒有管理的網址。
 4. `npx wrangler deploy`，再把網址放進 GitHub Secret `AICUT_SHARED_AI`，發版時編進去。
+5. 要有封面：設 `COVER_SECRET`（跟主機同一組），部署前在 `wrangler.jsonc` 補上 `vpc_services`（寫法在那個檔的開頭）。
 
 2027-01-02 用真的 Gemini 核對過，兩個型號都一樣：`thinkingLevel`、`parametersJsonSchema`、`responseJsonSchema` 都收；叫過工具的那一輪，`thoughtSignature` 沒帶回去會被拒收；`maxOutputTokens` 把思考算在裡面；帳本跟每次回傳的用量對得上。Google 改版之後要再核對一次。
 

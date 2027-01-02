@@ -1,7 +1,7 @@
 <!--
-最後更新：2027-01-02 05:42（台北時間）
+最後更新：2027-01-02 21:20（台北時間）
 誰幫忙的：Claude Code（Claude Opus 5.6）
-修改摘要：加上 Mac 的上架工作台怎麼裝、怎麼放進發布檔
+修改摘要：發新版的步驟加上共用付費 API 的網址要先設好
 -->
 
 # 安裝程式
@@ -38,7 +38,7 @@ irm https://github.com/allen365apple/new-era-boysss-cut/releases/latest/download
 
 ## 發新版
 
-打一個 `cut-數字` 的標籤（例如 `cut-3`）推上 GitHub，`.github/workflows/partner-release.yml` 會編出三個平台的檔案、放進一則「草稿」Release。號碼要比上一版大。發布之前：
+打一個 `cut-數字` 的標籤（例如 `cut-3`）推上 GitHub，`.github/workflows/partner-release.yml` 會編出三個平台的檔案、放進一則「草稿」Release。號碼要比上一版大。剪輯經驗的收件口（`AICUT_TEAM_NOTES`）和共用付費 API 的轉送口（`AICUT_SHARED_AI`）網址放在 GitHub Secret，少一個就會停下來不編。發布之前：
 
 1. 上架工作台的程式在另一個私人專案，由人看過檔案清單和敏感掃描，才放進草稿：`scripts/add-studio.sh cut-3 studio.tar.gz`。核對過的 sha256 寫在 `install/install.sh` 的 `STUDIO_SHA256`，對不上就放不進去、也裝不起來。
 2. Apple 晶片版是在 Intel 機器上編的，沒有在 GitHub 上開過。從草稿抓下來，在 Apple 晶片的 Mac 上裝一次、從舊版更新一次。

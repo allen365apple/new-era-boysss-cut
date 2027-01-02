@@ -1,6 +1,6 @@
-# 最後更新：2027-01-02 05:26（台北時間）
+# 最後更新：2027-01-02 21:20（台北時間）
 # 誰幫忙的：Claude Code（Claude Opus 5.6）
-# 修改摘要：Apple 晶片版改在 Intel 機器上編（GitHub 的 Apple 晶片機器常常排不到，一等 15 分鐘就整個取消）
+# 修改摘要：共用付費 API 的轉送口網址從 Secret 編進去，沒設就停
 name: partner-release
 
 # 發給夥伴的瀏覽器版。跟原本的 release.yml（桌面版安裝檔，v 開頭的標籤）分開。
@@ -34,6 +34,8 @@ env:
   AICUT_TEAM_PACK: https://raw.githubusercontent.com/allen365apple/new-era-boysss/main/docs/剪輯台上架規則包.json
   # 剪輯經驗的收件口（src-tauri/src/notes.rs、scripts/notes-inbox）。網址放 Secret，不寫在公開的檔案裡
   AICUT_TEAM_NOTES: ${{ secrets.AICUT_TEAM_NOTES }}
+  # 共用的 Gemini 付費 API 的轉送口（src-tauri/src/shared_ai.rs、scripts/shared-ai）。這裡只有網址，金鑰在轉送口
+  AICUT_SHARED_AI: ${{ secrets.AICUT_SHARED_AI }}
 
 jobs:
   mac:
@@ -82,9 +84,9 @@ jobs:
         if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: bash scripts/build-ffmpeg-mac.sh ${{ matrix.arch }} ffmpeg-out "$RUNNER_TEMP/ffmpeg-work"
 
-      # 少了這個照樣編得過，只是夥伴傳不了剪輯經驗，而且沒有任何提示
-      - name: 收件口有沒有設好
-        run: test -n "$AICUT_TEAM_NOTES"
+      # 少了這兩個照樣編得過，只是夥伴傳不了剪輯經驗、選單沒有共用的付費 API，而且沒有任何提示
+      - name: 收件口和轉送口有沒有設好
+        run: test -n "$AICUT_TEAM_NOTES" && test -n "$AICUT_SHARED_AI"
 
       - name: 主程式
         working-directory: src-tauri
@@ -171,6 +173,10 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run build
+
+      - name: 收件口和轉送口有沒有設好
+        shell: bash
+        run: test -n "$AICUT_TEAM_NOTES" && test -n "$AICUT_SHARED_AI"
 
       # 內建的 ffmpeg（LGPL，網址與 sha256 釘在 scripts/ffmpeg-manifest.json）
       - name: ffmpeg

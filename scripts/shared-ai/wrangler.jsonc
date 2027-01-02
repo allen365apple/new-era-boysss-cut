@@ -1,13 +1,13 @@
-// 最後更新：2027-01-02 15:21（台北時間）
+// 最後更新：2027-01-02 21:20（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：寫上封面主機要加的設定（還沒加）
+// 修改摘要：封面已接上；這個檔不放通道編號，直接部署會把封面關掉
 {
   // 部署前先看 README.md。機密用 npx wrangler secret put：
   //   GEMINI_API_KEY  Google 的付費金鑰
   //   PASS            通行碼的雜湊（node pass.mjs 雜湊檔.json）
   //   ADMIN           管理用鑰匙的 SHA-256；不設就沒有管理的網址
-  // 封面（一鍵做好）是另外一件，要負責人另外同意：先在 Cloudflare 建好通到主機 127.0.0.1:8766 的 VPC Service
-  // （測試版，免費；往哪台、哪個埠看那邊的設定，不看網址。通到 127.0.0.1 文件沒寫，部署時先試），
+  // 封面（一鍵做好）已經接上，但通道編號不放在這裡，所以直接從這個檔部署會把封面關掉。要留著封面，
+  // 先在 Cloudflare 建好通到主機本機的 VPC Service（測試版，免費；往哪台、哪個埠看那邊的設定，不看網址），
   // 再加 "vpc_services": [{ "binding": "COVER", "service_id": "…" }]，和機密 COVER_SECRET（跟主機同一組）。少一個就沒有封面。
   // 要馬上停掉：--var OFF:1，或直接刪掉 GEMINI_API_KEY
   "name": "cut-shared-ai",
