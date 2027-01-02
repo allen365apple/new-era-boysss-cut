@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:33（台北時間）
+// 最後更新：2027-01-02 15:02（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加上共用的 Gemini 付費 API
+// 修改摘要：合併語音模型、新手模式，和共用的 Gemini 付費 API
 mod agent;
 mod agy;
 mod ai_setup;
@@ -208,7 +208,7 @@ pub fn run() {
             ai_setup::ai_setup_cancel,
             commands::local_asr_ready,
             commands::local_asr_models,
-            commands::local_asr_check_folder,
+            commands::local_asr_find,
             commands::local_separate_detect,
             commands::local_separate_install_command,
             commands::local_separate_install,

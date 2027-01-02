@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 03:23（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：轉檔、合併、片頭片尾、字幕視窗也可以帶著先設好的選項打開
+// 修改摘要：新視窗：電腦裡的語音模型
 import { create } from "zustand";
 import type { CutRange } from "../analysis/cuts";
 import type { CaptionFormat } from "../analysis/captions";
@@ -35,7 +35,8 @@ export type DialogId =
   | "report"
   | "aiPick"
   | "glossary"
-  | "glossaryCheck";
+  | "glossaryCheck"
+  | "speechModels";
 
 // 先設好的選項（AI 助手幫忙設的）：每一樣都還可以改，最後一下還是人按。沒給的照視窗自己的預設。
 export type ConvertDraft = Partial<ConvertOptions>;

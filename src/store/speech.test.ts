@@ -1,12 +1,28 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：辨識要多久的推算，量過的優先、沒量過的標粗估
+// 修改摘要：跟著語音模型清單的新欄位改
 import { describe, expect, it } from "vitest";
 import type { SpeechModel } from "../api";
-import { HOUR_MS, waitFor, waitText } from "./speech";
+import { byAdvice, HOUR_MS, needsRoom, waitFor, waitText } from "./speech";
 
 const m = (name: string, more: Partial<SpeechModel> = {}): SpeechModel => ({ name, path: null, size_mb: 1, partial_mb: 0, known: true, ...more });
 const MIN = 60_000;
+
+describe("選單的順序", () => {
+  const rows = [m("large-v3"), m("large-v3-turbo"), m("medium"), m("small"), m("my-zh", { known: false })];
+  const names = (suggested?: string) => byAdvice({ rows, active: 0, suggested }).map((x) => x.name);
+  it("照推薦排，跟有沒有下載無關；自己的放最後", () => expect(names("large-v3-turbo")).toEqual(["large-v3-turbo", "large-v3", "small", "medium", "my-zh"]));
+  it("這台電腦建議別的，那一個在最前面", () => expect(names("small")).toEqual(["small", "large-v3-turbo", "large-v3", "medium", "my-zh"]));
+});
+
+describe("硬碟放不放得下", () => {
+  const big = m("large-v3", { size_mb: 3091 });
+  it("下載完要還有餘裕；抓到一半的只算剩下的", () => {
+    expect([3000, 3500, 3600].map((free) => needsRoom(big, free))).toEqual([3591, 3591, null]);
+    expect(needsRoom({ ...big, partial_mb: 2000 }, 1700)).toBeNull();
+  });
+  it("已經有的、問不到剩多少的，都不攔", () => expect([needsRoom({ ...big, path: "/m" }, 0), needsRoom(big, null), needsRoom(big, undefined)]).toEqual([null, null, null]));
+});
 
 describe("辨識要多久", () => {
   it("這台電腦量過就用量過的，不管用什麼跑", () => {

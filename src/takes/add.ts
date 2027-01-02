@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:41（台北時間）
+// 最後更新：2027-01-02 14:07（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：按「接下一段錄音」看不出來時，預設接在後面
+// 修改摘要：普通錄音接成一個也能取消，會真的停
 // 新加的錄音跟主要錄音是什麼關係：很確定就直接接，用猜的才問。檔案清單、拖進時間軸、右鍵都走這裡。
 import { ArrowLeftToLine, ArrowRightToLine, List, Mic, Rows3 } from "lucide-react";
 import { api, errMessage } from "../api";
@@ -184,8 +184,15 @@ export async function mergePlain(paths: readonly string[]): Promise<string> {
       return out;
     }
     const id = newJobId();
-    useJobs.getState().upsert({ id, kind: "merge", mediaId: "", step: t("接錄音"), pct: null, status: "running" });
-    await api.mergeFiles({ inputs: paths.map((path) => ({ path, gain_db: 0 })), join: "gap", join_ms: 0, channels: Math.min(2, Math.max(...probes.map((p) => p.audio?.channels ?? 1))), out_path: out }).finally(() => useJobs.getState().remove(id));
-    return out;
+    useJobs.getState().upsert({ id, kind: "merge", mediaId: "", step: t("正在把錄音接成一個"), pct: null, status: "running", cancel: () => void api.mediaCancel(id).catch(() => {}) });
+    let done = false;
+    try {
+      await api.mergeFiles({ inputs: paths.map((path) => ({ path, gain_db: 0 })), join: "gap", join_ms: 0, channels: Math.min(2, Math.max(...probes.map((p) => p.audio?.channels ?? 1))), out_path: out }, id);
+      done = true;
+      return out;
+    } finally {
+      await api.jobSettle(id, done).catch(() => {});
+      useJobs.getState().remove(id);
+    }
   }
 }
