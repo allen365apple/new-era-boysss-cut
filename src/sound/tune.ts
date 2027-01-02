@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 14:21（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：小聲拉大的後半段一起存
+// 修改摘要：寫明為什麼等手停才算壓縮器
 // 聲音面板的動作：改設定、自動調整。每一次拖曳是一筆復原。
 import { api, errMessage } from "../api";
 import { withUndoToast } from "../commands/undoToast";
@@ -34,7 +34,7 @@ export const tuneBand = (i: number, p: Partial<SoundSpec["eq"]["bands"][number]>
 
 let aiming: ReturnType<typeof setTimeout> | undefined;
 /**
- * 設「小聲拉大」：大小聲差距和再往上補多少（levelsOfLift 算好的兩個數字）。逐段平衡馬上照著算；壓縮器要把整集跑過一遍才知道該多用力，等手停下來再算。
+ * 設「小聲拉大」：大小聲差距和再往上補多少（levelsOfLift 算好的兩個數字）。逐段平衡馬上照著算；壓縮器要把整集試算十幾遍才知道該多用力（兩小時約 0.3 秒，一格畫不完），等手停下來再算。
  * 兩步是同一筆復原（中間沒有別的修改的話），所以 ⌘Z 一次回到設之前。0 = 不指定，壓縮器還原。
  */
 export function setLift({ rangeDb, rideDb }: Pick<SoundSpec, "rangeDb" | "rideDb">): void {

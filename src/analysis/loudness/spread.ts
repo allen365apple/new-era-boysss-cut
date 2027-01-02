@@ -1,23 +1,24 @@
-// 最後更新：2026-12-31 14:24（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：估壓縮器時把往上補的量也算進去；壓縮器轉到底能收到多平
+// 修改摘要：每格峰值只整理一次，估壓縮器快一倍
 // 大小聲差距：每一秒看一次「最近 3 秒多大聲」，只看有人說話的地方，取最大聲減最小聲。
 // 逐段平衡是一段一段（最長 15 秒）補的，拿它自己的那幾段來量會以為都拉齊了；
 // 這把尺比較細，一段裡面的忽大忽小也看得到 —— 那一部分要靠壓縮器。
 import type { LocalAnalysis } from "../peaks";
 import { RIDE_FROM_DB, RIDE_FULL_DB, type Ride } from "./ride";
+import { nth } from "./nth";
 import type { Unit } from "./units";
 
-const pick = (sorted: readonly number[], p: number) => sorted[Math.round((sorted.length - 1) * p)];
+const pick = (sorted: ArrayLike<number>, p: number) => sorted[Math.round((sorted.length - 1) * p)];
 
 /**
  * 最小聲和最大聲差多少（dB）。頭尾各 5% 不算：一聲咳嗽、一句氣音不該代表整集。
  * 少於兩個回 0。
  */
-export function spreadDb(lufs: readonly number[]): number {
+export function spreadDb(lufs: ArrayLike<number>): number {
   if (lufs.length < 2) return 0;
-  const s = [...lufs].sort((a, b) => a - b);
-  return pick(s, 0.95) - pick(s, 0.05);
+  const s = Float64Array.from(lufs);
+  return nth(s, 0.95) - nth(s, 0.05);
 }
 
 /** 尺上的一點：第 sec 秒往前 3 秒多大聲（LUFS），算在第幾個小段。 */
@@ -43,7 +44,7 @@ export function voiced(units: readonly Unit[], a: LocalAnalysis): Point[] {
     }
   });
   if (!all.length) return all;
-  const mid = pick(all.map((p) => p.lufs).sort((x, y) => x - y), 0.5);
+  const mid = nth(Float64Array.from(all, (p) => p.lufs), 0.5);
   return all.filter((p) => p.lufs > mid - FAR_BELOW_DB);
 }
 
@@ -80,32 +81,77 @@ const PER_DB = Math.LN10 / 10;
  */
 export const SEEN_BELOW_PEAK_DB = 5;
 
-/** 一格一格跑過留下來的小段：每一秒壓縮器看到最大多少、原本的能量、往上補再壓過之後的能量。 */
-function scan(units: readonly Unit[], gains: readonly number[], a: LocalAnalysis, c: Squeeze | null, ride: Ride | null = null) {
-  const secs = Math.ceil(a.nBuckets / a.pps) + 4;
-  const [top, was, now] = [new Float64Array(secs).fill(-120), new Float64Array(secs), new Float64Array(secs)];
-  const step = 1000 / a.pps;
-  const [attack, release] = c ? [Math.exp(-step / c.attackMs), Math.exp(-step / c.releaseMs)] : [0, 0];
-  let gr = 0;
-  const perCell = ride ? (ride.cellMs * a.pps) / 1000 : 1;
+/** 每一格的峰值（0..128，查 PEAK_DB 用）。分析檔量好就不會再變，只整理一次：估一次壓縮器要把整集跑過一遍，找它該多用力要跑二三十遍。 */
+const tops = new WeakMap<LocalAnalysis, Uint8Array>();
+function topsOf(a: LocalAnalysis): Uint8Array {
+  let t = tops.get(a);
+  if (!t) {
+    const { mins, maxs } = a;
+    t = new Uint8Array(a.nBuckets);
+    for (let i = 0; i < t.length; i++) t[i] = Math.max(Math.abs(mins[i]), Math.abs(maxs[i]));
+    tops.set(a, t);
+  }
+  return t;
+}
+
+/** 小段是哪幾格。 */
+const cellsIn = (u: Unit, a: LocalAnalysis) => [Math.max(0, Math.floor((u.startMs / 1000) * a.pps)), Math.min(a.nBuckets, Math.ceil((u.endMs / 1000) * a.pps))];
+const secondsOf = (a: LocalAnalysis) => Math.ceil(a.nBuckets / a.pps) + 4;
+
+/** 每一秒壓縮器看到最大多少（dBFS）。 */
+function loudest(units: readonly Unit[], gains: readonly number[], a: LocalAnalysis): Float64Array {
+  const peak = topsOf(a);
+  const { pps } = a;
+  const top = new Float64Array(secondsOf(a)).fill(-120);
   units.forEach((u, k) => {
-    const lo = Math.max(0, Math.floor((u.startMs / 1000) * a.pps));
-    const hi = Math.min(a.nBuckets, Math.ceil((u.endMs / 1000) * a.pps));
-    for (let i = lo; i < hi; i++) {
-      const up = ride ? ride.db[Math.min(ride.db.length - 1, Math.floor(i / perCell))] : 0;
-      const level = PEAK_DB[Math.max(Math.abs(a.mins[i]), Math.abs(a.maxs[i]))] - SEEN_BELOW_PEAK_DB + gains[k] + up;
-      const s = Math.floor(i / a.pps);
-      if (level > top[s]) top[s] = level;
-      if (!c && !ride) continue;
-      // 跟運算核心一樣：該壓多少 → 要壓更多用啟動的速度、要放開用釋放的速度
-      const want = c ? squeezeDb(level, c.threshold, c.ratio) : 0;
-      gr = want + (gr - want) * (want < gr ? attack : release);
-      const p = POWER[a.rmsU8[i]];
-      was[s] += p;
-      now[s] += p * Math.exp((gr + up) * PER_DB);
+    const [lo, hi] = cellsIn(u, a);
+    for (let i = lo; i < hi; ) {
+      const s = Math.floor(i / pps);
+      const end = Math.min(hi, Math.ceil((s + 1) * pps));
+      let most = 0;
+      for (; i < end; i++) most = Math.max(most, peak[i]);
+      top[s] = Math.max(top[s], PEAK_DB[most] - SEEN_BELOW_PEAK_DB + gains[k]);
     }
   });
-  return { top, was, now };
+  return top;
+}
+
+/** 每一秒原本的能量、往上補再壓過之後的能量。 */
+function energies(units: readonly Unit[], gains: readonly number[], a: LocalAnalysis, c: Squeeze | null, ride: Ride | null) {
+  const peak = topsOf(a);
+  const { pps, rmsU8 } = a;
+  const was = new Float64Array(secondsOf(a));
+  const now = new Float64Array(was.length);
+  const step = 1000 / pps;
+  const attack = c ? Math.exp(-step / c.attackMs) : 0;
+  const release = c ? Math.exp(-step / c.releaseMs) : 0;
+  const perCell = ride ? (ride.cellMs * pps) / 1000 : 1;
+  /** 這一小段裡，每一種峰值該壓多少。峰值只有 129 種，一小段有上千格，先算好再查。 */
+  const wants = new Float64Array(PEAK_DB.length);
+  let gr = 0;
+  for (let k = 0; k < units.length; k++) {
+    const gain = gains[k];
+    const [lo, hi] = cellsIn(units[k], a);
+    if (c && !ride) for (let v = 0; v < wants.length; v++) wants[v] = squeezeDb(PEAK_DB[v] - SEEN_BELOW_PEAK_DB + gain, c.threshold, c.ratio);
+    for (let i = lo; i < hi; ) {
+      const s = Math.floor(i / pps);
+      const end = Math.min(hi, Math.ceil((s + 1) * pps));
+      let before = was[s];
+      let after = now[s];
+      for (; i < end; i++) {
+        const up = ride ? ride.db[Math.min(ride.db.length - 1, Math.floor(i / perCell))] : 0;
+        // 跟運算核心一樣：該壓多少 → 要壓更多用啟動的速度、要放開用釋放的速度
+        const want = c && ride ? squeezeDb(PEAK_DB[peak[i]] - SEEN_BELOW_PEAK_DB + gain + up, c.threshold, c.ratio) : wants[peak[i]];
+        gr = want + (gr - want) * (want < gr ? attack : release);
+        const p = POWER[rmsU8[i]];
+        before += p;
+        after += p * Math.exp((gr + up) * PER_DB);
+      }
+      was[s] = before;
+      now[s] = after;
+    }
+  }
+  return { was, now };
 }
 
 /**
@@ -116,7 +162,9 @@ function scan(units: readonly Unit[], gains: readonly number[], a: LocalAnalysis
  * 是估的：降噪、齒音、EQ 沒算進去，一格裡面波形的起伏用 SEEN_BELOW_PEAK_DB 概括。
  */
 export function squeezed(units: readonly Unit[], gains: readonly number[], a: LocalAnalysis, c: Squeeze | null, points: readonly Point[], ride: Ride | null = null): number[] {
-  const { was, now } = scan(units, gains, a, c, ride);
+  // 沒有壓也沒有補：一點都不會變
+  if (!c && !ride) return points.map(() => 0);
+  const { was, now } = energies(units, gains, a, c, ride);
   return points.map(({ sec }) => {
     let [b, q] = [0, 0];
     for (let s = Math.max(0, sec - 3); s < sec; s++) [b, q] = [b + was[s], q + now[s]];
@@ -157,7 +205,7 @@ export function comfyRange(nowDb: number, ratioFor: (wantDb: number) => number |
 /** 小聲那一頭在壓縮器看來多大聲：臨界值從這裡開始找。level 是尺上每一點補完之後的響度。 */
 function quietEnd(units: readonly Unit[], gains: readonly number[], a: LocalAnalysis, points: readonly Point[], level: readonly number[]): number {
   // 壓縮器看的不是響度：整集「它看到的比響度高多少」的中間值，加到小聲那一頭的響度上
-  const { top } = scan(units, gains, a, null);
+  const top = loudest(units, gains, a);
   const above = points.map((p, i) => (top[Math.max(0, p.sec - 3)] + top[Math.max(0, p.sec - 2)] + top[Math.max(0, p.sec - 1)]) / 3 - level[i]).sort((x, y) => x - y);
   return pick([...level].sort((x, y) => x - y), 0.05) + pick(above, 0.5);
 }

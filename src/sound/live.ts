@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 14:24（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：小聲拉大的後半段：曲線、估差距、壓縮器都算上往上補的量
+// 修改摘要：寫明為什麼等手停才量響度
 // 聲音設定 → 播放器與後端要的數字。設定變了就重量一次響度，總音量才會一直對著目標。
 import { api, errMessage, type SoundFit, type SoundJob, type SoundPlan } from "../api";
 import { levelCurve, levelPlan, type LevelPlan } from "../analysis/loudness/plan";
@@ -205,7 +205,10 @@ let measured = "";
 const known = new Map<string, SoundFit | null>();
 const KEEP = 12;
 
-/** 等 wait 毫秒沒有再變才量。 */
+/**
+ * 等 wait 毫秒沒有再變才量。量一次後端要把整集的聲音讀過一遍，不能每改一下就重來；
+ * 中途又改了，前一次就白量了。自己這邊要算的只有幾毫秒。
+ */
 export function measureSoon(wait: number): void {
   clearTimeout(timer);
   timer = setTimeout(() => void measureNow(), wait);

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:41（台北時間）
+// 最後更新：2027-01-02 17:17（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：混音清單可以先套上還沒放開的音量
+// 修改摘要：同一個音檔只查一次
 // 混音要用的資料從 store 拿：每個音檔在哪裡、哪裡有人說話。
 import type { Region } from "./duck";
 import { mergeRegions, voiceOut } from "./duck";
@@ -41,15 +41,21 @@ export function mixInputOf(mediaId: string, d: Derived = derivedOf(mediaId), opt
   const saved = useEdits.getState().stems;
   const stems = opts.stems ? { ...saved, [mediaId]: opts.stems } : saved;
   const solo = opts.solo ? useSolo.getState().ids : {};
+  // 混音清單每個片段、每個接點都要問一次，同一個音檔只查一次
+  const found = new Map<string, ReturnType<MixInput["source"]>>();
+  const find: MixInput["source"] = (id) => {
+    const m = media.find((x) => x.id === id);
+    if (!m) return null;
+    const lanes = lanesOf(id, stems[id]);
+    const on = lanes.length ? audible(lanes, solo[id]).flatMap((l) => (media.find((x) => x.id === l.mediaId) ? [{ path: media.find((x) => x.id === l.mediaId)!.path, gainDb: l.gainDb, ...(l.patches.length ? { patches: l.patches } : {}) }] : [])) : null;
+    return { path: m.path, durationMs: m.probe?.duration_ms ?? 0, ...(on ? { lanes: on } : {}) };
+  };
   const ducked = d.tl.tracks.some((t) => t.duck && !t.muted && t.clips.length);
   return {
     mediaId,
     source: (id) => {
-      const m = media.find((x) => x.id === id);
-      if (!m) return null;
-      const lanes = lanesOf(id, stems[id]);
-      const on = lanes.length ? audible(lanes, solo[id]).flatMap((l) => (media.find((x) => x.id === l.mediaId) ? [{ path: media.find((x) => x.id === l.mediaId)!.path, gainDb: l.gainDb, ...(l.patches.length ? { patches: l.patches } : {}) }] : [])) : null;
-      return { path: m.path, durationMs: m.probe?.duration_ms ?? 0, ...(on ? { lanes: on } : {}) };
+      if (!found.has(id)) found.set(id, find(id));
+      return found.get(id)!;
     },
     ...(ducked ? { voice: mergeRegions([...(d.tl.tracks[0].muted ? [] : voiceOut(speech(mediaId), d.keeps)), ...others(d)], 0) } : {}),
   };
