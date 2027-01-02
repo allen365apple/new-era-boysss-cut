@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 17:18（台北時間）
+// 最後更新：2027-01-02 17:22（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：麥克風移到送出的左邊、選 AI 的右邊
+// 修改摘要：共用的 Gemini 換型號時，那一行只寫型號
 // AI 對話窗格：跟自己接的 AI（Claude、ChatGPT、Gemini、API 金鑰）聊這一集，也能請它動手剪。
 // 預設開在最右邊，跟其他面板一樣可以拖走或浮著。右上角的機器人就是它的開關。
 //
@@ -412,7 +412,8 @@ function Handoff({ h, pending = false }: { h: Handover; pending?: boolean }) {
   const side = (x: Handover["from"]) => (
     <span className="flex min-w-0 items-center gap-1">
       {brandOf(x.ai) && <BrandIcon id={brandOf(x.ai)!} size={11} tint className="shrink-0" />}
-      <span className="truncate">{x.by}</span>
+      {/* 共用的那份名字太長，兩個型號之間換會看不出換了什麼；標誌已經認得出是誰，只寫型號 */}
+      <span className="truncate">{(x.ai === SHARED_ID && x.by.split("・")[1]) || x.by}</span>
     </span>
   );
   return (
