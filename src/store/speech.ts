@@ -1,9 +1,10 @@
-// 最後更新：2026-12-26 07:04（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：語音模型：列出、選用、選資料夾、預估時間
+// 修改摘要：辨識要多久改由同一處推算：量過的優先，沒量過的標粗估
 // 語音辨識的模型：電腦裡有哪些、會用哪一個。
 import { create } from "zustand";
 import { api, errMessage, type SpeechModel, type SpeechModels } from "../api";
+import { t } from "../i18n";
 import { pickDirectory, toast } from "../ui";
 import { useSettings } from "./settings";
 
@@ -51,10 +52,33 @@ export function sizeText(mb: number): string {
   return mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1000).toFixed(1)} GB`;
 }
 
-/** 一小時的錄音大約要幾分鐘（Mac 的 GPU 實測；medium 是照大小估的）。 */
-const MINUTES_PER_HOUR: Record<string, number> = { small: 4, medium: 8, "large-v3-turbo": 5, "large-v3": 12 };
+/** 一小時的錄音大約要幾分鐘：在 Mac 的 GPU 上量的，只有 medium 是照大小估的。 */
+const GPU: Record<string, number> = { small: 4, medium: 8, "large-v3-turbo": 5, "large-v3": 12 };
+const ESTIMATED = "medium";
+/** 沒有能用的 GPU、只靠處理器跑：small 和 large-v3 在 Mac 的處理器上量過，再放寬成一般電腦；另外兩個照大小估。全部都是粗估。 */
+const CPU: Record<string, number> = { small: 10, medium: 40, "large-v3-turbo": 40, "large-v3": 80 };
 
-export function estimateTranscribeMs(durationMs: number, model: string | undefined): number {
-  const ms = (durationMs / 60) * (MINUTES_PER_HOUR[model ?? ""] ?? 12);
-  return Math.max(30_000, Math.ceil(ms / 30_000) * 30_000);
+export const HOUR_MS = 3_600_000;
+
+/** 要辨識多久。here = 在這台電腦上量過；measured = 同類的電腦量過；rough = 粗估。 */
+export interface Wait {
+  ms: number;
+  basis: "here" | "measured" | "rough";
+}
+
+/** 這麼長的錄音用這個模型要多久。自己的模型還沒跑過就不知道，回 null。畫面上寫的時間都從這裡來，才會一致。 */
+export function waitFor(durationMs: number, model: SpeechModel | null | undefined, device: SpeechModels["device"]): Wait | null {
+  if (!model || durationMs <= 0) return null;
+  const rate = model.pace ?? (model.known ? (device === "cpu" ? CPU : GPU)[model.name] : undefined);
+  if (!rate) return null;
+  const ms = Math.max(1, Math.ceil((durationMs / HOUR_MS) * rate)) * 60_000;
+  return { ms, basis: model.pace ? "here" : device === "apple" && model.name !== ESTIMATED ? "measured" : "rough" };
+}
+
+/** 「5 分鐘」「1 小時 10 分鐘」。 */
+export function waitText(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  const [h, m] = [Math.floor(min / 60), min % 60];
+  if (!h) return t("{n} 分鐘", { n: m });
+  return m ? t("{h} 小時 {m} 分鐘", { h, m }) : t("{h} 小時", { h });
 }

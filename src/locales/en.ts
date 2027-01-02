@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:50（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：中場配樂的說明改成後面自動往後讓
+// 修改摘要：補上語音模型選單的快慢、準度和時間
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -386,7 +386,6 @@ const en: Catalog = {
   "靜音": "Mute",
   "靜音這段": "Mute this range",
   "預聽（前後各 1 秒）": "Preview (1 s before and after)",
-  "（{dur} 音檔約需 {est}）": " (about {est} for {dur} of audio)",
   "已複製": "Copied",
   "複製失敗": "Copy failed",
   "發生未預期的錯誤": "Something went wrong",
@@ -2109,6 +2108,28 @@ const en: Catalog = {
   "安裝語音辨識（只有第一次）": "Installing speech recognition (first time only)",
   "下載模型 {done} / {total}": "Downloading model {done} / {total}",
   "在這台電腦裡": "On this computer",
+  "最準，最慢": "Most accurate, slowest",
+  "快，也準": "Fast and accurate",
+  "中等準，不算快": "Average accuracy, not so fast",
+  "最快，比較會聽錯": "Fastest, more mistakes",
+  "推薦": "Recommended",
+  "粗估": "Rough guess",
+  "這台電腦量過": "Measured here",
+  "你自己的模型": "Your own model",
+  "要先下載 {size}": "{size} to download",
+  "還要下載 {size}": "{size} left to download",
+  "約 {est}": "about {est}",
+  "跑過才知道": "Known after one run",
+  "{n} 分鐘": "{n} min",
+  "{h} 小時": "{h} hr",
+  "{h} 小時 {m} 分鐘": "{h} hr {m} min",
+  "辨識這一集（{dur}）要多久": "Time to transcribe this episode ({dur})",
+  "辨識一小時的錄音要多久": "Time to transcribe one hour of audio",
+  "（{dur} 的錄音，大約要 {est}）": " (about {est} for {dur} of audio)",
+  "（{dur} 的錄音，粗估要 {est}）": " (very roughly {est} for {dur} of audio)",
+  "時間照 Mac 的 GPU 實測推算。這台電腦跑過一次，就改用它自己的速度。": "Times are based on tests on a Mac GPU. After one run, this computer's own speed is used.",
+  "時間是粗估，還沒在這台電腦上量過。跑過一次，就改用它自己的速度。": "Times are rough guesses, not measured on this computer. After one run, its own speed is used.",
+  "這台電腦只能用處理器辨識，會慢很多。時間是粗估，跑過一次就改用它自己的速度。": "This computer has to use its processor, which is much slower. Times are rough guesses; after one run, its own speed is used.",
   "按下辨識時才下載": "Downloads when you start transcribing",
   "選擇資料夾…": "Choose folder…",
   "已經有 faster-whisper 格式的模型，直接用那個資料夾": "Already have a faster-whisper model? Use its folder",
@@ -2118,10 +2139,6 @@ const en: Catalog = {
   "第一次會先裝好語音辨識，不影響你電腦上的其他程式": "Speech recognition is installed first. Nothing else on your computer changes",
   "下載並辨識（{size}）": "Download and transcribe ({size})",
   "安裝並辨識": "Install and transcribe",
-  "最準": "Most accurate",
-  "快很多，準度接近 large-v3": "Much faster, close to large-v3",
-  "比 large 小一號": "One size below large",
-  "最快，中文比較容易聽錯": "Fastest, but mishears Chinese more often",
   "章節會重新分析。": " Chapters will be analyzed again.",
   "增益是手動調的": "The gain was set by hand",
   "想對準目標響度，就按「聲音」面板的「自動」。": "To hit the target loudness, press Auto in the Sound panel.",

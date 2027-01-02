@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:56（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併工作台改名帶回、接錄音取消的指令
+// 修改摘要：模型清單多了量過的速度、用什麼跑、建議用哪一個
 import { invoke } from "@tauri-apps/api/core";
 import type { Heard as HeardTone } from "./sound/spec";
 import type { RenderFxRegion, RenderRangeFx } from "./analysis/fx/regions";
@@ -319,6 +319,8 @@ export interface SpeechModel {
   partial_mb: number;
   /** 可以下載的那幾個之一；false = 使用者自己的。 */
   known: boolean;
+  /** 在這台電腦上量過的：一小時的錄音要辨識幾分鐘。還沒跑過是 null（舊的主程式沒有這一欄）。 */
+  pace?: number | null;
 }
 
 export interface SpeechModels {
@@ -327,6 +329,10 @@ export interface SpeechModels {
   active: number;
   /** 別的程式的模型，格式不同用不到（完整路徑）。 */
   foreign: string[];
+  /** 辨識用什麼跑：Apple 晶片的 GPU、NVIDIA 顯示卡、處理器。舊的主程式沒有這兩欄。 */
+  device?: "apple" | "nvidia" | "cpu";
+  /** 這台電腦建議用哪一個。 */
+  suggested?: string;
 }
 
 /** `local-asr` 事件：裝程式 → 下載模型 → 辨識。 */

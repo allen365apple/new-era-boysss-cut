@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:24（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：辨識時寫跑了多久、大約要多久
+// 修改摘要：辨識要多久跟模型選單用同一個數字
 import { useEffect, useRef, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { api } from "../api";
@@ -8,7 +8,7 @@ import { Button, EmptyState, Spinner } from "../ui/index";
 import { useT } from "../i18n";
 import { useJobs, type JobPhase } from "../store/jobs";
 import { useProject } from "../store/project";
-import { activeModel, estimateTranscribeMs, sizeText, useSpeech } from "../store/speech";
+import { activeModel, sizeText, useSpeech, waitFor, waitText } from "../store/speech";
 import { formatDuration } from "../time";
 import { paceText } from "./pace";
 import SpeechModelMenu from "./SpeechModelMenu";
@@ -28,6 +28,7 @@ export default function TranscriptPlaceholder({ mediaId, onAnalyze, onImport }: 
   const job = useJobs((s) => s.jobs.find((j) => j.kind === "analyze" && j.mediaId === mediaId && (j.status === "running" || j.status === "queued")));
   const cancelJob = useJobs((s) => s.cancel);
   const model = useSpeech((s) => activeModel(s.models));
+  const device = useSpeech((s) => s.models?.device);
   const ready = useSpeech((s) => s.ready);
   // 這一次有沒有經過「裝程式、下載模型」：有的話那一步從頭到尾都要看得到
   const setup = useRef<string | null>(null);
@@ -153,7 +154,8 @@ export default function TranscriptPlaceholder({ mediaId, onAnalyze, onImport }: 
   }
 
   const dur = media.probe?.duration_ms ?? 0;
-  const est = dur > 0 ? t("（{dur} 音檔約需 {est}）", { dur: formatDuration(dur), est: formatDuration(estimateTranscribeMs(dur, model?.name)) }) : "";
+  const wait = waitFor(dur, model, device);
+  const est = wait ? t(wait.basis === "rough" ? "（{dur} 的錄音，粗估要 {est}）" : "（{dur} 的錄音，大約要 {est}）", { dur: formatDuration(dur), est: waitText(wait.ms) }) : "";
   const missing = !!model && !model.path;
   return (
     <EmptyState

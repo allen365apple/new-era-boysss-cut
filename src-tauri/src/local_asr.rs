@@ -1,6 +1,6 @@
-//! 最後更新：2026-12-29 05:27（台北時間）
-//! 誰幫忙的：Claude Code（Claude Fable 5.2）
-//! 修改摘要：Windows 也用 uv 帶專用的 Python 裝語音辨識，不用先自己裝 Python
+//! 最後更新：2027-01-02 14:19（台北時間）
+//! 誰幫忙的：Claude Code（Claude Opus 5.6）
+//! 修改摘要：辨識完記下這台電腦的實際速度，下次照它估時間
 //!
 //! 本機語音辨識（faster-whisper）：不上傳、不需要金鑰。
 //!
@@ -223,6 +223,48 @@ fn parse_vram(out: &str) -> Option<u32> {
     out.lines().filter_map(|l| l.trim().parse().ok()).filter(|mb| *mb > 0).max()
 }
 
+/// 辨識會用什麼跑：Apple 晶片的 GPU、NVIDIA 顯示卡，不然就是處理器（慢很多）。
+fn device(vram_mb: Option<u32>) -> &'static str {
+    static APPLE: OnceLock<bool> = OnceLock::new();
+    let apple = || {
+        // 問硬體，不看這個程式是編給哪種晶片的
+        let out = std::process::Command::new("sysctl").args(["-n", "hw.optional.arm64"]).stdin(Stdio::null()).output().ok();
+        out.is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
+    };
+    if cfg!(target_os = "macos") {
+        return if *APPLE.get_or_init(apple) { "apple" } else { "cpu" };
+    }
+    if vram_mb.is_some() { "nvidia" } else { "cpu" }
+}
+
+// ---- 這台電腦跑多快 ----
+
+/// 每個模型在這台電腦上，一小時的錄音要辨識幾分鐘。
+type Paces = std::collections::HashMap<String, f64>;
+const PACE_FILE: &str = "speech-pace.json";
+
+/// 又跑完一次：跟之前的平均，不要因為哪一次電腦特別忙就差很多。太短的量不準，不算。
+fn learn(before: Option<f64>, spent_sec: f64, audio_sec: f64) -> Option<f64> {
+    if !(audio_sec >= 60.0 && spent_sec > 0.0 && spent_sec.is_finite()) {
+        return None;
+    }
+    let now = spent_sec / audio_sec * 60.0;
+    Some(before.filter(|b| b.is_finite() && *b > 0.0).map_or(now, |b| (b + now) / 2.0))
+}
+
+/// 記不起來也沒關係，只是下次的預估照舊。
+async fn remember_pace(app: &AppHandle, name: &str, doc: &mut serde_json::Value) {
+    let spent = doc.as_object_mut().and_then(|o| o.remove("spent_sec")).and_then(|v| v.as_f64());
+    let (Some(spent), Some(audio)) = (spent, doc.get("duration_sec").and_then(|v| v.as_f64())) else { return };
+    let mut all: Paces = crate::store::read_json(app, PACE_FILE).await.unwrap_or_default();
+    if let Some(p) = learn(all.get(name).copied(), spent, audio) {
+        all.insert(name.to_string(), p);
+        if let Err(e) = crate::store::write_json(app, PACE_FILE, &all).await {
+            eprintln!("[asr] 速度沒記起來：{e}");
+        }
+    }
+}
+
 fn models_dir(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(crate::store::app_config_dir(app)?.join("models"))
 }
@@ -245,8 +287,10 @@ fn want(s: &AppSettings, have: &[models::Found]) -> Want {
 /// 電腦裡有哪些模型、會用哪一個。
 pub async fn list_models(app: &AppHandle, s: &AppSettings) -> AppResult<models::ModelList> {
     let (p, have) = scan(app, s).await?;
-    let w = want(s, &have);
-    Ok(models::list(have, w, &p.own, models::foreign(&p)))
+    let vram = vram_mb();
+    let w = models::choose(&s.asr_model, s.asr_model_dir.as_deref().map(Path::new), &have, ram_gb(), vram);
+    let paces: Paces = crate::store::read_json(app, PACE_FILE).await.unwrap_or_default();
+    Ok(models::list(have, w, &p.own, models::foreign(&p), &paces, device(vram), models::suggested(vram)))
 }
 
 /// 沒有就下載，回傳（名字, 資料夾）。
@@ -292,7 +336,9 @@ pub async fn transcribe(job: Job<'_>, audio_path: String) -> AppResult<serde_jso
         "language": job.settings.asr_language,
         "terms": terms(&job.settings.hotwords),
     });
-    run_sidecar(&job, &py, script, vec![args.to_string()]).await
+    let mut doc = run_sidecar(&job, &py, script, vec![args.to_string()]).await?;
+    remember_pace(&job.app, &name, &mut doc).await;
+    Ok(doc)
 }
 
 /// 領域詞欄位是一行一個或用逗號、頓號隔開。
@@ -420,6 +466,21 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn the_pace_follows_what_this_computer_really_does() {
+        assert_eq!(learn(None, 300.0, 3600.0), Some(5.0));
+        // 第二次跟之前的平均
+        assert_eq!(learn(Some(5.0), 540.0, 3600.0), Some(7.0));
+        // 太短、沒有時間、之前記壞了
+        assert_eq!(learn(Some(5.0), 30.0, 20.0), None);
+        assert_eq!(learn(None, 0.0, 3600.0), None);
+        assert_eq!(learn(Some(f64::NAN), 300.0, 3600.0), Some(5.0));
+        assert!(TRANSCRIBE.contains("spent_sec"));
+        if !cfg!(target_os = "macos") {
+            assert_eq!((device(Some(8000)), device(None)), ("nvidia", "cpu"));
+        }
+    }
 
     #[test]
     fn sidecar_gives_the_fields_the_ui_reads() {
