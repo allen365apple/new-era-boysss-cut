@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 15:01（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：工作記下用哪一個語音模型
+// 修改摘要：工作可以多記一行小字：這一步裡正在忙什麼
 import { create } from "zustand";
 
 export type JobKind = "prepare" | "waveform" | "analyze" | "render" | "separate" | "verify" | "convert" | "merge" | "align" | "outline" | "join" | "stems" | "proof" | "shownotes";
@@ -14,6 +14,8 @@ export interface Job {
   mediaId: string;
   /** 目前步驟（顯示用）。 */
   step: string;
+  /** 這一步裡正在忙的小事，寫在下面的小字；標題還是講 step。 */
+  detail?: string;
   /** 0–100；null = 不確定進度。 */
   pct: number | null;
   message: string;
