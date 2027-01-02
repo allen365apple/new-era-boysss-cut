@@ -1,7 +1,7 @@
 <!--
-最後更新：2027-01-02 15:33（台北時間）
+最後更新：2027-01-02 17:14（台北時間）
 誰幫忙的：Claude Code（Claude Opus 5.6）
-修改摘要：封面：主機問 AI 也經過這裡，金鑰只放一處
+修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
 -->
 
 # 共用 Gemini 的轉送口
@@ -17,7 +17,7 @@ Cloudflare Worker＋一個 SQLite Durable Object（記帳、擋試錯）。
 - 免費方案就夠：每天 10 萬次請求；一次請求的 CPU 上限 10 毫秒，最長的逐字稿（405 KB）實測中位數不到 1 毫秒，等 Gemini 回答的時間不算。固定費用 0 元。
 - 真的超過免費上限會直接失敗，不會自動收費。要升級才是每月 5 美元起。
 - Gemini 照用量計費，每個月最多 `MONTH_TWD`（300 元），每人最多 `PERSON_TWD`（150 元），台北時間每月 1 日重算。匯率用 `USD_TWD` 固定換算。
-- 價目寫在 `relay.js` 的 `MODELS`，2027-01-02 查過。Google 改價要跟著改，不然帳會不準。
+- 只有 Gemini Helium（預設）和 Gemini Hydrogen，兩個同價。價目寫在 `relay.js` 的 `MODELS`，2027-01-02 查過。Google 改價要跟著改，不然帳會不準。
 - Google 那邊也要設每月花費上限，當第二道保險。
 
 ## 怎麼保證不超過

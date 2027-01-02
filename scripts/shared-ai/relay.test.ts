@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:33（台北時間）
+// 最後更新：2027-01-02 17:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加封面問 AI、自動結帳的測試
+// 修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
 import { pbkdf2Sync } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +60,7 @@ function gemini(say: (n: number) => Response | Promise<Response> = () => new Res
   });
   return seen;
 }
-const ask = (more: Record<string, unknown> = {}) => ({ purpose: "quick", model: "gemini-3.8-flash", contents: [{ role: "user", parts: [{ text: "你好" }] }], ...more });
+const ask = (more: Record<string, unknown> = {}) => ({ purpose: "quick", model: "gemini-helium", contents: [{ role: "user", parts: [{ text: "你好" }] }], ...more });
 
 beforeEach(() => void gemini());
 afterEach(() => vi.unstubAllGlobals());
@@ -97,6 +97,8 @@ describe("通行碼", () => {
     expect((await w.call("GET /status", undefined, { token })).status).toBe(200);
     // 一毛都沒用：整數要對得起來，不能因為換算的零頭少 1 元
     const fresh = await (await w.call("GET /status", undefined, { token })).json();
+    // 第一個是預設；名稱照 Google 官方寫的
+    expect(fresh.models).toEqual([{ id: "gemini-helium", name: "Gemini Helium" }, { id: "gemini-4-hydrogen", name: "Gemini Hydrogen" }]);
     expect(fresh.left_twd).toBe(Math.min(fresh.limit_twd, fresh.person_twd));
     expect((await w.call("POST /chat", ask(), { token })).status).toBe(200);
   });
@@ -168,17 +170,17 @@ describe("錢", () => {
     const { token } = await w.login();
     await (await w.call("POST /chat", ask(), { token })).text();
     await w.settled();
-    expect(w.spent()).toBe(costOf("gemini-3.8-flash", 1000, 500));
+    expect(w.spent()).toBe(costOf("gemini-helium", 1000, 500));
     gemini(() => new Response(sse({ candidates: [{ content: { parts: [{ text: "一半" }] } }] })));
     await (await w.call("POST /chat", ask(), { token })).text();
     await w.settled();
-    expect(w.spent()).toBeGreaterThan(costOf("gemini-3.8-flash", 1000, 500) + 8192 * 7.5);
+    expect(w.spent()).toBeGreaterThan(costOf("gemini-helium", 1000, 500) + 8192 * 7.5);
   });
 
   it("Google 拒絕的不算錢，原因不把原文帶出來；連不上、斷在中間算最貴的", async () => {
     const w = world();
     const { token } = await w.login();
-    for (const [status, want] of [[403, "closed"], [429, "busy"], [500, "failed"]] as const) {
+    for (const [status, want] of [[402, "closed"], [403, "closed"], [429, "busy"], [500, "failed"]] as const) {
       gemini(() => new Response(`${KEY} 的原文`, { status }));
       const r = await w.call("POST /chat", ask(), { token, now: NOW + status * 1000 });
       const said = await r.text();
@@ -214,7 +216,7 @@ describe("錢", () => {
     await reader.read();
     await reader.cancel();
     await w.settled();
-    expect(w.spent()).toBe(costOf("gemini-3.8-flash", 1000, 500));
+    expect(w.spent()).toBe(costOf("gemini-helium", 1000, 500));
   });
 
   it("一個人用到個人上限，別人還能用；同一台重新登入不會重算", async () => {
@@ -265,7 +267,7 @@ describe("只收剪輯台的文字工作", () => {
       safetySettings: [],
       contents: [{ role: "user", parts: [{ text: "你好", videoMetadata: {} }], extra: 1 }],
     }), { token })).text();
-    expect(seen[0].url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse");
+    expect(seen[0].url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent?alt=sse");
     expect(seen[0].headers).toEqual({ "content-type": "application/json", "x-goog-api-key": KEY });
     expect(seen[0].body).toEqual({
       contents: [{ role: "user", parts: [{ text: "你好" }] }],
@@ -292,6 +294,7 @@ describe("只收剪輯台的文字工作", () => {
 
   it.each([
     ["別的模型", { model: "gemini-4-carbon" }],
+    ["以前的模型", { model: "gemini-3.8-flash" }],
     ["別的用途", { purpose: "anything" }],
     ["原型鏈上的名字", { purpose: "constructor", model: "toString" }],
     ["圖片", { contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/png", data: "" } }] }] }],
@@ -314,7 +317,7 @@ describe("只收剪輯台的文字工作", () => {
     expect(await code(await w.call("POST /chat", ask({ system: "字".repeat(21_000) }), { token }))).toBe("big");
     expect(await code(await w.call("POST /chat", ask()))).toBe("login");
     expect(await code(await w.call("POST /chat", ask(), { token: `sg_${"0".repeat(64)}` }))).toBe("login");
-    for (const job of ["GET /", "GET /chat", "POST /v1beta/models/gemini-3.8-flash:generateContent", "GET /people"]) expect((await w.call(job, job.startsWith("POST") ? {} : undefined, { token })).status).toBe(404);
+    for (const job of ["GET /", "GET /chat", "POST /v1beta/models/gemini-helium:generateContent", "GET /people"]) expect((await w.call(job, job.startsWith("POST") ? {} : undefined, { token })).status).toBe(404);
     expect((await handle(new Request("http://ai.test/login"), w.env, {})).status).toBe(404);
     Object.assign(w.env, { OFF: "1" });
     expect(await code(await w.call("POST /chat", ask(), { token }))).toBe("closed");
@@ -362,7 +365,7 @@ describe("封面", () => {
   const jobs = (w: ReturnType<typeof world>) => w.db.prepare("SELECT id, cost, used, state FROM jobs ORDER BY id").all();
   const ai = (w: ReturnType<typeof world>, body: unknown, o: { job?: string; secret?: string; now?: number } = {}) =>
     handle(new Request("https://ai.test/cover/ai", { method: "POST", headers: { "x-cover-secret": o.secret ?? SECRET, "x-cover-job": o.job ?? "1" }, body: JSON.stringify(body) }), w.env, {}, o.now ?? NOW) as Promise<Response>;
-  const look = (more: Record<string, unknown> = {}) => ({ model: "gemini-3.8-flash", system: "規則", schema: { type: "object" }, contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: "/9j/4AAQ" } }, { text: "看圖" }] }], ...more });
+  const look = (more: Record<string, unknown> = {}) => ({ model: "gemini-helium", system: "規則", schema: { type: "object" }, contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: "/9j/4AAQ" } }, { text: "看圖" }] }], ...more });
   const answer = (u: unknown = USE) => () => Response.json({ candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: u, modelVersion: "x" });
 
   it("先扣 US$0.5 再轉給主機，做完照問 AI 花的退；帳的編號不給對方看", async () => {
@@ -381,7 +384,7 @@ describe("封面", () => {
     expect(w.spent()).toBe(500_000);
     state = "done";
     for (let i = 0; i < 2; i++) expect(await (await w.call(`GET /cover?id=${ID}`, undefined, { token })).json()).toEqual({ state: "done", url: null, why: null });
-    expect(w.spent()).toBe(costOf("gemini-3.8-flash", 1000, 500) * 2);
+    expect(w.spent()).toBe(costOf("gemini-helium", 1000, 500) * 2);
     // 結過帳就不能再問
     expect(await code(await ai(w, look()))).toBe("gone");
     expect(jobs(w)).toMatchObject([{ state: "ok" }]);
@@ -397,7 +400,7 @@ describe("封面", () => {
     await w.call("GET /status", undefined, { token, now: NOW + 119 * MIN });
     expect(w.spent()).toBe(500_000);
     await w.call("GET /status", undefined, { token, now: NOW + 121 * MIN });
-    expect(w.spent()).toBe(costOf("gemini-3.8-flash", 1000, 500));
+    expect(w.spent()).toBe(costOf("gemini-helium", 1000, 500));
     expect(jobs(w)).toMatchObject([{ state: "late" }]);
   });
 
@@ -407,7 +410,7 @@ describe("封面", () => {
     await w.call("POST /cover", words, { token: (await w.login()).token });
     const r = await ai(w, look({ tools: undefined, generationConfig: { maxOutputTokens: 9e9 }, cachedContent: "x" }));
     expect(await r.json()).toEqual({ candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: USE });
-    expect(seen[0].url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
+    expect(seen[0].url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent");
     expect(seen[0].headers["x-goog-api-key"]).toBe(KEY);
     expect(seen[0].body).toEqual({
       contents: look().contents,
@@ -449,7 +452,7 @@ describe("封面", () => {
   it("Google 拒絕的不算，原文不外傳；斷線、沒說用量就照最貴的記", async () => {
     const w = world(host(() => Response.json({ id: ID })).env);
     await w.call("POST /cover", words, { token: (await w.login()).token });
-    for (const [status, want] of [[403, "closed"], [429, "busy"], [500, "failed"]] as const) {
+    for (const [status, want] of [[402, "closed"], [403, "closed"], [429, "busy"], [500, "failed"]] as const) {
       gemini(() => new Response(`${KEY} 的原文`, { status }));
       const said = await (await ai(w, look())).text();
       expect(said).not.toContain(KEY);
@@ -535,6 +538,5 @@ describe("封面", () => {
 it("用量看最後一筆；思考沒列出來也算得到；快取的便宜算", () => {
   expect(used(sse({ usageMetadata: { promptTokenCount: 1, totalTokenCount: 1 } }) + sse({ usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 40, cachedContentTokenCount: 4 } }))).toEqual({ tin: 10, tout: 30, cached: 4 });
   expect(used(sse({ candidates: [] }))).toBeNull();
-  expect(costOf("gemini-4-hydrogen", 1_000_000, 0)).toBe(1_875_000);
-  expect(costOf("gemini-4-hydrogen", 1_000_000, 0, 1_000_000)).toBe(75_000);
+  for (const m of ["gemini-helium", "gemini-4-hydrogen"]) expect([costOf(m, 1_000_000, 0), costOf(m, 1_000_000, 0, 1_000_000), costOf(m, 0, 1_000_000)]).toEqual([1_875_000, 75_000, 7_500_000]);
 });

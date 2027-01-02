@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:39（台北時間）
+// 最後更新：2027-01-02 17:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：第一次登入不用等 Time Machine 的設定跑完
+// 修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
 //! 共用的 Gemini 付費 API。金鑰只在轉送口（`scripts/shared-ai`），這台電腦上沒有；這裡只跟轉送口講話。
 //!
 //! 轉送口的網址跟收件口一樣：寫在 `team/source.json` 的 `ai`，或編譯時寫好的 `AICUT_SHARED_AI`；都沒有就沒有這個選項。
@@ -31,7 +31,7 @@ use crate::llm::{self, LlmConfig, LlmResult, Message, Sink, StopReason, StreamEv
 use crate::store;
 
 pub const ID: &str = "shared-gemini";
-pub const DEFAULT_MODEL: &str = "gemini-3.8-flash";
+pub const DEFAULT_MODEL: &str = "gemini-helium";
 // 畫面上（`src/llm/shared.ts`）是同一份，測試會核對
 pub const NAME: &str = "柏文的 Gemini 付費 API";
 pub const HINT: &str = "這是柏文自己的 Gemini 付費 API，每個月會有一定額度。能不用就不用，能用自己的訂閱就盡量用自己的訂閱。";

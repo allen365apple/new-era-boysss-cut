@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:37（台北時間）
+// 最後更新：2027-01-02 17:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：選單多了共用的 Gemini 付費 API；用 API 金鑰時不再顯示別家的推理強度
+// 修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
 // 選單上的模型與推理強度。
 //
 // ChatGPT 與 Gemini 的清單跟著帳號走，由官方程式回報（Rust 的 `ai_models`）；
@@ -35,7 +35,7 @@ const FALLBACK: Record<string, AiModel[]> = {
     { ...all("gemini-4-neon", "Gemini Neon", ["low", "medium", "high", "xhigh"]), hears: true },
     all("gemini-4-carbon", "Gemini Carbon", ["low", "medium", "high"]),
   ],
-  [SHARED_ID]: [all(SHARED_MODEL, "Gemini 3.8 Flash", [])],
+  [SHARED_ID]: [all(SHARED_MODEL, "Gemini Helium", [])],
 };
 
 /** 同一集實測：Helium 約 40 秒、Neon 100 秒、Carbon 450 秒。 */

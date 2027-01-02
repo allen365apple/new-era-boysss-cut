@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:35（台北時間）
+// 最後更新：2027-01-02 17:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：共用 Gemini 的測試，對著自己開的假轉送口跑（假的通行碼）
+// 修改摘要：模型換成 Gemini Helium
 use super::*;
 use crate::llm::{LlmKind, ToolOutput, ToolSpec};
 use axum::extract::State;
@@ -56,7 +56,7 @@ fn home() -> (Tmp, Home) {
 }
 
 fn cfg(base: &Url) -> LlmConfig {
-    LlmConfig { kind: LlmKind::Shared, base: base.to_string(), api_key: Some("sg_x".into()), model: "gemini-3.8-flash".into() }
+    LlmConfig { kind: LlmKind::Shared, base: base.to_string(), api_key: Some("sg_x".into()), model: "gemini-helium".into() }
 }
 fn sse(v: &[Value]) -> String {
     v.iter().map(|x| format!("data: {x}\r\n\r\n")).collect()
@@ -198,7 +198,7 @@ async fn a_round_of_talk_with_tools() {
     assert_eq!((out.text.as_str(), out.stop, out.tool_calls[0].sign.as_deref(), out.tool_calls[0].id.as_str()), ("我來", StopReason::ToolUse, Some("新的記號"), "c9"));
     assert_eq!(*heard.lock(), ["我來", "用 blade_at"]);
     let (_, auth, sent) = site.seen.lock().remove(0);
-    assert_eq!((auth.as_str(), &sent["purpose"], &sent["model"], &sent["system"]), ("Bearer sg_x", &json!("chat"), &json!("gemini-3.8-flash"), &json!("規則")));
+    assert_eq!((auth.as_str(), &sent["purpose"], &sent["model"], &sent["system"]), ("Bearer sg_x", &json!("chat"), &json!("gemini-helium"), &json!("規則")));
     // 記號只還這一輪的
     let text = sent.to_string();
     assert!(text.contains("這輪的記號") && !text.contains("舊的記號"));

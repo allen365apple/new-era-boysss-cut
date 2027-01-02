@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:33（台北時間）
+// 最後更新：2027-01-02 17:14（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：主機做封面時也經過這裡問 AI，主機不用放金鑰
+// 修改摘要：共用的 Gemini 改成 Helium（預設）和 Hydrogen 兩個
 //
 // 「柏文的 Gemini 付費 API」的轉送口（Cloudflare Worker）。金鑰只在這裡；剪輯台拿通行碼換一張權杖，
 // 之後只帶權杖。權杖只能在這裡用，換通行碼就全部失效。
@@ -25,12 +25,12 @@
 import { nextMonth } from "./ledger.js";
 
 /**
- * 每 100 萬 token 的美元（2027-01-02 查證）。輸出含思考；cached 是 Google 自己快取到的那部分。
- * Gemini 4 從 2027-01-12 起，輸入會多收 25% 的快取寫入費，所以直接用 1.5 × 1.25。
+ * 專案負責人指定只給這兩個，第一個是預設。每 100 萬 token 的美元（2027-01-02 查官方價目）：輸入 1.5、輸出 7.5（含思考）、
+ * 讀快取 0.075。2027-01-12 起，寫進快取的輸入要多收 25%，又不知道寫了多少，所以輸入一律用 1.5 × 1.25 算，帳只會多不會少。
  */
 export const MODELS = {
-  "gemini-3.8-flash": { name: "Gemini 3.8 Flash", in: 1.5, cached: 0.15, out: 7.5 },
-  "gemini-4-hydrogen": { name: "Gemini 4 Hydrogen", in: 1.875, cached: 0.075, out: 7.5 },
+  "gemini-helium": { name: "Gemini Helium", in: 1.875, cached: 0.075, out: 7.5 },
+  "gemini-4-hydrogen": { name: "Gemini Hydrogen", in: 1.875, cached: 0.075, out: 7.5 },
 };
 
 /** 每種工作最多送多少（位元組）、最多回多少（token，含思考）、想多久、能不能用剪輯台的工具。 */
@@ -87,7 +87,7 @@ function settings(env) {
       all: micro(num(env.MONTH_TWD, 300)),
       person: micro(num(env.PERSON_TWD, 150)),
       // 連最省的一件都做不了，才叫用完
-      least: costOf("gemini-3.8-flash", EXTRA_TOKENS + 1_000, PURPOSES.quick.out),
+      least: Math.min(...Object.keys(MODELS).map((m) => costOf(m, EXTRA_TOKENS + 1_000, PURPOSES.quick.out))),
       personMinute: num(env.PERSON_MINUTE, 20),
       allMinute: num(env.ALL_MINUTE, 40),
       personOpen: 2,
@@ -204,8 +204,8 @@ const google = (env, model, way, body, signal) =>
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body,
   });
-/** 被拒絕或對方出錯。原文可能有金鑰的片段，不往外傳。 */
-const denied = (status) => no([401, 403, 404].includes(status) ? "closed" : status === 429 ? "busy" : "failed");
+/** 被拒絕或對方出錯（402 是 Google 那邊預付的錢用完）。原文可能有金鑰的片段，不往外傳。 */
+const denied = (status) => no([401, 402, 403, 404].includes(status) ? "closed" : status === 429 ? "busy" : "failed");
 
 async function chat(req, env, ctx, book, token, pass, now) {
   const v = await read(req, 480_000);
