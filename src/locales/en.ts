@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:09（台北時間）
+// 最後更新：2027-01-02 15:45（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：教學多一步「小聲拉大」，提示先講什麼時候用
+// 修改摘要：剪字那一課：框幾個字、聽接點、往前往後挪
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3309,10 +3309,8 @@ const en: Catalog = {
   "亂掉也不怕": "Messy? No problem",
   "☰ → 檢視 →「版面回到預設」，隨時可以還原。": "☰ → View → Reset layout puts it all back.",
   "用字剪": "Edit by text",
-  "在字上面拖，選一句": "Drag across the text to select a line",
   "跟在文件裡選字一樣。": "Just like selecting text in a document.",
   "按 {k}，聲音也剪掉了": "Press {k} to cut the audio too",
-  "字上劃了線就是剪掉。時間軸會跟著變短。": "Crossed-out words are cut, and the timeline gets shorter.",
   "換一種看法": "Try another view",
   "一段一段、一句一行，或只亮現在這一句。": "By paragraph, one line each, or only the current line lit.",
   "把字放大一點": "Make the text bigger",
@@ -3389,11 +3387,8 @@ const en: Catalog = {
   "整章不要，就按它的剪刀": "Don't want a chapter? Use its scissors",
   "每一章右邊都有一把。剪錯按 {k} 就回來。": "Every chapter has one on the right. Cut the wrong one? {k} brings it back.",
   "剪字": "Cut words",
-  "框一句不要的話": "Select a line you don't want",
-  "在逐字稿上按住拖過去，跟選文件的字一樣。": "Drag across it in the transcript, just like selecting text in a document.",
   "按這把剪刀也可以。": "Or click these scissors.",
   "劃掉的字就是剪掉的": "Crossed-out words are cut",
-  "後悔了，點它一下再按「放回來」，或按 {k}。": "Changed your mind? Click it, then \"Put back\", or press {k}.",
   "已經跑 {run}": "Running for {run}",
   "已經跑 {run}，大約要 {est}": "Running for {run}, about {est} in total",
   "已經跑 {run}，比預計久一點，還在跑": "Running for {run}. Longer than expected, but still going",
@@ -3480,6 +3475,20 @@ const en: Catalog = {
   "小聲的地方還是太小聲？": "Quiet parts still too quiet?",
   "按 {k} 播放，把「小聲拉大」往右拉。": "Press {k} to play, then drag Lift quiet parts right.",
   "這樣就好": "Sounds good",
+  "框起不要的幾個字": "Select a few words you don't want",
+  "按住滑過去就好，例如「那個」「然後」。整句也可以。": "Just drag across them, like \"um\" or \"you know\". A whole line works too.",
+  "剪掉的字會收成「⋯」": "Cut words fold into \"⋯\"",
+  "剪掉的字收進「⋯」了": "The cut words are in \"⋯\"",
+  "點開它，可以聽、可以挪，也能放回來。": "Open it to listen, adjust, or put them back.",
+  "挪好了，就是這樣": "That's it",
+  "每按一下都會再播一次。不滿意按 {k} 就回來。": "It plays again each time. Press {k} to go back.",
+  "聽聽看接得順不順": "Does it sound smooth?",
+  "按播放聽。這個接點不能挪，其他的點開會有小箭頭。": "Press play to listen. This join can't be moved; others show small arrows when opened.",
+  "按播放，會播前後各兩秒。": "Press play to hear two seconds on each side.",
+  "切到字了，就挪一點": "Clipped a word? Nudge it",
+  "按一下小箭頭試試：往左是早一點，往右是晚一點。": "Try a small arrow: left is earlier, right is later.",
+  "在字上面拖，選幾個字": "Drag across the text to select a few words",
+  "剪掉的字會收起來，時間軸也跟著變短。": "Cut words fold away, and the timeline gets shorter.",
 };
 
 

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:09（台北時間）
+// 最後更新：2027-01-02 15:53（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：聲音那一課多一步：小聲的地方還是太小聲，就往右拉「小聲拉大」
+// 修改摘要：剪字那一課：框幾個字就能剪；剪完點開「⋯」聽接點、用小箭頭往前往後挪
 import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -33,7 +33,7 @@ import { XfadeIcon } from "../ui/icons";
 import { sourceMs } from "../tracks/current";
 import { useDrill, type Drill } from "./drill";
 import { practiceMedia } from "./practice";
-import type { Road } from "./progress";
+import { useGuide, type Road } from "./progress";
 import type { Box, Side } from "./place";
 import { glide, press, wait } from "./show";
 import { isSoundcheck } from "./material";
@@ -264,19 +264,23 @@ const FIRST: Lesson[] = [
     live: true,
     can: () => !!transcript() || !id(),
     start: () => {
-      snipped = false;
+      snipped = heard = nudged = false;
       picked = null;
+      old = new Set(past());
+      stale = openBar();
     },
     steps: () => [
       {
         id: "cut.pick",
-        title: t("框一句不要的話"),
-        text: t("在逐字稿上按住拖過去，跟選文件的字一樣。"),
-        // 不圈哪一句：圈了會以為就是要剪那一句
+        title: t("框起不要的幾個字"),
+        text: t("按住滑過去就好，例如「那個」「然後」。整句也可以。"),
+        // 不圈哪幾個字：圈了會以為就是要剪那裡
         at: () => null,
         by: () => el('[data-panel="transcript"]'),
         side: "right",
         done: (b) => snipped || useTimeline.getState().words !== null || cutIn(b),
+        demo: frameWords,
+        back: () => useTimeline.getState().clearSelection(),
       },
       {
         id: "cut.go",
@@ -290,7 +294,7 @@ const FIRST: Lesson[] = [
         side: "bottom",
         done: (b) => (snipped ||= cutIn(b)),
       },
-      { id: "cut.back", title: t("劃掉的字就是剪掉的"), text: t("後悔了，點它一下再按「放回來」，或按 {k}。", { k: key("edit.undo") }), at: struck, side: "bottom", next: t("知道了"), done: () => false },
+      ...joinSteps(),
     ],
   },
   {
@@ -373,20 +377,112 @@ const soundcheck = () => {
 /** 這次輸出成功過了；之後把視窗關掉、或按了「去上架」，就是做完，不要倒退回「按輸出」。 */
 let exported = false;
 const closed = () => exported && !el("[data-testid=render-open]");
-/** 這一課剪過一句了；按復原放回來也算學會，不用重來。 */
+/** 這一課剪過字了；按復原放回來也算學會，不用重來。 */
 let snipped = false;
-/** 剛剛框的那一句從哪裡開始（錄音上的毫秒）。 */
+/** 按過播放聽接點了、按過小箭頭了。 */
+let heard = false;
+let nudged = false;
+/** 開始之前就有的：再做一次的時候，上次挪過的、上次點開的都不算。 */
+let old = new Set<Patch>();
+let stale: string | null = null;
+/** 剛剛框的那幾個字從哪裡開始（錄音上的毫秒）。 */
 let picked: number | null = null;
-/** 剛剛剪掉的那幾個字。 */
-const struck = (): Element | null => {
+/** 逐字稿裡現在看得到的，捲到外面的不算。 */
+const onPage = (q: string): HTMLElement[] => {
   const box = el("[data-testid=transcript]")?.getBoundingClientRect();
-  const words = transcript()?.words ?? [];
-  const marks = [...document.querySelectorAll<HTMLElement>("[data-testid=transcript] [data-cut]")].filter((x) => {
+  if (!box) return [];
+  return [...document.querySelectorAll<HTMLElement>(`[data-testid=transcript] ${q}`)].filter((x) => {
     const r = x.getBoundingClientRect();
-    return box && r.width > 0 && r.top >= box.top && r.bottom <= box.bottom;
+    return r.width > 0 && r.top >= box.top && r.bottom <= box.bottom;
   });
+};
+/** 剛剛剪掉的那幾個字收成的記號。 */
+const struck = (): HTMLElement | null => {
+  const words = transcript()?.words ?? [];
+  const marks = onPage("[data-cut]");
   return marks.filter((x) => (words[Number(x.dataset.cut)]?.startMs ?? 0) <= (picked ?? Infinity)).pop() ?? marks[0] ?? null;
 };
+/** 記號點開之後，下面那一列：聽接點、小箭頭、放回來。 */
+const bar = () => onPage("[data-cutbar]")[0] ?? null;
+const openBar = () => document.querySelector<HTMLElement>("[data-testid=transcript] [data-cutbar]")?.dataset.cutbar ?? null;
+const barOpen = () => {
+  const now = openBar();
+  // 上次那一列收起來過了：之後再點開就是這次點的
+  if (now !== stale) stale = null;
+  return now !== null && now !== stale;
+};
+/** 從第一個小箭頭到最後一個。 */
+const arrows = (): Box | null => {
+  const all = [...(bar()?.querySelectorAll("[data-nudge]") ?? [])].map((x) => x.getBoundingClientRect());
+  return all.length ? { left: all[0].left, top: all[0].top, width: all[all.length - 1].right - all[0].left, height: all[0].height } : null;
+};
+
+/** 剪完之後：點開記號，聽接得順不順，再用小箭頭挪一下。 */
+function joinSteps(): Step[] {
+  const mark = struck();
+  const inside = t("點開它，可以聽、可以挪，也能放回來。");
+  const passed = useGuide.getState().acks.includes("cut.open");
+  // 剛剪的捲到外面去了、又放回來了：沒有東西可以點，講一聲就好，不要卡在這裡
+  if (snipped && !passed && !nudged && !mark && !barOpen()) return [{ id: "cut.back", title: t("剪掉的字會收成「⋯」"), text: inside, at: () => null, by: () => el('[data-panel="transcript"]'), side: "right", next: t("知道了"), done: () => false }];
+  const open: Step = {
+    id: "cut.open",
+    // 剪掉一整句的，記號上寫的是那一句的開頭，不是「⋯」
+    title: !mark || mark.textContent === "⋯" ? t("剪掉的字收進「⋯」了") : t("劃掉的字就是剪掉的"),
+    text: inside,
+    at: struck,
+    by: () => struck() ?? el('[data-panel="transcript"]'),
+    side: "bottom",
+    skip: true,
+    done: () => nudged || barOpen(),
+  };
+  // 沒點開就跳過的，裡面的也不用教
+  return passed && !nudged && !barOpen() ? [open] : [open, nudgeStep()];
+}
+
+function nudgeStep(): Step {
+  const row = bar();
+  const step = {
+    id: "cut.nudge",
+    by: () => bar() ?? el('[data-panel="transcript"]'),
+    side: "bottom" as const,
+    // 一定要真的按過小箭頭；按過了再讓他自己說好了，想多按幾下也可以
+    done: () => {
+      heard ||= usePlayback.getState().preview !== null;
+      nudged ||= past().some((p) => !old.has(p) && p.merge?.startsWith("nudge:"));
+      return false;
+    },
+  };
+  const hear = () => bar()?.querySelector("[data-hear]") ?? null;
+  if (nudged) return { ...step, title: t("挪好了，就是這樣"), text: t("每按一下都會再播一次。不滿意按 {k} 就回來。", { k: key("edit.undo") }), at: arrows, next: t("知道了") };
+  // 前後兩段沒有直接連著的接點（seam.ts）沒有小箭頭
+  if (row && !row.querySelector("[data-nudge]")) return { ...step, title: t("聽聽看接得順不順"), text: t("按播放聽。這個接點不能挪，其他的點開會有小箭頭。"), at: hear, next: t("知道了") };
+  if (!heard) return { ...step, title: t("聽聽看接得順不順"), text: t("按播放，會播前後各兩秒。"), at: hear, skip: true };
+  return { ...step, title: t("切到字了，就挪一點"), text: t("按一下小箭頭試試：往左是早一點，往右是晚一點。"), at: arrows, skip: true };
+}
+
+/** 示範：小手從一個字滑到後面幾個字，框起來。 */
+async function frameWords(): Promise<void> {
+  const words = transcript()?.words ?? [];
+  const seen = onPage("[data-wid]:not(.word-chip--cut)").filter((x) => words[Number(x.dataset.wid)]);
+  const top = (x: HTMLElement) => Math.round(x.getBoundingClientRect().top);
+  // 從中間開始找同一行、連著的三個字
+  const from = [...seen.keys()].slice(Math.floor(seen.length / 3)).concat([...seen.keys()]);
+  const i = from.find((n) => [1, 2].every((k) => seen[n + k] && top(seen[n + k]) === top(seen[n]) && Number(seen[n + k].dataset.wid) === Number(seen[n].dataset.wid) + k));
+  if (i === undefined) return;
+  const three = seen.slice(i, i + 3);
+  const at = three.map((x) => words[Number(x.dataset.wid)]);
+  const box = (x: HTMLElement) => x.getBoundingClientRect();
+  await Promise.all([
+    glide(box(three[0]), box(three[2])),
+    (async () => {
+      await wait(600);
+      for (const w of at) {
+        useTimeline.getState().setWords({ startMs: at[0].startMs, endMs: w.endMs });
+        await wait(300);
+      }
+    })(),
+  ]);
+}
 
 /** 配樂放在播放線那裡：前面幾課播放線早就移走了，先回最前面，讓它自己找位置。 */
 const toFront = () => seek(0);
@@ -414,6 +510,12 @@ function byLabel(row: string, ...names: string[]): HTMLElement | null {
 }
 
 // ---- 練習場 ----
+
+/** 示範聲音裡的幾個字：第三句開頭。 */
+const fewWords = () => {
+  const w = transcript()?.sentences[2]?.wordIds.slice(0, 3).map((i) => transcript()!.words[i]);
+  return w?.length ? { startMs: w[0].startMs, endMs: w[w.length - 1].endMs } : null;
+};
 
 const mine = () => practiceMedia() ?? "";
 const sections = () => useEdits.getState().sections[mine()] ?? [];
@@ -771,32 +873,28 @@ const PRACTICE: Lesson[] = [
     steps: () => [
       {
         id: "text.pick",
-        title: t("在字上面拖，選一句"),
+        title: t("在字上面拖，選幾個字"),
         text: t("跟在文件裡選字一樣。"),
         at: () => el("[data-testid=transcript] [data-sid]"),
         side: "right",
         done: () => useTimeline.getState().words !== null,
-        demo: async () => {
-          const s = transcript()?.sentences[2];
-          if (s) useTimeline.getState().setWords({ startMs: s.startMs, endMs: s.endMs });
-        },
+        demo: frameWords,
         back: () => useTimeline.getState().clearSelection(),
       },
       {
         id: "text.cut",
         title: t("按 {k}，聲音也剪掉了", { k: DEL }),
-        text: t("字上劃了線就是剪掉。時間軸會跟著變短。"),
+        text: t("剪掉的字會收起來，時間軸也跟著變短。"),
         at: () => el("[data-testid=pick-cut]"),
         by: () => el("[data-testid=pick-bar]") ?? el("[data-testid=transcript]"),
         side: "bottom",
         enter: () => {
-          const s = transcript()?.sentences[2];
-          if (s && !useTimeline.getState().words) useTimeline.getState().setWords({ startMs: s.startMs, endMs: s.endMs });
+          const r = fewWords();
+          if (r && !useTimeline.getState().words) useTimeline.getState().setWords(r);
         },
         done: cutIn,
         demo: async () => {
-          const s = transcript()?.sentences[2];
-          const r = useTimeline.getState().words ?? (s && { startMs: s.startMs, endMs: s.endMs });
+          const r = useTimeline.getState().words ?? fewWords();
           await press("Delete");
           if (r) cutRanges(mine(), [r]);
         },
