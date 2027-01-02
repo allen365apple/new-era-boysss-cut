@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:21（台北時間）
+// 最後更新：2027-01-02 15:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：封面另外算：不佔同時 2 件，只能結自己的封面
+// 修改摘要：封面每問一次 AI 就記一次，沒人來問結果也照實際花的結
 //
 // 帳本。放在一個 Durable Object 裡：全部人的請求排成一列，一次只有一個在改，
 // 所以「看還剩多少」和「先扣下來」中間插不進別人，同時按也衝不過上限。
@@ -13,6 +13,8 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 /** 這麼久還沒回報做完的，不再算「正在做」；扣的錢照算。 */
 const STUCK = 10 * MIN;
+/** 封面這麼久還沒做完就照目前花的結掉，多扣的退回去。排隊加上做，最久也不會超過。 */
+const COVER_LATE = 120 * MIN;
 /** 權杖用這麼久就要再輸入一次通行碼。 */
 const TOKEN_DAYS = 90;
 const MAX_PEOPLE = 50;
@@ -32,7 +34,7 @@ export class Ledger {
   constructor(run) {
     this.run = run;
     run(`CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT UNIQUE NOT NULL, token TEXT UNIQUE, pass TEXT NOT NULL, name TEXT NOT NULL, made INTEGER NOT NULL, seen INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0)`);
-    run(`CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, who INTEGER NOT NULL, name TEXT NOT NULL, purpose TEXT NOT NULL, model TEXT NOT NULL, at INTEGER NOT NULL, ended INTEGER, cost INTEGER NOT NULL, tin INTEGER, tout INTEGER, state TEXT NOT NULL)`);
+    run(`CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, who INTEGER NOT NULL, name TEXT NOT NULL, purpose TEXT NOT NULL, model TEXT NOT NULL, at INTEGER NOT NULL, ended INTEGER, cost INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, tin INTEGER, tout INTEGER, state TEXT NOT NULL)`);
     run(`CREATE INDEX IF NOT EXISTS jobs_month ON jobs (month, who)`);
     run(`CREATE INDEX IF NOT EXISTS jobs_at ON jobs (at)`);
     run(`CREATE TABLE IF NOT EXISTS tries (who TEXT PRIMARY KEY, bad INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER NOT NULL)`);
@@ -93,6 +95,7 @@ export class Ledger {
 
   /** 每一台這個月用了多少。 */
   people(now) {
+    this.sweep(now);
     return this.run("SELECT p.id, p.name, p.made, p.seen, p.off, (SELECT COALESCE(SUM(cost), 0) FROM jobs WHERE who = p.id AND month = ?) AS cost, (SELECT COUNT(*) FROM jobs WHERE who = p.id AND month = ?) AS jobs FROM people p ORDER BY cost DESC, p.id", monthOf(now), monthOf(now));
   }
 
@@ -112,6 +115,7 @@ export class Ledger {
   status({ token, pass }, now) {
     const p = this.who(token, pass, now);
     if (p.code) return p;
+    this.sweep(now);
     const month = monthOf(now);
     return { ok: true, who: p.id, spent: this.spent(month), mine: this.spent(month, p.id) };
   }
@@ -120,6 +124,7 @@ export class Ledger {
   begin({ token, pass, purpose, model, hold, limits }, now) {
     const p = this.who(token, pass, now);
     if (p.code) return p;
+    this.sweep(now);
     const month = monthOf(now);
     const left = limits.all - this.spent(month);
     const mine = limits.person - this.spent(month, p.id);
@@ -141,9 +146,32 @@ export class Ledger {
     return { ok: true };
   }
 
-  /** 封面做完了。編號是主機說的，所以再對一次：只能是這個人自己的封面。 */
-  settleCover({ id, who, cost, state }, now) {
-    this.run("UPDATE jobs SET ended = ?, cost = ?, state = ? WHERE id = ? AND who = ? AND purpose = 'cover' AND ended IS NULL", now, cost, state, id, who);
+  // ---- 封面：cost 是先扣的整張上限，used 是到目前為止問 AI 花的 ----
+
+  /** 主機要為這張封面問一次 AI。先記最貴的，超過這張的上限就不准問。 */
+  coverAsk({ id, worst }, now) {
+    this.sweep(now);
+    const j = this.one("SELECT cost, used FROM jobs WHERE id = ? AND purpose = 'cover' AND ended IS NULL", id);
+    if (!j) return { code: "gone" };
+    if (Number(j.used) + worst > Number(j.cost)) return { code: "short" };
+    this.run("UPDATE jobs SET used = used + ? WHERE id = ?", worst, id);
     return { ok: true };
+  }
+
+  /** 問完了，把多記的退掉。 */
+  coverPaid({ id, back }) {
+    this.run("UPDATE jobs SET used = used - ? WHERE id = ? AND purpose = 'cover' AND ended IS NULL", back, id);
+    return { ok: true };
+  }
+
+  /** 做完了，照問 AI 花的結。編號是主機說的，所以再對一次：只能是這個人自己的封面。 */
+  coverDone({ id, who, state }, now) {
+    this.run("UPDATE jobs SET ended = ?, cost = used, state = ? WHERE id = ? AND who = ? AND purpose = 'cover' AND ended IS NULL", now, state, id, who);
+    return { ok: true };
+  }
+
+  /** 對方中途關掉、沒來問結果的封面，也照實際花的結。 */
+  sweep(now) {
+    this.run("UPDATE jobs SET ended = ?, cost = used, state = 'late' WHERE purpose = 'cover' AND ended IS NULL AND at < ?", now, now - COVER_LATE);
   }
 }

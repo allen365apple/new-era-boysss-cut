@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:21（台北時間）
+// 最後更新：2027-01-02 15:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加三條封面的路：扣額度後轉給做封面的主機
+// 修改摘要：主機做封面時也經過這裡問 AI，主機不用放金鑰
 //
 // 「柏文的 Gemini 付費 API」的轉送口（Cloudflare Worker）。金鑰只在這裡；剪輯台拿通行碼換一張權杖，
 // 之後只帶權杖。權杖只能在這裡用，換通行碼就全部失效。
@@ -11,6 +11,7 @@
 //   GET  /status  這個月還剩多少
 //   POST /chat    一次文字請求，逐字回
 //   POST /cover、GET /cover?id=、GET /cover.png?id=  請主機做封面（沒接主機就沒有這三條）
+//   POST /cover/ai  主機做封面時問 AI（只有主機有的秘密才進得來，只能算在一張還在做的封面上）
 //   GET  /people  每一台這個月用了多少；POST 停用一台（只有管理的人）
 //
 // 通行碼不會送到這裡：剪輯台自己算 PBKDF2，只送結果；這裡存的是結果再雜湊一次的值，拿那個值登入不了。
@@ -51,8 +52,13 @@ const UPSTREAM_MS = 280_000;
 /** 對方按了停止：最多再等這麼久，讀到實際用量才能把多扣的退回去。 */
 const DRAIN_MS = 25_000;
 
-/** 一張封面先扣這麼多（百萬分之一美元），做完照主機說的退。 */
+/** 一張封面先扣這麼多（百萬分之一美元），做完照問 AI 實際花的退。 */
 export const COVER_HOLD = 500_000;
+/** 做封面問 AI：一段文字加最多兩張圖。圖的 token 跟檔案大小無關，用比實際高很多的數字算。 */
+const COVER_AI = { bytes: 200_000, out: 16_384, think: "medium", images: 2 };
+const IMAGE_TOKENS = 10_000;
+/** 整個請求（含圖）最多多大。免費方案的 CPU 時間有限，圖要先縮小。 */
+const COVER_AI_BYTES = 1_000_000;
 const COVER_BYTES = 4096;
 const COVER_MS = 30_000;
 /** 主機的錯誤只認這些；其他的（包括我們跟主機之間的秘密不對）一律說暫停。 */
@@ -127,9 +133,11 @@ const text = (v) => typeof v === "string";
 const short = (v, n) => text(v) && v.length > 0 && v.length <= n;
 const object = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** 一段內容只留認得的：文字、叫工具、工具的結果。其他（圖片、聲音、檔案網址）回 null，就是不收。 */
-function part(p, tools) {
+/** 一段內容只留認得的：文字、叫工具、工具的結果，做封面才有圖。其他（聲音、檔案網址）回 null，就是不收。 */
+function part(p, { tools, images }) {
   if (!object(p)) return null;
+  const pic = p.inlineData;
+  if (images && ["image/png", "image/jpeg"].includes(pic?.mimeType) && text(pic.data) && /^[A-Za-z0-9+/]+={0,2}$/.test(pic.data)) return { inlineData: { mimeType: pic.mimeType, data: pic.data } };
   // 模型自己帶的記號：下一輪不還給它，它會拒收
   const sign = text(p.thoughtSignature) ? { thoughtSignature: p.thoughtSignature } : {};
   if (text(p.text)) return { text: p.text, ...sign };
@@ -141,13 +149,12 @@ function part(p, tools) {
 }
 
 /** 收到的 → 要送給 Google 的。不是照抄，是挑認得的重新組一份。回 null 就是不收。 */
-export function rebuild(v) {
-  const rule = object(v) && Object.hasOwn(PURPOSES, v.purpose) ? PURPOSES[v.purpose] : null;
-  if (!rule || !Object.hasOwn(MODELS, v.model)) return null;
+export function rebuild(v, rule = object(v) && Object.hasOwn(PURPOSES, v.purpose) ? PURPOSES[v.purpose] : null) {
+  if (!rule || !object(v) || !Object.hasOwn(MODELS, v.model)) return null;
   if (!Array.isArray(v.contents) || !v.contents.length || v.contents.length > MAX_TURNS) return null;
   const contents = v.contents.map((c) => {
     if (!["user", "model"].includes(c?.role) || !Array.isArray(c.parts) || !c.parts.length || c.parts.length > MAX_PARTS) return null;
-    const parts = c.parts.map((p) => part(p, rule.tools));
+    const parts = c.parts.map((p) => part(p, rule));
     return parts.includes(null) ? null : { role: c.role, parts };
   });
   if (contents.includes(null)) return null;
@@ -168,22 +175,37 @@ export function rebuild(v) {
   return body;
 }
 
-/** 從最後那一小段找 Google 說的用量。思考不一定另外列，所以拿總數減輸入，哪個多用哪個。 */
+/** Google 說的用量。思考不一定另外列，所以拿總數減輸入，哪個多用哪個。 */
+function tally(u) {
+  const n = (k) => Math.max(0, Number(u?.[k]) || 0);
+  const tin = n("promptTokenCount") + n("toolUsePromptTokenCount");
+  if (!tin) return null;
+  return { tin, tout: Math.max(n("candidatesTokenCount") + n("thoughtsTokenCount"), n("totalTokenCount") - tin), cached: Math.min(tin, n("cachedContentTokenCount")) };
+}
+
+/** 從最後那一小段找用量。 */
 export function used(tail) {
   for (const line of tail.split("\n").reverse()) {
     if (!line.startsWith("data:") || !line.includes('"usageMetadata"')) continue;
     try {
-      const u = JSON.parse(line.slice(5)).usageMetadata;
-      const n = (k) => Math.max(0, Number(u[k]) || 0);
-      const tin = n("promptTokenCount") + n("toolUsePromptTokenCount");
-      if (!tin) return null;
-      return { tin, tout: Math.max(n("candidatesTokenCount") + n("thoughtsTokenCount"), n("totalTokenCount") - tin), cached: Math.min(tin, n("cachedContentTokenCount")) };
+      return tally(JSON.parse(line.slice(5)).usageMetadata);
     } catch {
       return null;
     }
   }
   return null;
 }
+
+const google = (env, model, way, body, signal) =>
+  fetch(`${env.GEMINI_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:${way}`, {
+    method: "POST",
+    redirect: "manual",
+    signal,
+    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    body,
+  });
+/** 被拒絕或對方出錯。原文可能有金鑰的片段，不往外傳。 */
+const denied = (status) => no([401, 403, 404].includes(status) ? "closed" : status === 429 ? "busy" : "failed");
 
 async function chat(req, env, ctx, book, token, pass, now) {
   const v = await read(req, 480_000);
@@ -204,13 +226,7 @@ async function chat(req, env, ctx, book, token, pass, now) {
   const timer = setTimeout(() => stop.abort(), UPSTREAM_MS);
   let r;
   try {
-    r = await fetch(`${env.GEMINI_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${v.model}:streamGenerateContent?alt=sse`, {
-      method: "POST",
-      redirect: "manual",
-      signal: stop.signal,
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: sent,
-    });
+    r = await google(env, v.model, "streamGenerateContent?alt=sse", sent, stop.signal);
   } catch {
     // 送出去了沒有、做了沒有都不知道：扣的不退
     clearTimeout(timer);
@@ -219,10 +235,10 @@ async function chat(req, env, ctx, book, token, pass, now) {
   }
   if (!r.ok) {
     clearTimeout(timer);
-    // 被拒絕或對方出錯，Google 不收錢。原文可能有金鑰的片段，不往外傳
+    // Google 不收錢
     await end(`http ${r.status}`, 0);
     await r.body?.cancel().catch(() => {});
-    return no([401, 403, 404].includes(r.status) ? "closed" : r.status === 429 ? "busy" : "failed");
+    return denied(r.status);
   }
 
   // 一邊轉給對方、一邊留著最後一小段，結束後從裡面找用量。對方中途走掉也繼續讀完，才知道實際用了多少
@@ -265,9 +281,41 @@ async function refused(r) {
   return no(code, Number.isInteger(e?.minutes) && e.minutes > 0 ? { minutes: e.minutes } : {});
 }
 
+/** 主機做封面時問一次 AI。金鑰在這裡加；每問一次都先照最貴的記在那張封面上，超過那張的上限就不送。 */
+async function coverAi(req, env, book, now) {
+  if ((await sha(req.headers.get("x-cover-secret") ?? "")) !== (await sha(env.COVER_SECRET))) return new Response(null, { status: 404 });
+  const id = req.headers.get("x-cover-job") ?? "";
+  if (!/^\d{1,15}$/.test(id)) return no("gone");
+  const v = await read(req, COVER_AI_BYTES);
+  if (v === undefined) return no("big");
+  const body = rebuild(v, COVER_AI);
+  if (!body) return no("bad");
+  const pics = body.contents.flatMap((c) => c.parts).filter((p) => p.inlineData);
+  if (pics.length > COVER_AI.images) return no("bad");
+  const sent = JSON.stringify(body);
+  const size = bytesOf(sent).byteLength - pics.reduce((n, p) => n + p.inlineData.data.length, 0);
+  if (size > COVER_AI.bytes) return no("big");
+
+  const worst = costOf(v.model, size + EXTRA_TOKENS + pics.length * IMAGE_TOKENS, COVER_AI.out);
+  const ok = await book.coverAsk({ id: Number(id), worst }, now);
+  if (!ok.ok) return no(ok.code);
+  const paid = (cost) => book.coverPaid({ id: Number(id), back: worst - cost });
+  // 連不上、斷在中間、沒說用量：花了多少不知道，照最貴的算
+  const r = await google(env, v.model, "generateContent", sent, AbortSignal.timeout(UPSTREAM_MS));
+  if (!r.ok) {
+    await paid(0);
+    await r.body?.cancel().catch(() => {});
+    return denied(r.status);
+  }
+  const said = await r.json();
+  const u = tally(said.usageMetadata);
+  if (u) await paid(costOf(v.model, u.tin, u.tout, u.cached));
+  return say({ candidates: said.candidates, promptFeedback: said.promptFeedback, usageMetadata: said.usageMetadata });
+}
+
 /**
  * 封面：主機做，這裡只管權杖和錢。主機還會拿同一張權杖自己來問一次 /status。
- * 帳的編號（job）和花費（cost）是主機跟這裡之間的事，不給對方看。
+ * 帳的編號（job）是主機跟這裡之間的事，不給對方看。
  */
 async function cover(req, url, env, ctx, book, raw, token, pass, now) {
   const ask = (path, more = {}) =>
@@ -279,23 +327,14 @@ async function cover(req, url, env, ctx, book, raw, token, pass, now) {
     if (body.byteLength > COVER_BYTES) return no("big");
     const job = await book.begin({ token, pass: pass.version, purpose: "cover", model: "cover", hold: COVER_HOLD, limits: settings(env).limits }, now);
     if (!job.ok) return no(job.code, job.code === "spent" || job.code === "mine" ? { resets_at: nextMonth(now) / 1000 } : {});
-    const end = (state, cost) => book.settle({ id: job.id, state, cost }, Date.now());
-    let r;
-    try {
-      r = await ask("/cover", { method: "POST", body, headers: { "content-type": "application/json", "x-cover-job": String(job.id) }, signal: AbortSignal.timeout(COVER_MS) });
-    } catch {
-      // 主機收下了沒有不知道：扣的不退
-      await end("lost", null);
-      return no("failed");
-    }
+    // 連不上、逾時、回的東西看不懂：主機收下了沒有不知道，帳先留著，之後照它真的花的結
+    const r = await ask("/cover", { method: "POST", body, headers: { "content-type": "application/json", "x-cover-job": String(job.id) }, signal: AbortSignal.timeout(COVER_MS) });
     if (r.status !== 200) {
-      await end(`http ${r.status}`, 0);
+      await book.settle({ id: job.id, state: `http ${r.status}`, cost: 0 }, Date.now());
       return refused(r);
     }
-    const id = (await r.json().catch(() => null))?.id;
-    if (/^[0-9a-f]{32}$/.test(id)) return say({ id });
-    await end("lost", null);
-    return no("failed");
+    const { id } = await r.json();
+    return /^[0-9a-f]{32}$/.test(id) ? say({ id }) : no("failed");
   }
 
   const me = await book.status({ token, pass: pass.version }, now);
@@ -308,7 +347,7 @@ async function cover(req, url, env, ctx, book, raw, token, pass, now) {
   // 圖直接流過去，不放進記憶體
   if (picture) return new Response(r.body, { headers: { "content-type": "image/png", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   const v = await r.json();
-  if (/^\d{1,15}$/.test(v.job) && Number.isSafeInteger(v.cost) && v.cost >= 0) await book.settleCover({ id: Number(v.job), who: me.who, cost: v.cost, state: v.state === "done" ? "ok" : "failed" }, now);
+  if (/^\d{1,15}$/.test(v.job) && ["done", "failed"].includes(v.state)) await book.coverDone({ id: Number(v.job), who: me.who, state: v.state === "done" ? "ok" : "failed" }, now);
   return say({ state: v.state, url: v.url ?? null, why: v.why ?? null });
 }
 
@@ -329,7 +368,7 @@ export async function handle(req, env, ctx, now = Date.now()) {
   const url = new URL(req.url);
   const job = `${req.method} ${url.pathname}`;
   const covers = !!env.COVER && !!env.COVER_SECRET;
-  const making = covers && ["POST /cover", "GET /cover", "GET /cover.png"].includes(job);
+  const making = covers && ["POST /cover", "GET /cover", "GET /cover.png", "POST /cover/ai"].includes(job);
   if (!making && !["GET /login", "POST /login", "POST /logout", "GET /status", "POST /chat", "GET /people", "POST /people"].includes(job)) return new Response(null, { status: 404 });
   if (url.protocol !== "https:" && env.LOCAL !== "1") return new Response(null, { status: 404 });
   const pass = await passOf(env);
@@ -341,6 +380,7 @@ export async function handle(req, env, ctx, now = Date.now()) {
   try {
     if (job === "GET /login") return say({ salt: pass.salt, rounds: pass.rounds, ...(covers ? { cover: true } : {}) });
     if (job === "POST /login") return await login(req, env, book, pass, now);
+    if (making && job === "POST /cover/ai") return await coverAi(req, env, book, now);
     const raw = /^Bearer (sg_[0-9a-f]{64})$/.exec(req.headers.get("authorization") ?? "")?.[1];
     if (!raw) return no("login");
     const token = await sha(raw);

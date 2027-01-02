@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:21（台北時間）
+// 最後更新：2027-01-02 15:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：多一個封面結帳
+// 修改摘要：封面問 AI、結帳
 import { DurableObject } from "cloudflare:workers";
 import { Ledger } from "./ledger.js";
 import { handle } from "./relay.js";
@@ -31,8 +31,14 @@ export class LedgerObject extends DurableObject {
   settle(v, now) {
     return this.book.settle(v, now);
   }
-  settleCover(v, now) {
-    return this.book.settleCover(v, now);
+  coverAsk(v, now) {
+    return this.book.coverAsk(v, now);
+  }
+  coverPaid(v) {
+    return this.book.coverPaid(v);
+  }
+  coverDone(v, now) {
+    return this.book.coverDone(v, now);
   }
 }
 

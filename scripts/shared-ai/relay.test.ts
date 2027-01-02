@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:22（台北時間）
+// 最後更新：2027-01-02 15:33（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：加封面三條路的測試（假主機）
+// 修改摘要：加封面問 AI、自動結帳的測試
 import { pbkdf2Sync } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -349,19 +349,25 @@ describe("封面", () => {
   }
   const words = { ref: "b".repeat(32), no: "64", episode: "第六十四話", main: "主標", sub: "副標" };
 
-  it("沒接主機：三條都是 404，也不說有封面", async () => {
+  it("沒接主機：每一條都是 404，也不說有封面", async () => {
     for (const more of [{}, { COVER: { fetch: () => expect.fail("不該送出去") } }, { COVER_SECRET: SECRET }]) {
       const w = world(more);
       const { token } = await w.login();
-      for (const job of ["POST /cover", `GET /cover?id=${ID}`, `GET /cover.png?id=${ID}`]) expect((await w.call(job, job.startsWith("POST") ? words : undefined, { token })).status).toBe(404);
+      for (const job of ["POST /cover", "POST /cover/ai", `GET /cover?id=${ID}`, `GET /cover.png?id=${ID}`]) expect((await w.call(job, job.startsWith("POST") ? words : undefined, { token })).status).toBe(404);
       expect(await (await w.call("GET /login")).json()).not.toHaveProperty("cover");
       expect(await (await w.call("GET /status", undefined, { token })).json()).not.toHaveProperty("cover");
     }
   });
 
-  it("先扣 US$0.5 再轉給主機，做完照實際退；帳的編號和花費不給對方看", async () => {
-    let cost: number | null = null;
-    const h = host((url, init) => Response.json(init.method === "POST" ? { id: ID } : { state: cost === null ? "working" : "done", url: null, why: null, job: "1", cost }));
+  const jobs = (w: ReturnType<typeof world>) => w.db.prepare("SELECT id, cost, used, state FROM jobs ORDER BY id").all();
+  const ai = (w: ReturnType<typeof world>, body: unknown, o: { job?: string; secret?: string; now?: number } = {}) =>
+    handle(new Request("https://ai.test/cover/ai", { method: "POST", headers: { "x-cover-secret": o.secret ?? SECRET, "x-cover-job": o.job ?? "1" }, body: JSON.stringify(body) }), w.env, {}, o.now ?? NOW) as Promise<Response>;
+  const look = (more: Record<string, unknown> = {}) => ({ model: "gemini-3.8-flash", system: "規則", schema: { type: "object" }, contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: "/9j/4AAQ" } }, { text: "看圖" }] }], ...more });
+  const answer = (u: unknown = USE) => () => Response.json({ candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: u, modelVersion: "x" });
+
+  it("先扣 US$0.5 再轉給主機，做完照問 AI 花的退；帳的編號不給對方看", async () => {
+    let state = "working";
+    const h = host((_, init) => Response.json(init.method === "POST" ? { id: ID } : { state, url: null, why: null, job: "1" }));
     const w = world(h.env);
     const { token } = await w.login();
     expect(await (await w.call("GET /login")).json()).toMatchObject({ cover: true });
@@ -369,20 +375,99 @@ describe("封面", () => {
     expect(await (await w.call("POST /cover", words, { token })).json()).toEqual({ id: ID });
     expect(w.spent()).toBe(500_000);
     expect(h.seen[0]).toMatchObject({ url: "http://127.0.0.1:8766/cover", body: JSON.stringify(words), headers: { authorization: `Bearer ${token}`, "x-cover-secret": SECRET, "x-cover-job": "1" } });
+    gemini(answer());
+    for (let i = 0; i < 2; i++) expect((await ai(w, look())).status).toBe(200);
     expect(await (await w.call(`GET /cover?id=${ID}`, undefined, { token })).json()).toEqual({ state: "working", url: null, why: null });
     expect(w.spent()).toBe(500_000);
-    cost = 123_456;
+    state = "done";
     for (let i = 0; i < 2; i++) expect(await (await w.call(`GET /cover?id=${ID}`, undefined, { token })).json()).toEqual({ state: "done", url: null, why: null });
-    expect(w.spent()).toBe(123_456);
-    cost = 1;
-    await w.call(`GET /cover?id=${ID}`, undefined, { token });
-    expect(w.spent()).toBe(123_456);
-    expect(w.db.prepare("SELECT purpose, state FROM jobs").all()).toMatchObject([{ purpose: "cover", state: "ok" }]);
+    expect(w.spent()).toBe(costOf("gemini-3.8-flash", 1000, 500) * 2);
+    // 結過帳就不能再問
+    expect(await code(await ai(w, look()))).toBe("gone");
+    expect(jobs(w)).toMatchObject([{ state: "ok" }]);
+  });
+
+  it("對方中途關掉、沒來問結果：兩小時後自動照實際花的結", async () => {
+    const h = host(() => Response.json({ id: ID }));
+    const w = world(h.env);
+    const { token } = await w.login();
+    await w.call("POST /cover", words, { token });
+    gemini(answer());
+    await ai(w, look());
+    await w.call("GET /status", undefined, { token, now: NOW + 119 * MIN });
+    expect(w.spent()).toBe(500_000);
+    await w.call("GET /status", undefined, { token, now: NOW + 121 * MIN });
+    expect(w.spent()).toBe(costOf("gemini-3.8-flash", 1000, 500));
+    expect(jobs(w)).toMatchObject([{ state: "late" }]);
+  });
+
+  it("主機問 AI：金鑰在這裡加，只送認得的，只回答案和用量", async () => {
+    const seen = gemini(answer());
+    const w = world(host(() => Response.json({ id: ID })).env);
+    await w.call("POST /cover", words, { token: (await w.login()).token });
+    const r = await ai(w, look({ tools: undefined, generationConfig: { maxOutputTokens: 9e9 }, cachedContent: "x" }));
+    expect(await r.json()).toEqual({ candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: USE });
+    expect(seen[0].url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
+    expect(seen[0].headers["x-goog-api-key"]).toBe(KEY);
+    expect(seen[0].body).toEqual({
+      contents: look().contents,
+      systemInstruction: { parts: [{ text: "規則" }] },
+      generationConfig: { maxOutputTokens: 16384, candidateCount: 1, thinkingConfig: { thinkingLevel: "medium" }, responseMimeType: "application/json", responseJsonSchema: { type: "object" } },
+    });
+  });
+
+  it("秘密不對就當沒有這個網址；不是還在做的封面、別種內容、太大都不送", async () => {
+    const seen = gemini(answer());
+    const w = world(host(() => Response.json({ id: ID })).env);
+    const { token } = await w.login();
+    await w.call("POST /cover", words, { token });
+    w.db.prepare("INSERT INTO jobs (month, who, name, purpose, model, at, cost, state) VALUES ('2026-06', 1, '', 'chat', 'm', ?, 400000, 'open')").run(NOW);
+    for (const secret of ["", "x".repeat(40), token]) expect((await ai(w, look(), { secret })).status).toBe(404);
+    for (const job of ["2", "9", "", "1 OR 1=1"]) expect(await code(await ai(w, look(), { job }))).toBe("gone");
+    const pic = look().contents[0].parts[0];
+    for (const parts of [[pic, pic, pic], [{ inlineData: { mimeType: "audio/mp3", data: "AAAA" } }], [{ inlineData: { mimeType: "image/png", data: "不是" } }], [{ fileData: { fileUri: "https://x" } }]]) expect(await code(await ai(w, look({ contents: [{ role: "user", parts }] })))).toBe("bad");
+    expect(await code(await ai(w, look({ model: "gemini-4-carbon" })))).toBe("bad");
+    expect(await code(await ai(w, look({ tools: [{ name: "a", parameters: {} }] })))).toBe("bad");
+    expect(await code(await ai(w, look({ system: "字".repeat(70_000) })))).toBe("big");
+    expect(await code(await ai(w, look({ system: "a".repeat(1_000_000) })))).toBe("big");
+    expect(seen).toHaveLength(0);
+    Object.assign(w.env, { OFF: "1" });
+    expect(await code(await ai(w, look()))).toBe("closed");
+  });
+
+  it("一張封面一直問、同時問，都衝不過 US$0.5", async () => {
+    gemini(answer({ promptTokenCount: 12_000, candidatesTokenCount: 16_384, totalTokenCount: 28_384 }));
+    const w = world(host(() => Response.json({ id: ID })).env);
+    await w.call("POST /cover", words, { token: (await w.login()).token });
+    const got: number[] = [];
+    for (let i = 0; i < 3; i++) got.push(...(await Promise.all(Array.from({ length: 5 }, () => ai(w, look())))).map((r) => r.status));
+    expect(got.filter((x) => x === 200).length).toBeGreaterThan(1);
+    expect(got).toContain(402);
+    expect(Number(jobs(w)[0].used)).toBeLessThanOrEqual(500_000);
+  });
+
+  it("Google 拒絕的不算，原文不外傳；斷線、沒說用量就照最貴的記", async () => {
+    const w = world(host(() => Response.json({ id: ID })).env);
+    await w.call("POST /cover", words, { token: (await w.login()).token });
+    for (const [status, want] of [[403, "closed"], [429, "busy"], [500, "failed"]] as const) {
+      gemini(() => new Response(`${KEY} 的原文`, { status }));
+      const said = await (await ai(w, look())).text();
+      expect(said).not.toContain(KEY);
+      expect(JSON.parse(said).error.code).toBe(want);
+    }
+    expect(jobs(w)).toMatchObject([{ used: 0 }]);
+    gemini(() => Promise.reject(new Error("斷")));
+    expect(await code(await ai(w, look()))).toBe("failed");
+    const one = Number(jobs(w)[0].used);
+    expect(one).toBeGreaterThan(16_384 * 7.5);
+    gemini(() => Response.json({ candidates: [] }));
+    await ai(w, look());
+    expect(jobs(w)).toMatchObject([{ used: one * 2 }]);
   });
 
   it("主機說的編號也只能結自己的封面：別人的、文字工作的都動不到", async () => {
     let job = "1";
-    const h = host((_, init) => Response.json(init.method === "POST" ? { id: ID } : { state: "done", url: null, why: null, job, cost: 0 }));
+    const h = host((_, init) => Response.json(init.method === "POST" ? { id: ID } : { state: "done", url: null, why: null, job }));
     const w = world(h.env);
     const [a, b] = [await w.login(), await w.login(undefined, { device: 2 })];
     await w.call("POST /cover", words, { token: a.token });
@@ -391,7 +476,7 @@ describe("封面", () => {
     expect(w.spent()).toBe(570_000);
   });
 
-  it("主機不收就全退，原文不外傳；不確定收了沒有就不退", async () => {
+  it("主機不收就全退，原文不外傳；不確定收了沒有就先留著，兩小時後結", async () => {
     let say = () => Promise.resolve(new Response());
     const h = host(() => say());
     const w = world(h.env);
@@ -405,7 +490,11 @@ describe("封面", () => {
     }
     say = () => Promise.reject(new Error("斷"));
     expect(await code(await w.call("POST /cover", words, { token }))).toBe("failed");
-    expect(w.spent()).toBe(500_000);
+    say = async () => new Response("看不懂");
+    expect(await code(await w.call("POST /cover", words, { token }))).toBe("failed");
+    expect(w.spent()).toBe(1_000_000);
+    await w.call("GET /status", undefined, { token, now: NOW + 121 * MIN });
+    expect(w.spent()).toBe(0);
   });
 
   it("權杖不對、太長、編號不像編號，都不會打到主機；額度不夠也不送", async () => {

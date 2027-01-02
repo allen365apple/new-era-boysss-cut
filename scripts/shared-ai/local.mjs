@@ -1,6 +1,6 @@
 // 最後更新：2027-01-02 15:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：可以接本機的封面主機一起測
+// 修改摘要：可以接本機的封面主機一起測，主機問 AI 也回假的
 //
 // 測試用：在自己電腦上開一個轉送口。規則、上限、錯誤都是真的那一份（relay.js、ledger.js），
 // 只有 Gemini 是假的，不上網、不花錢、不用金鑰。帳記在記憶體裡，關掉就沒了。
@@ -60,14 +60,17 @@ async function* speak(body, mode) {
     if (mode === "cut" && i * 2 >= chunks.length) throw new Error("斷線");
     yield `data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts: [p] } }] })}\r\n\r\n`;
   }
-  const u = { promptTokenCount: Math.ceil(sent / 3), candidatesTokenCount: 300, thoughtsTokenCount: 900 };
-  yield `data: ${JSON.stringify({ candidates: [{ finishReason: "STOP" }], usageMetadata: { ...u, totalTokenCount: u.promptTokenCount + 1200 } })}\r\n\r\n`;
+  yield `data: ${JSON.stringify({ candidates: [{ finishReason: "STOP" }], usageMetadata: use(sent) })}\r\n\r\n`;
 }
+const use = (bytes) => ({ promptTokenCount: Math.ceil(bytes / 3), candidatesTokenCount: 300, thoughtsTokenCount: 900, totalTokenCount: Math.ceil(bytes / 3) + 1200 });
+/** 做封面那條不是逐字回。圖在假的用量裡算 1,100 個 token。 */
+const whole = (body) => Response.json({ candidates: [{ content: { role: "model", parts: answer(body) }, finishReason: "STOP" }], usageMetadata: use(JSON.stringify(body, (k, v) => (k === "data" ? "x".repeat(3300) : v)).length) });
 
 const real = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   const mode = process.env.FAKE ?? "";
   if (/^\d+$/.test(mode)) return new Response("{}", { status: Number(mode) });
+  if (url.endsWith(":generateContent")) return whole(JSON.parse(init.body));
   return new Response(Readable.toWeb(Readable.from(speak(JSON.parse(init.body), mode)).map((s) => new TextEncoder().encode(s))));
 };
 
