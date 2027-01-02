@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:50（台北時間）
+// 最後更新：2027-01-02 14:15（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：中場配樂的說明改成後面自動往後讓
+// 修改摘要：補上處理錄音時中間進度視窗的字
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3378,6 +3378,28 @@ const en: Catalog = {
   "剪接處可能有「啪」一聲": "Cuts may click",
   "錄音設備造成的。平常說話聽不出來，剪過的地方比較容易有。按「一鍵修」就好，聲音不會變。": "Caused by the recording gear. You won't hear it in normal speech, but cuts are more likely to click. One click fixes it, and the sound stays the same.",
   "平常聽不出來": "Not audible in speech",
+  "正在把檔案接成一個": "Joining the files into one",
+  "錄音收到了": "Got your recording",
+  "正在準備，馬上就好。": "Getting it ready. Just a moment.",
+  "正在讀錄音": "Reading the recording",
+  "正在把聲音變成字": "Turning speech into text",
+  "正在畫出聲音的波形": "Drawing the waveform",
+  "大約還要 {n} 秒": "About {n} seconds left",
+  "大約還要 {n} 分鐘": "About {n} min left",
+  "重新選檔": "Choose again",
+  "再試一次": "Try again",
+  "正在聽每支麥克風有沒有聲音": "Checking each mic for sound",
+  "正在把每支麥克風分開": "Separating each mic",
+  "正在把錄音接成一個": "Joining the recordings into one",
+  "正在接上這段錄音": "Adding this recording to the end",
+  "等聽寫完就接上": "Joining once transcription finishes",
+  "錄音沒有放成功": "Couldn’t add the recording",
+  "沒有聽寫成功": "Transcription didn’t finish",
+  "波形沒有畫出來": "Couldn’t draw the waveform",
+  "原本的錄音檔沒有動。再選一次，或換一個檔試試。": "Your original file is untouched. Choose it again, or try another one.",
+  "錄音還在，可以再試一次。": "Your recording is safe. You can try again.",
+  "麥克風沒有分開": "The mics weren’t separated",
+  "先當成一般錄音放進來了，照樣可以剪。": "It was added as a regular recording, so you can still edit it.",
 };
 
 
