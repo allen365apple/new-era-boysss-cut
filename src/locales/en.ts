@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:50（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：中場配樂的說明改成後面自動往後讓
+// 修改摘要：「搬到…」改成「搬移」，補按住拖的提示
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3075,8 +3075,9 @@ const en: Catalog = {
   "不能復原了": "Can't undo",
   "這之後還改過別的，要先復原後面的，才退得到這裡\n按 ⌘Z 會從最新的一步一步退": "Other changes came after this, so undo those first\n⌘Z steps back from the newest",
   "太久以前，或換過瀏覽器，復原紀錄裡沒有這幾步了\n要回到更早的樣子，用選單「檔案」的「回到舊版本」": "Too long ago, or a different browser: these steps are no longer in the undo history\nTo go further back, use File > Go back to an earlier version",
-  "搬到…": "Move to…",
-  "把選的這段搬到別的地方：按了之後，點要放在哪一句前面": "Move the selection: press this, then click the sentence it should go before",
+  "搬移": "Move",
+  "點一下再選位置，或直接按住拖過去": "Click, then pick a spot, or hold and drag it there",
+  "再按一次取消": "Press again to cancel",
   "點一句，放到它前面": "Click a sentence to place it before",
   "它本來就在那裡，點別的地方": "It is already there. Click somewhere else",
   "這一段已經剪掉了，先放回來": "This part is cut. Restore it first",
@@ -3130,7 +3131,7 @@ const en: Catalog = {
   "時間軸": "Timeline",
   "暫存中": "Saving",
   "剪掉這一段": "Cut this part",
-  "整章搬到…": "Move whole chapter to…",
+  "整章搬移": "Move whole chapter",
   "章節清單的一章上": "a chapter in the chapter list",
   "修正這個字「{w}」…": "Correct “{w}”…",
   "展開其他 {n} 步": "Show {n} more",

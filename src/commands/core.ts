@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:50（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：中場配樂也要往後讓：主軌鎖著一樣先請人解鎖
+// 修改摘要：「搬到…」改成「搬移」圖示：點一下挑位置，按住拖可以放到句子中間
 import { ArrowLeftFromLine, ArrowRightFromLine, Unlink2, ArchiveRestore, PanelBottom, ArrowLeftToLine, BookMarked, Bot, Bug, ListChecks, ArrowRightToLine, AppWindow, PanelTop, Captions, ChevronsLeft, ChevronsRight, Cog, Crop, FileInput, FileMusic, FilePlus, FileText, Flag, GraduationCap, FolderOpen, History, Info, Keyboard, Languages, Layers, LayoutPanelTop, ListOrdered, MoveHorizontal, MoveVertical, Mic, Music, Palette, Play, Redo2, Save, Scissors, Search, Copy, CopyPlus, ClipboardPaste, ArrowUpToLine, ArrowDownToLine, ListPlus, SkipBack, SkipForward, Slice, SquareDashed, Undo2, Volume2, ScanText, ZoomIn, ZoomOut, AudioLines, Music4 } from "lucide-react";
 import { ExportIcon, PublishIcon } from "../ui/actionIcons";
 import { LANGUAGES, useLang } from "../i18n";
@@ -188,7 +188,7 @@ export const CORE_COMMANDS: Command[] = [
   { id: "edit.duplicate", title: "再放一份", group: "edit", section: "剪輯", icon: CopyPlus, shortcuts: ["Ctrl+D"], surfaces: ["menu", "palette", "context"], enabled: needsClipsOrRange, run: () => void T.duplicateSelected() },
   {
     id: "edit.moveTo",
-    title: "搬到…",
+    title: "搬移",
     group: "edit",
     section: "剪輯",
     icon: MoveVertical,
@@ -200,8 +200,11 @@ export const CORE_COMMANDS: Command[] = [
       return typeof runs === "string" ? { ok: false, why: runs } : s;
     },
     run: () => {
+      const s = useTimeline.getState();
+      // 正在挑位置的時候再按一次：不搬了
+      if (s.moving) return s.setMoving(false);
       useDock.getState().raise("transcript");
-      useTimeline.getState().setMoving(true);
+      s.setMoving(true);
     },
   },
   { id: "edit.trackUp", title: "移到上一條軌", group: "edit", section: "軌道", icon: ArrowUpToLine, shortcuts: ["Alt+Up"], enabled: needsClips, run: () => void T.moveToTrack(-1) },

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 05:10（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：搬動過的內容照成品順序排；按了「搬到…」點一句就放到它前面
+// 修改摘要：「搬到…」改成「搬移」圖示：點一下挑位置，按住拖可以放到句子中間
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, Play } from "lucide-react";
 import { coverage, type Cut } from "../analysis/cuts";
@@ -12,6 +12,7 @@ import { usePlayback } from "../store/playback";
 import { useUi } from "../store/ui";
 import { useTimeline } from "../store/timeline";
 import { wordIndexAt } from "../store/transcript";
+import ChapterChip from "../timeline/ChapterChip";
 import { moveSelected } from "../timeline/moveTo";
 import { formatMs } from "../time";
 import { derivedOf } from "../tracks/current";
@@ -25,6 +26,7 @@ import { hearRange, seamOf } from "./seam";
 import PickBar from "./PickBar";
 import { useFollow } from "./useFollow";
 import { useWordDrag } from "./useWordDrag";
+import { useMoveDrag } from "./useMoveDrag";
 import { topOf, useVirtual } from "../ui/useVirtual";
 import { IconButton } from "../ui/index";
 
@@ -206,6 +208,7 @@ export default function TranscriptEditor({
   const moving = useTimeline((s) => s.moving);
   /** 正在挑要搬到哪：點到的那一句（點在旁邊空白就是那一列的第一句）。 */
   const dropOn = (e: React.MouseEvent) => {
+    if ((e.target as Element).closest("[data-pickbar]")) return;
     e.preventDefault();
     e.stopPropagation();
     const el = e.target as Element;
@@ -218,6 +221,8 @@ export default function TranscriptEditor({
     done: () => quietly(onSelectEnd),
     caret: (at, shift) => quietly(() => onCaret(at, shift)),
   });
+
+  const { lift, press: onLift, dragging: lifting } = useMoveDrag(v.scrollRef, quietly);
 
   const { scrollToKey } = v;
   const scrollToSentence = useCallback(
@@ -234,7 +239,7 @@ export default function TranscriptEditor({
   };
   const nowSentence = activeSentence >= 0 ? String(activeSentence) : view === "focus" ? nowKey() : null;
   const follow = useFollow({ scrollRef: v.scrollRef, scrollTo: scrollToSentence }, activeSentence >= 0 ? String(activeSentence) : null, {
-    dragging: drag.dragging,
+    dragging: () => drag.dragging() || lifting(),
     quietJump,
     nowKey,
     center: view === "focus",
@@ -398,6 +403,7 @@ export default function TranscriptEditor({
       onPointerDown={moving ? undefined : drag.onPointerDown}
       onClickCapture={moving ? dropOn : undefined}
       data-moving={moving || undefined}
+      data-lifting={lift ? "" : undefined}
       onDoubleClick={(e) => {
         const id = wordAt(e);
         const s = id === null ? undefined : sentenceBy.get(sentenceOf.get(id) ?? -1);
@@ -425,7 +431,9 @@ export default function TranscriptEditor({
           : g.rows.map(row),
       )}
       <div style={{ height: v.padBottom }} />
-      {onAsk && selection && !moving && <PickBar box={v.scrollRef} lineH={lineH} gone={coverage(d.cuts, selection) >= 0.999} stamp={`${selection.startMs}-${selection.endMs}/${v.start}-${v.end}/${v.padTop}/${look}/${hidden.size}`} dragging={drag.dragging} onAsk={onAsk} />}
+      {lift?.line && <div aria-hidden className="pointer-events-none absolute z-20 w-[3px] -translate-x-1/2 rounded-full bg-accent" style={{ ...lift.line }} data-testid="move-line" />}
+      {lift && <ChapterChip at={lift.at} title={lift.text} to="" />}
+      {onAsk && selection && !lift && <PickBar box={v.scrollRef} lineH={lineH} gone={coverage(d.cuts, selection) >= 0.999} stamp={`${selection.startMs}-${selection.endMs}/${v.start}-${v.end}/${v.padTop}/${look}/${hidden.size}`} dragging={drag.dragging} moving={moving} onLift={onLift} onAsk={onAsk} />}
       {follow.away && (
         // 晚一點才淡入：點一個字的時候也會放手一瞬間，不要閃一下
         <div className="sticky bottom-1 z-10 flex h-0 items-end justify-end [animation:modal-backdrop-in_.14s_.25s_both]">
