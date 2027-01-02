@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:15（台北時間）
+// 最後更新：2027-01-02 14:22（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：補上處理錄音時中間進度視窗的字
+// 修改摘要：新手教學改版的字：推薦練習、大鍵帽、小複習
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3400,6 +3400,39 @@ const en: Catalog = {
   "錄音還在，可以再試一次。": "Your recording is safe. You can try again.",
   "麥克風沒有分開": "The mics weren’t separated",
   "先當成一般錄音放進來了，照樣可以剪。": "It was added as a regular recording, so you can still edit it.",
+  "播放、停": "Play / stop",
+  "往回": "Play back",
+  "停": "Stop",
+  "往前、快轉": "Forward, faster",
+  "剪掉前面": "Cut before",
+  "剪掉後面": "Cut after",
+  "練習快捷鍵": "Practice shortcuts",
+  "跟著做，剪出第一集": "Follow along to edit your first episode",
+  "看答案": "Show the key",
+  "不是這個，再想一下": "Not that one. Try again",
+  "這次用鍵盤，按 {k}": "Use the keyboard this time: {k}",
+  "剛剛按到 {x}，要按 {k}": "You pressed {x}. Press {k}",
+  "第 {n} 次，共 {of} 次": "{n} of {of}",
+  "對了": "Got it",
+  "第一集做完了，恭喜！": "Your first episode is done!",
+  "再花 {n} 分鐘練這八個鍵，之後剪起來快很多。": "Spend {n} more minutes on these eight keys and editing gets a lot faster.",
+  "用練習的聲音，剪壞沒關係。": "You’ll use a practice clip, so you can’t break anything.",
+  "之後再說": "Maybe later",
+  "練完了！這八個最常用": "All done! These eight matter most",
+  "往下是全部的快捷鍵。之後忘了，從 ☰ → 說明 →「快捷鍵」再看。": "Every shortcut is listed below. Find it again in ☰ → Help → “Shortcuts”.",
+  "再練別的：{name}": "Practice more: {name}",
+  "回去剪我的": "Back to my project",
+  "再按一次，停下來": "Press again to stop",
+  "連按三下，快轉到兩倍": "Press three times for 2x speed",
+  "邊快轉邊找要剪的地方，不用整集聽完。": "Skim for spots to cut without listening to the whole episode.",
+  "停下來": "Stop",
+  "往回聽": "Play backward",
+  "聽過頭了就往回，不用拿滑鼠。": "Gone too far? Go back without the mouse.",
+  "復原，剛剛剪的回來了": "Undo, and the cut comes back",
+  "還記得按哪個鍵嗎？": "Remember which key?",
+  "小複習": "Quick review",
+  "切錯了，復原": "Wrong cut. Undo it",
+  "快轉到兩倍": "Speed up to 2x",
 };
 
 

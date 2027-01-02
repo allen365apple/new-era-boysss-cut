@@ -1,7 +1,7 @@
-// 最後更新：2027-01-02 14:07（台北時間）
+// 最後更新：2027-01-02 14:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：切一刀改教 ⌘B；錄音放進來還在處理時，不再叫人拖錄音
-import { AudioLines, Bot, Captions, Keyboard, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
+// 修改摘要：練快捷鍵改成大鍵帽、每個鍵按兩次，最後小複習
+import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
 import { shuttle } from "../commands/appActions";
@@ -31,6 +31,7 @@ import { setLap } from "../tracks/ops";
 import { ExportIcon } from "../ui/actionIcons";
 import { XfadeIcon } from "../ui/icons";
 import { sourceMs } from "../tracks/current";
+import { useDrill, type Drill } from "./drill";
 import { practiceMedia } from "./practice";
 import type { Road } from "./progress";
 import type { Box, Side } from "./place";
@@ -45,6 +46,9 @@ type Spot = Element | Box | null;
 export interface Base {
   /** 復原清單那時候最上面的那一筆。 */
   top: Patch | undefined;
+  /** 準備好的時候有幾筆（enter 自己剪的也算進去）。 */
+  len: number;
+  at: number;
   note: unknown;
 }
 
@@ -60,9 +64,11 @@ export interface Step {
   /** 卡片靠著誰，沒有就是 at。 */
   by?: () => Spot;
   side?: Side;
-  /** 進這一步先準備好。回傳的東西之後給 done 比。 */
-  enter?: () => unknown;
-  done: (b: Base) => boolean;
+  /** 進這一步先準備好。回傳的東西之後給 done 比。rep：同一步第幾次（從 0 算）。 */
+  enter?: (rep: number) => unknown;
+  done: (b: Base, rep: number) => boolean;
+  /** 練快捷鍵：卡片上畫大鍵帽，要用鍵盤按、按好幾次。 */
+  drill?: Drill;
   /** 看完按一下就好的那種：按鈕上的字。 */
   next?: string;
   /** 機器在做，等它。 */
@@ -70,11 +76,11 @@ export interface Step {
   /** 做一次給他看。做完會自己退回去。 */
   demo?: () => Promise<void>;
   /** demo 動到的不是剪輯的話，怎麼退。 */
-  back?: () => void;
+  back?: (rep: number) => void;
   /** 可以只跳過這一步。 */
   skip?: boolean;
-  /** 剪到一半的地方：可以先去練習場，或把教學收起來慢慢剪。 */
-  extra?: "practice";
+  /** 剪到一半的地方：可以把教學收起來慢慢剪。 */
+  slow?: boolean;
 }
 
 export interface Lesson {
@@ -89,6 +95,8 @@ export interface Lesson {
   /** 來之前就做好了。 */
   already?: () => boolean;
   start?: () => void;
+  /** 這一課做完先停下來給總整理，不直接接下一課。 */
+  end?: boolean;
   steps: () => Step[];
 }
 
@@ -122,6 +130,7 @@ const trimmed = (b: Base, end: "head" | "tail") =>
 const key = (cmd: string, n = 0) => `⟦${formatShortcut(command(cmd)?.shortcuts?.[n] ?? "")}⟧`;
 /** 鍵盤上印的是 Delete，不是 ⌦；兩顆刪除鍵按哪顆都行。 */
 const DEL = "⟦Delete⟧";
+const shortcut = (cmd: string) => command(cmd)?.shortcuts?.[0] ?? "";
 const keyName = (cmd: string, n = 0) => formatShortcut(command(cmd)?.shortcuts?.[n] ?? "");
 
 /** 播放線放到第 i 段的幾分之幾。 */
@@ -330,12 +339,12 @@ const FIRST: Lesson[] = [
       exported = false;
     },
     steps: () => [
-      { id: "export.open", title: t("剪好了，按輸出"), text: t("不急，想再剪就慢慢剪，這裡會等你。"), at: () => el('[data-cmd="file.export"]'), side: "bottom", extra: "practice", done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
+      { id: "export.open", title: t("剪好了，按輸出"), text: t("不急，想再剪就慢慢剪，這裡會等你。"), at: () => el('[data-cmd="file.export"]'), side: "bottom", slow: true, done: () => exported || useDialogs.getState().stack.some((d) => d.id === "render") || !!working("render") },
       { id: "export.go", title: t("照預設就好"), text: t("聲音和字幕會一起存好。"), at: () => el("[data-testid=render-go]"), by: () => el("[data-testid=render-go]") ?? el("[data-testid=render-busy]"), side: "right", busy: () => (working("render") ? { title: t("正在輸出"), text: t("等一下就好。"), pct: working("render")!.pct } : null), done: () => (exported ||= !!el("[data-testid=render-open]")) },
       // 沒有逐字稿就沒有上架那顆按鈕，改指檔案在哪裡
       !el("[data-testid=render-publish]") && el("[data-testid=render-open]")
-        ? { id: "export.publish", title: t("檔案在這裡"), text: t("想寫標題和簡介，先做逐字稿，再去上架台。"), at: () => el("[data-testid=render-open]"), side: "top", next: t("完成"), done: closed }
-        : { id: "export.publish", title: t("接著去上架台"), text: t("在那裡寫標題、簡介和貼文。"), at: () => el("[data-testid=render-publish]"), side: "top", next: t("完成"), done: closed },
+        ? { id: "export.publish", title: t("檔案在這裡"), text: t("想寫標題和簡介，先做逐字稿，再去上架台。"), at: () => el("[data-testid=render-open]"), side: "bottom", next: t("完成"), done: closed }
+        : { id: "export.publish", title: t("接著去上架台"), text: t("在那裡寫標題、簡介和貼文。"), at: () => el("[data-testid=render-publish]"), side: "bottom", next: t("完成"), done: closed },
     ],
   },
 ];
@@ -402,125 +411,168 @@ const layoutKey = () => {
 };
 const stacked = () => useDock.getState().layout.groups.some((g) => g.includes("chapters"));
 
+/** 靠著整條時間軸，不指哪一塊。 */
+const onLine = { at: () => null, by: () => el("[data-testid=timeline-panel]"), side: "top" } as const;
+const last = () => Math.max(1, (main()?.clips.length ?? 2) - 1);
+const rewind = (at: number) => {
+  stop();
+  seek((useProject.getState().media.find((m) => m.id === mine())?.probe?.duration_ms ?? 0) * at);
+};
+/** 要按的那幾個鍵。練習和複習用同一套，差在複習先不給看是哪個鍵。 */
+const KEYS = {
+  play: () => ({
+    title: useDrill.getState().rep ? t("再按一次，停下來") : t("播放"),
+    text: t("這是一小段練習用的聲音，怎麼剪都沒關係。"),
+    at: () => el('[data-testid="play"]') ?? el('[data-testid="transport-play"]'),
+    side: "top" as const,
+    drill: { key: shortcut("playback.toggle"), times: 2 },
+    done: (_: Base, rep: number) => usePlayback.getState().playing === (rep === 0),
+    demo: async () => {
+      await press(keyName("playback.toggle"));
+      await runCommand("playback.toggle");
+    },
+    back: (rep: number) => {
+      if (usePlayback.getState().playing !== (rep === 1)) void runCommand("playback.toggle");
+    },
+  }),
+  fast: () => ({
+    ...onLine,
+    title: t("連按三下，快轉到兩倍"),
+    text: t("邊快轉邊找要剪的地方，不用整集聽完。"),
+    drill: { key: "L", times: 1, taps: { of: 3, now: () => (usePlayback.getState().shuttle.dir > 0 ? Math.min(3, Math.round((usePlayback.getState().shuttle.rate - 1) * 2) + 1) : 0) } },
+    enter: () => rewind(0),
+    done: () => usePlayback.getState().shuttle.dir > 0 && usePlayback.getState().shuttle.rate >= 2,
+    demo: async () => {
+      for (let i = 0; i < 4 && usePlayback.getState().shuttle.rate < 2; i++) {
+        await press("L");
+        shuttle("L", { slow: false });
+      }
+      await wait(900);
+    },
+    back: stop,
+  }),
+  stop: () => ({
+    ...onLine,
+    title: t("停下來"),
+    text: t("⟦J⟧ 往回、⟦K⟧ 停、⟦L⟧ 往前，三顆排在一起。"),
+    drill: { key: "K", or: [] as string[], times: 2 },
+    enter: () => {
+      if (usePlayback.getState().playing || usePlayback.getState().shuttle.dir) return;
+      rewind(0.1);
+      shuttle("L", { slow: false });
+    },
+    done: () => !usePlayback.getState().playing && !usePlayback.getState().shuttle.dir,
+    demo: async () => {
+      await press("K");
+      stop();
+    },
+  }),
+  reverse: () => ({
+    ...onLine,
+    title: t("往回聽"),
+    text: t("聽過頭了就往回，不用拿滑鼠。"),
+    drill: { key: "J", times: 2 },
+    enter: () => rewind(0.6),
+    done: () => usePlayback.getState().shuttle.dir < 0,
+    demo: async () => {
+      await press("J");
+      shuttle("J", { slow: false });
+      await wait(900);
+    },
+    back: stop,
+  }),
+  blade: () => ({
+    title: t("切一刀"),
+    text: t("切在播放線那裡，一段變兩段。"),
+    at: () => {
+      const ms = usePlayback.getState().outMs;
+      const b = onTrack(ms, ms);
+      return b && { ...b, left: b.left - 10, width: 20 };
+    },
+    side: "top" as const,
+    drill: { key: shortcut("edit.blade"), times: 2 },
+    // 第一刀之後後面的段數都加一
+    enter: (rep: number) => park(Math.min(1 + rep * 2, last()), 0.4),
+    done: (b: Base) => since(b).some((p) => clips(p.after).length > clips(p.before).length),
+    demo: async () => {
+      await press(keyName("edit.blade"));
+      await runCommand("edit.blade");
+    },
+  }),
+  head: () => ({
+    title: t("剪掉前面"),
+    text: t("亮著的這塊會不見：播放線往前，到上一刀為止。"),
+    at: () => going("before"),
+    side: "top" as const,
+    drill: { key: shortcut("edit.trimStart"), times: 2 },
+    enter: (rep: number) => park(Math.min(2 + rep, last()), 0.5),
+    done: (b: Base) => trimmed(b, "head"),
+    demo: async () => {
+      await press(keyName("edit.trimStart"));
+      trimToPlayhead("before");
+    },
+  }),
+  tail: () => ({
+    title: t("剪掉後面"),
+    text: t("換另一邊：播放線往後，到下一刀為止。"),
+    at: () => going("after"),
+    side: "top" as const,
+    drill: { key: shortcut("edit.trimEnd"), times: 2 },
+    enter: (rep: number) => park(Math.max(0, last() - 1 - rep), 0.5),
+    done: (b: Base) => trimmed(b, "tail"),
+    demo: async () => {
+      await press(keyName("edit.trimEnd"));
+      trimToPlayhead("after");
+    },
+  }),
+  undo: () => ({
+    ...onLine,
+    title: t("復原，剛剛剪的回來了"),
+    text: t("剪錯都救得回來，原本的錄音不會動到。"),
+    drill: { key: shortcut("edit.undo"), times: 2 },
+    enter: () => {
+      // 前面都跳過的話還沒有東西可以復原：先剪一下給他救
+      if (!past().length) {
+        park(1, 0.5);
+        trimToPlayhead("before");
+      }
+      return useEdits.getState().future.length;
+    },
+    done: (b: Base) => useEdits.getState().future.length > (b.note as number),
+    demo: async () => {
+      await press(keyName("edit.undo"));
+      await runCommand("edit.undo");
+    },
+    back: () => useEdits.getState().redo(),
+  }),
+};
+/** 複習：只講要做什麼，不講按哪個鍵。停下來按空白鍵也對。 */
+const quiz = (k: keyof typeof KEYS, title: string, or: string[] = []): Step => {
+  const { demo: _demo, drill, ...x } = KEYS[k]();
+  return { ...x, id: `review.${k}`, title, text: t("還記得按哪個鍵嗎？"), drill: { ...drill, or, times: 1, quiz: true } };
+};
+
 const PRACTICE: Lesson[] = [
   {
     id: "keys",
     road: "practice",
     icon: Keyboard,
     name: () => t("快捷鍵"),
+    steps: () => (["play", "fast", "stop", "reverse", "blade", "head", "tail", "undo"] as const).map((k): Step => ({ id: `keys.${k}`, ...KEYS[k]() })),
+  },
+  {
+    id: "review",
+    road: "practice",
+    icon: ListChecks,
+    name: () => t("小複習"),
+    end: true,
     steps: () => [
-      {
-        id: "keys.play",
-        title: t("按 {k} 播放", { k: key("playback.toggle") }),
-        text: t("這是一小段練習用的聲音，怎麼剪都沒關係。"),
-        at: () => el('[data-testid="play"]') ?? el('[data-testid="transport-play"]'),
-        side: "top",
-        done: () => usePlayback.getState().playing,
-        demo: async () => {
-          await press(keyName("playback.toggle"));
-          await runCommand("playback.toggle");
-        },
-        back: pause,
-      },
-      {
-        id: "keys.fast",
-        title: t("連按 ⟦L⟧，快轉到兩倍"),
-        text: t("每按一下快一點。邊快轉邊找要剪的地方。"),
-        at: () => null,
-        by: () => el("[data-testid=timeline-panel]"),
-        side: "top",
-        done: () => usePlayback.getState().shuttle.dir > 0 && usePlayback.getState().shuttle.rate >= 2,
-        demo: async () => {
-          for (let i = 0; i < 4 && usePlayback.getState().shuttle.rate < 2; i++) {
-            await press("L");
-            shuttle("L", { slow: false });
-          }
-          await wait(900);
-        },
-        back: stop,
-      },
-      {
-        id: "keys.stop",
-        title: t("按 ⟦K⟧ 停下來"),
-        text: t("⟦J⟧ 往回、⟦K⟧ 停、⟦L⟧ 往前，三顆排在一起。"),
-        at: () => null,
-        by: () => el("[data-testid=timeline-panel]"),
-        side: "top",
-        enter: () => {
-          if (!usePlayback.getState().playing && !usePlayback.getState().shuttle.dir) shuttle("L", { slow: false });
-        },
-        done: () => !usePlayback.getState().playing && !usePlayback.getState().shuttle.dir,
-        demo: async () => {
-          await press("K");
-          stop();
-        },
-        back: () => shuttle("L", { slow: false }),
-      },
-      {
-        id: "keys.blade",
-        title: t("按 {k} 切一刀", { k: key("edit.blade") }),
-        text: t("切在播放線那裡，一段變兩段。"),
-        at: () => {
-          const ms = usePlayback.getState().outMs;
-          const b = onTrack(ms, ms);
-          return b && { ...b, left: b.left - 10, width: 20 };
-        },
-        side: "top",
-        enter: () => park(1, 0.4),
-        done: (b) => since(b).some((p) => clips(p.after).length > clips(p.before).length),
-        demo: async () => {
-          await press(keyName("edit.blade"));
-          await runCommand("edit.blade");
-        },
-      },
-      {
-        id: "keys.head",
-        title: t("按 {k}，剪掉前面", { k: key("edit.trimStart") }),
-        text: t("亮著的這塊會不見：播放線往前，到上一刀為止。"),
-        at: () => going("before"),
-        side: "top",
-        enter: () => park(2, 0.5),
-        done: (b) => trimmed(b, "head"),
-        demo: async () => {
-          await press(keyName("edit.trimStart"));
-          trimToPlayhead("before");
-        },
-      },
-      {
-        id: "keys.tail",
-        title: t("按 {k}，剪掉後面", { k: key("edit.trimEnd") }),
-        text: t("換另一邊：播放線往後，到下一刀為止。"),
-        at: () => going("after"),
-        side: "top",
-        enter: () => park(Math.max(0, (main()?.clips.length ?? 1) - 2), 0.5),
-        done: (b) => trimmed(b, "tail"),
-        demo: async () => {
-          await press(keyName("edit.trimEnd"));
-          trimToPlayhead("after");
-        },
-      },
-      {
-        id: "keys.undo",
-        title: t("按 {k}，剛剛剪的回來了", { k: key("edit.undo") }),
-        text: t("剪錯都救得回來，原本的錄音不會動到。"),
-        at: () => null,
-        by: () => el("[data-testid=timeline-panel]"),
-        side: "top",
-        enter: () => {
-          // 前面都跳過的話還沒有東西可以復原：先剪一下給他救
-          if (!past().length) {
-            park(1, 0.5);
-            trimToPlayhead("before");
-          }
-          return useEdits.getState().future.length;
-        },
-        done: (b) => useEdits.getState().future.length > (b.note as number),
-        demo: async () => {
-          await press(keyName("edit.undo"));
-          await runCommand("edit.undo");
-        },
-        back: () => useEdits.getState().redo(),
-      },
+      quiz("blade", t("切一刀")),
+      quiz("undo", t("切錯了，復原")),
+      quiz("fast", t("快轉到兩倍")),
+      quiz("stop", t("停下來"), [shortcut("playback.toggle")]),
+      quiz("tail", t("剪掉後面")),
+      quiz("head", t("剪掉前面")),
     ],
   },
   {
