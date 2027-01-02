@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 06:03（台北時間）
+// 最後更新：2027-01-02 16:28（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：多一個「這句話開頭的幾個字」，復原清單和對話共用
+// 修改摘要：章節最多 8 段、每段的小重點最多 3 個；AI 分超過會把短的併起來
 // 章節大綱：把一集分成幾個大段，每段再分成幾個小重點，剪輯的人可以整塊刪掉。
 //
 // 全部用**句子的索引**定位，不用時間：AI 回時間戳會差個幾秒，切下去就在一句話中間；
@@ -113,6 +113,15 @@ export function numberedLines(t: Transcript, from = 0, to = t.sentences.length -
   return out.join("\n");
 }
 
+/** AI 自己分的時候最多幾大段：再多，面板和時間軸看了眼花。使用者自己塗的、講明要幾段的不受限。 */
+export const PARTS_MAX = 8;
+
+/** 每個大段最多幾個小重點。 */
+export const POINTS_MAX = 3;
+
+/** 交代裡有沒有講要幾段（「分成 12 段」「十章」）。 */
+export const saysHowMany = (note: string): boolean => /[0-9０-９一二兩三四五六七八九十]\s*(個|大)*\s*(段|章)/.test(note);
+
 /** 使用者一次能交代多少字。 */
 export const NOTE_MAX = 1000;
 
@@ -130,14 +139,13 @@ export function outlinePrompt(t: Transcript, languageLine = "", sections: readon
   const n = t.sentences.length;
   const minutes = Math.max(1, Math.round((t.sentences[n - 1]?.endMs ?? 0) / 60_000));
   const fixed = sentenceBlocks(sections, t);
-  const done = fixed.reduce((ms, b) => ms + spanMs(t, b), 0);
-  const parts = Math.max(2, Math.min(14, Math.round(minutes / 9)));
-  const rest = Math.round(Math.max(0, minutes - done / 60_000) / 9);
+  const most = Math.min(PARTS_MAX, Math.max(2, Math.round(minutes / 9)) + 2);
+  const rest = Math.max(1, PARTS_MAX - fixed.length);
   const plan = !fixed.length
-    ? `把整集從頭到尾分成大約 ${Math.max(2, parts - 2)} 到 ${parts + 2} 個大段，每個大段再分成 2 到 8 個小重點。`
+    ? `把整集從頭到尾照話題分成幾個大段，最多 ${most} 個。話題沒有那麼多就少分，不要為了湊數硬拆；超過的話，把相近、相鄰的話題併成一段。每個大段再分成 1 到 ${POINTS_MAX} 個小重點，最多 ${POINTS_MAX} 個。`
     : `剪輯的人已經把下面這幾段定好了，一行就是一個大段，邊界照用，不要合併、不要拆開：
 ${fixed.map((b) => `- 第 ${b.from} 到 ${b.to} 句：${b.section.title ? `名字是「${b.section.title}」，title 照抄` : "還沒有名字，由你取"}`).join("\n")}
-這幾段的 from 就填上面那個開頭的編號。上面沒有列到的句子，照話題自己分成${rest > 1 ? `大約 ${rest} 個` : ""}大段；每一段定好的講完之後，下一句如果沒有列在上面，就從那一句開始新的一段。每個大段都再分成 2 到 8 個小重點。`;
+這幾段的 from 就填上面那個開頭的編號。上面沒有列到的句子，照話題自己分成大段，能少就少，加起來最多 ${rest} 個；每一段定好的講完之後，下一句如果沒有列在上面，就從那一句開始新的一段。每個大段都再分成 1 到 ${POINTS_MAX} 個小重點，最多 ${POINTS_MAX} 個。`;
   const stampOf = (i: number) => stamp(t.sentences[i]?.startMs ?? 0);
   const ask = !note
     ? ""
@@ -156,8 +164,8 @@ ${note}
 - 拆開：在那一段裡話題換掉的地方切，前半的 from 不變，後半從新話題的第一句開始，各自取 title 和 summary。他有說要拆成幾段、從哪裡拆就照他的。
 - 他沒有提到的大段原樣留著：from 照抄上面的編號，有名字的 title 照抄，不要順手調整邊界。
 - 他的話如果不是在講怎麼分（例如人名怎麼寫、標題的語氣、哪些內容要注意），就當成你寫 title、summary 和小重點時要遵守的要求。
-- 段數以他的要求為準，不用管平常一集該分幾段。
-每個大段都再分成 2 到 8 個小重點。`
+- 段數以他的要求為準。他要你重新分、又沒說要幾段，最多 ${PARTS_MAX} 段，話題沒那麼多就少分。
+每個大段都再分成 1 到 ${POINTS_MAX} 個小重點，最多 ${POINTS_MAX} 個。`
       : `${plan}
 
 剪輯的人另外交代了下面這段話，分的時候照著做；跟平常該分幾段、怎麼取名有出入的話聽他的：
@@ -170,7 +178,7 @@ ${note}
 ${ask || plan}剪輯的人會照這份清單決定哪些整塊不要，所以：
 
 1. 邊界落在話題真的換掉的地方。from 是新話題的第一句，包含帶出它的那句提問或轉折；不要切在一句話或一問一答的中間。
-2. 錄音前的試音、中途休息、跟主題無關的閒聊、離題、講錯重來的片段，都要自己獨立成一個小重點，chat 設為 true，不要跟正題混在一起。只要超過大約 20 秒就值得獨立出來。正題的 chat 是 false。
+2. 錄音前的試音、中途休息、跟主題無關的閒聊、離題、講錯重來的片段，都要自己獨立成一個小重點，chat 設為 true，不要跟正題混在一起。只要超過大約 20 秒就值得獨立出來；名額不夠時，先把相近的正題併成一個，把名額留給最長的閒聊。正題的 chat 是 false。
 3. 標題寫這一塊「講了什麼」，要具體：誰、什麼事、什麼結論。不要用「開場」「閒聊」「討論」「分享經驗」這種看不出內容的字。大段標題 14 個字以內，小重點 20 個字以內，不加編號、不加句號。
 4. summary 用一句話說完這個大段，30 個字以內。
 5. from 填句子編號，由小到大。第一個大段從 0 開始；每個大段第一個小重點的 from 跟大段的 from 一樣。
@@ -230,6 +238,44 @@ export function normalizeOutline(raw: unknown, t: Transcript, { madeAt = new Dat
       };
     }),
   };
+}
+
+/**
+ * 大段超過 `max` 就併：每次拿最短的一段，併進旁邊比較短的那一段，名字和一句話用比較長的那邊的。
+ * 小重點先全部留著，要幾個由 `capPoints` 決定。
+ */
+export function capParts(o: Outline, t: Transcript, max = PARTS_MAX): Outline {
+  if (o.parts.length <= max) return o;
+  const parts = [...o.parts];
+  const ms = (p: OutlinePart) => spanMs(t, p);
+  while (parts.length > Math.max(1, max)) {
+    const i = parts.reduce((least, p, k) => (ms(p) < ms(parts[least]) ? k : least), 0);
+    const left = i > 0 && (i + 1 >= parts.length || ms(parts[i - 1]) <= ms(parts[i + 1])) ? i - 1 : i;
+    const [a, b] = [parts[left], parts[left + 1]];
+    const main = ms(b) > ms(a) ? b : a;
+    parts.splice(left, 2, { ...a, title: main.title, summary: main.summary, to: b.to, points: [...a.points, ...b.points] });
+  }
+  return { ...o, parts };
+}
+
+/**
+ * 小重點超過 `max` 就把相鄰的併起來：先併同一種的（閒聊跟閒聊、正題跟正題），其中合起來最短的先，名字用比較長的那個。
+ * 閒聊跟正題真的得併時算正題，才不會整塊被當成可以剪的。
+ */
+export function capPoints(points: readonly OutlinePoint[], t: Transcript, max = POINTS_MAX): OutlinePoint[] {
+  const out = [...points];
+  while (out.length > Math.max(1, max)) {
+    let at = 0;
+    let least = Infinity;
+    for (let i = 0; i + 1 < out.length; i++) {
+      const cost = spanMs(t, out[i]) + spanMs(t, out[i + 1]) + (out[i].chat === out[i + 1].chat ? 0 : 1e12);
+      if (cost < least) [least, at] = [cost, i];
+    }
+    const [a, b] = [out[at], out[at + 1]];
+    const main = a.chat !== b.chat ? (a.chat ? b : a) : spanMs(t, b) > spanMs(t, a) ? b : a;
+    out.splice(at, 2, { ...a, title: main.title, chat: a.chat && b.chat, to: b.to });
+  }
+  return out;
 }
 
 /** 句子前後最多帶多少停頓。 */

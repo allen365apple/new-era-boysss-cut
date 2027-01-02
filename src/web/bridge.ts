@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:54（台北時間）
+// 最後更新：2027-01-02 16:18（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：主程式換過版重開後，還開著的舊頁面會提示更新
+// 修改摘要：同一個結果不會同時問兩次，不再誤報「重新啟動過」
 
 // 瀏覽器版的 Tauri 替身：`@tauri-apps/api` 的 invoke / listen / convertFileSrc 與 dialog 外掛
 // 全部都走 `window.__TAURI_INTERNALS__`，所以在這裡補上這個物件，其他程式碼一行都不用改。
@@ -74,14 +74,19 @@ export function installWebBridge(): void {
   /** 等一個做比較久的指令。後端做完會發 web-result；重新連線時也會再問一次。 */
   function waitFor(id: string): Promise<unknown> {
     return new Promise((resolve, reject) => {
+      // 結果只給一次：同時問兩次，後到的那次會撲空，被當成「重新啟動過」。問的途中又被叫，問完再問一次。
+      let asking = false;
+      let again = false;
       const poll = async () => {
-        let r: Response;
-        try {
-          r = await fetch(`/api/result/${id}`, { headers });
-        } catch {
-          return; // 斷線：重新連上時會再問
-        }
-        if (r.status === 202) return;
+        if (asking) return void (again = true);
+        asking = true;
+        let r: Response | null;
+        do {
+          again = false;
+          r = await fetch(`/api/result/${id}`, { headers }).catch(() => null);
+        } while ((!r || r.status === 202) && again);
+        asking = false;
+        if (!r || r.status === 202) return; // 斷線、還在做：重新連上、做完時會再問
         waiting.delete(id);
         if (r.status === 404) reject(linkError("剪輯程式重新啟動過，這個動作沒有做完，請再做一次"));
         else settle(r).then(resolve, reject);
