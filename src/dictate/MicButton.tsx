@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 16:10（台北時間）
+// 最後更新：2027-01-02 17:23（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錄到一半 AI 變成不能用，麥克風鈕還是按得到「說完了」
+// 修改摘要：第一次按麥克風卡一下時，按一下不會被當成按住
 // 輸入框的麥克風：一顆按鈕，加上輸入框上方的一行狀態。
 // 按一下開始、再按一下結束；或按住說、放開結束；Esc 取消。
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
@@ -47,13 +47,14 @@ export default function MicButton({ dictation: d, disabled = false }: { dictatio
 
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button || off) return;
-    downAt.current = live ? 0 : performance.now();
+    downAt.current = live ? 0 : e.timeStamp;
     // 手指滑出按鈕才放開也要收得到
     e.currentTarget.setPointerCapture(e.pointerId);
     d.toggle();
   };
-  const onUp = () => {
-    const held = downAt.current && performance.now() - downAt.current > HOLD_MS;
+  // 用手指真的放開的時間。第一次開麥克風會卡住畫面半秒，照處理到的時間算，按一下會變成按住
+  const onUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const held = downAt.current && e.timeStamp - downAt.current > HOLD_MS;
     downAt.current = 0;
     if (held) d.stop();
   };
