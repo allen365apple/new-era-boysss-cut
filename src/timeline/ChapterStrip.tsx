@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:51（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：章節長度跟章節清單用同一個數字
+// 修改摘要：拉章節邊界放開才寫進專案，拉的時候不再卡
 // 章節的名條：在字幕下面、片段上面。滑鼠指著看名字與剪完的長度，點一下改名換色，拉兩端改邊界。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownRight, SquareDashed } from "lucide-react";
@@ -21,7 +21,7 @@ import { withOrigin } from "../journal/store";
 import ChapterChip from "./ChapterChip";
 import { canDrop, canLift, dropChapter, slotAt, slotMs, slotName } from "./chapterDrop";
 import { edgePull, hold, type Point } from "./hold";
-import { colorPart, dragSectionEdge, namePart, removeSection, selectSection, setSection } from "./actions";
+import { colorPart, dragSectionEdge, dropSectionEdge, namePart, removeSection, selectSection, setSection } from "./actions";
 import { snapBy, snapPoints, STRIP_H } from "./geometry";
 import TagPanel, { TAG_PANEL_W } from "./TagPanel";
 
@@ -64,20 +64,20 @@ export default function ChapterStrip({ mediaId, d, sections, parts, top }: { med
     e.preventDefault();
     e.stopPropagation();
     const from = side === "start" ? r.startMs : r.endMs;
-    const merge = `chapter:${r.id}:${side}:${Date.now()}`;
     const snaps = useTimeline.getState().snap ? snapPoints(d.tl, () => false, [usePlayback.getState().outMs]) : [];
     let moved = false;
     const move = (ev: PointerEvent) => {
       moved ||= Math.abs(ev.clientX - e.clientX) >= 2;
       if (!moved) return;
       const out = Math.min(d.outMs, Math.max(0, from + ((ev.clientX - e.clientX) / px) * 1000));
-      dragSectionEdge(mediaId, r.id, side, toSrc(d, out + (snapBy(snaps, [out], (SNAP_PX / px) * 1000)?.by ?? 0)), merge);
+      dragSectionEdge(mediaId, r.id, side, toSrc(d, out + (snapBy(snaps, [out], (SNAP_PX / px) * 1000)?.by ?? 0)));
     };
     const end = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       stop.current = null;
+      dropSectionEdge();
     };
     stop.current = end;
     window.addEventListener("pointermove", move);

@@ -1,9 +1,9 @@
-// 最後更新：2026-12-31 14:25（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：音量曲線改吃整份計畫
+// 修改摘要：跟著響度區塊的新寫法改
 import { describe, expect, it } from "vitest";
 import type { Keep } from "../../tracks/derive";
-import { integratedFromBlocks, integratedLufs } from "./gating";
+import { blocksOf, integratedFromBlocks, integratedLufs } from "./gating";
 import { levelCurve, planGains, type MeasuredUnit } from "./plan";
 import { splitUnits } from "./units";
 
@@ -16,7 +16,7 @@ describe("gating", () => {
     expect(v).toBeCloseTo(-20, 1);
   });
   it("integratedLufs slices windows by time", () => {
-    const w = Array.from({ length: 30 }, (_, i) => ({ tMs: i * 100, momentary: i < 10 ? -30 : -18, shortTerm: -20, rmsDb: -20 }));
+    const w = blocksOf(Float64Array.from({ length: 30 }, (_, i) => (i < 10 ? -30 : -18)));
     expect(integratedLufs(w, 100, 0, 1000)).toBeCloseTo(-30, 3);
     expect(integratedLufs(w, 100, 1000, 3000)).toBeCloseTo(-18, 3);
     expect(integratedLufs(w, 100, 5000, 6000)).toBeNull();

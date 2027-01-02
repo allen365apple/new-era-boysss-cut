@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:41（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：找哪一段有人說話改用二分找，每改一次快一百毫秒左右
+// 修改摘要：字的位置同一份逐字稿只排一次
 // 章節面板、AI 看到的章節清單共用。章節記的是錄音的位置；片段搬動之後同一章會散在好幾處，
 // 所以這裡從成品的頭走到尾，一段一行，沒有哪一段時間是沒人管的。只算，不碰任何 store。
 import { coverage, type CutRange } from "../analysis/cuts";
@@ -51,7 +51,7 @@ const HUSH_MS = 5000;
 const QUIET = "quiet";
 
 /** 排好的 list 裡有沒有落在 [from, to) 的。 */
-function anyIn(list: readonly number[], from: number, to: number): boolean {
+function anyIn(list: Float64Array, from: number, to: number): boolean {
   let lo = 0;
   let hi = list.length;
   while (lo < hi) {
@@ -60,6 +60,14 @@ function anyIn(list: readonly number[], from: number, to: number): boolean {
     else hi = mid;
   }
   return lo < list.length && list[lo] < to;
+}
+
+/** 每個字的中間點，照時間排。逐字稿換一份就是另一個物件，同一份只排一次。 */
+const middles = new WeakMap<Transcript["words"], Float64Array>();
+function middlesOf(words: Transcript["words"]): Float64Array {
+  let m = middles.get(words);
+  if (!m) middles.set(words, (m = Float64Array.from(words, (w) => (w.startMs + w.endMs) / 2).sort()));
+  return m;
 }
 
 export function chapterRows(parts: readonly ShownPart[], d: Derived, t: Transcript, sections: readonly Section[] = []): ChapterRow[] {
@@ -71,7 +79,7 @@ export function chapterRows(parts: readonly ShownPart[], d: Derived, t: Transcri
   type Piece = CutRange & { who: ShownPart | NamedPart | typeof QUIET | null; ms: number; said?: boolean };
   const raw: Piece[] = names.map((n) => ({ who: n, startMs: n.startMs, endMs: n.endMs, ms: n.endMs - n.startMs }));
   // 每一段都要問「這裡面有沒有人說話」。字有好幾萬個、段落有好幾百個，排好用二分找，不能每次從頭看
-  const mids = t.words.map((w) => (w.startMs + w.endMs) / 2).sort((a, b) => a - b);
+  const mids = middlesOf(t.words);
   let done = 0;
   for (const k of d.keeps) {
     if (k.outEndMs <= done || names.some((n) => n.ids.includes(k.clipId))) continue;

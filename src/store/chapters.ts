@@ -1,16 +1,15 @@
-// 最後更新：2026-12-31 04:04（台北時間）
+// 最後更新：2027-01-02 17:03（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：清單怎麼排搬到 chapterRows.ts
+// 修改摘要：拉章節邊界時看手上那一份
 // 畫面上的章節：使用者塗的顏色加上 AI 分的內容。面板與時間軸看同一份。
 import { useMemo } from "react";
 import { applySections, transcriptKey, type Outline, type ShownPart } from "../analysis/outline";
 import type { Transcript } from "../analysis/types";
 import type { Section } from "../tracks/sections";
-import { useEdits } from "./edits";
 import { pickOutline, useOutline, type OutlineView } from "./outline";
 import { useTranscript } from "./transcript";
+import { useSections } from "./trial";
 
-const NO_SECTIONS: Section[] = [];
 const NO_PARTS: ShownPart[] = [];
 
 export interface Chapters {
@@ -46,7 +45,7 @@ export function useChapters(mediaId: string | null): Chapters {
   const kept = useOutline((s) => (mediaId ? (s.free[mediaId] ?? null) : null));
   const past = useOutline((s) => (mediaId ? s.past[mediaId] : undefined));
   const wanted = useOutline((s) => (mediaId ? s.view[mediaId] : undefined)) ?? "color";
-  const sections = useEdits((s) => (mediaId ? (s.sections[mediaId] ?? NO_SECTIONS) : NO_SECTIONS));
+  const sections = useSections(mediaId);
   const ok = (o: Outline | null) => (o && transcript && o.transcript === transcriptKey(transcript) ? o : null);
   // 復原或重做之後，章節的範圍可能對回被換掉的那一份
   const main = useMemo(() => (transcript ? pickOutline(stored && stored.transcript === transcriptKey(transcript) ? stored : null, past, sections, transcript) : null), [stored, past, sections, transcript]);

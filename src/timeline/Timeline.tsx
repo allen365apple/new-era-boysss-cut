@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:41（台北時間）
+// 最後更新：2027-01-02 17:43（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拉音量時手停一下波形才跟上
+// 修改摘要：拉音量時波形馬上跟上，不再等手停
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Mic, Music } from "lucide-react";
 import type { CutRange } from "../analysis/cuts";
@@ -51,8 +51,6 @@ import { waveOf } from "./wave";
 const DRAG_PX = 4;
 /** 磁吸的距離。 */
 const SNAP_PX = 7;
-/** 拉音量時手停這麼久，波形才跟上。 */
-const CALM_MS = 120;
 /** 拖到離左右邊這麼近就自動捲過去。 */
 const EDGE_PX = 28;
 /** 交叉淡化拖到離接點這麼近就算放在它上面。 */
@@ -275,15 +273,9 @@ export default function Timeline(props: TimelineProps) {
 
   useEffect(redraw, [redraw, d, local, media, rows, hot, lanes, stageH, sections, props.transcript, props.effects, themeId]);
   useEffect(() => {
-    // 音量拉到一半：手停一下波形再跟上，不跟把手搶時間
-    let calm = 0;
     const offs = [
       useTimeline.subscribe(redraw),
-      useTrial.subscribe(({ now }) => {
-        window.clearTimeout(calm);
-        calm = window.setTimeout(redraw, now ? CALM_MS : 0);
-      }),
-      () => window.clearTimeout(calm),
+      useTrial.subscribe(redraw),
       usePlayback.subscribe((s, p) => {
         if (s.preview !== p.preview) redraw();
       }),

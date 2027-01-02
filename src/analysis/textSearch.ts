@@ -1,6 +1,6 @@
-// 最後更新：2026-12-29 04:38（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：多一個「從播放線往後最近的命中」，搜尋從現在的位置開始找
+// 最後更新：2027-01-02 17:17（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：逐字稿接成一條的字串只做一次，每打一個字不用重接
 import type { Transcript } from "./types";
 
 /**
@@ -40,6 +40,33 @@ export function normalizeQuery(q: string): string {
     .replace(/[\s\p{P}\p{S}]/gu, "");
 }
 
+/** 接好的字串、每個字元屬於第幾個字、每個字在哪一句。 */
+interface Index {
+  hay: string;
+  owner: Int32Array;
+  sentenceOf: Map<number, number>;
+}
+
+/** 同一份逐字稿只排一次：兩小時有兩三萬個字，不能每打一個字就從頭接一遍。改過字就是另一份，會重排。 */
+const indexes = new WeakMap<Transcript, Index>();
+
+function indexOf(t: Transcript): Index {
+  const had = indexes.get(t);
+  if (had) return had;
+  const parts: string[] = [];
+  const owner: number[] = [];
+  t.words.forEach(({ norm }, i) => {
+    if (!norm) return; // 純標點的 token 不占字元，但仍可能夾在命中中間（下面用索引區間涵蓋）
+    parts.push(norm);
+    for (let k = 0; k < norm.length; k++) owner.push(i);
+  });
+  const sentenceOf = new Map<number, number>();
+  for (const s of t.sentences) for (const id of s.wordIds) sentenceOf.set(id, s.id);
+  const made = { hay: parts.join(""), owner: Int32Array.from(owner), sentenceOf };
+  indexes.set(t, made);
+  return made;
+}
+
 /**
  * 找出 query 在逐字稿裡的所有命中。
  *
@@ -54,18 +81,7 @@ export function findText(t: Transcript | null, query: string, opts: FindTextOpti
   const limit = opts.limit ?? 500;
   const words = t.words;
 
-  // 接字串，同時記下每個字元屬於哪個字
-  let hay = "";
-  const owner: number[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const n = words[i].norm;
-    if (!n) continue; // 純標點的 token 不占字元，但仍可能夾在命中中間（下面用索引區間涵蓋）
-    hay += n;
-    for (let k = 0; k < n.length; k++) owner.push(i);
-  }
-
-  const sentenceOf = new Map<number, number>();
-  for (const s of t.sentences) for (const id of s.wordIds) sentenceOf.set(id, s.id);
+  const { hay, owner, sentenceOf } = indexOf(t);
 
   const hits: TextHit[] = [];
   let from = 0;
