@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 最後更新：2027-01-02 15:02（台北時間） -->
+<!-- 誰幫忙的：Claude Code（Claude Opus 5.6） -->
+<!-- 修改摘要：新增：說明為什麼要用麥克風，沒寫的話 macOS 會直接擋掉 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>按下 AI 助手的麥克風時，把你說的話變成文字。聲音只在這台電腦上辨識，不上傳也不留檔。</string>
+</dict>
+</plist>

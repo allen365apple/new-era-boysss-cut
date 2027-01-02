@@ -1,9 +1,9 @@
-// 最後更新：2026-12-28 22:07（台北時間）
-// 誰幫忙的：Claude Code（Claude Fable 5.2）
-// 修改摘要：分析章節前可以交代 AI：合併、拆開哪幾段，AI 以現在的章節為底去改
+// 最後更新：2027-01-02 16:19（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.6）
+// 修改摘要：新增：章節最多 8 段，超過就併最短的
 import { describe, expect, it } from "vitest";
 import type { Section } from "../tracks/sections";
-import { applySections, basisOf, cutRangeOf, normalizeOutline, numberedLines, outlinePrompt, sentenceBlocks, sentenceText, transcriptKey } from "./outline";
+import { applySections, basisOf, capParts, cutRangeOf, normalizeOutline, numberedLines, outlinePrompt, PARTS_MAX, saysHowMany, sentenceBlocks, sentenceText, transcriptKey } from "./outline";
 import type { Transcript } from "./types";
 
 /** 第 i 句：i×10 秒開始、講 8 秒（中間停 2 秒），兩個字。 */
@@ -148,14 +148,14 @@ describe("交代 AI 的話", () => {
     expect(p).toContain("1. 第 0 到 5 句（0:00 起）：「自介」\n2. 第 6 到 11 句（1:00 起）：還沒有名字\n3. 第 12 到 19 句（2:00 起）：「收尾」");
     expect(p).toContain("<<<\n第 2、3 段合成一段\n>>>");
     expect(p).not.toContain("不要合併、不要拆開");
-    expect(p).not.toContain("個大段，每個大段再分成");
+    expect(p).not.toContain("把整集從頭到尾照話題分成幾個大段");
     // 逐字稿很長，最後再提醒一次
     expect(p.trimEnd().endsWith("記得照剪輯的人交代的那段話去分。）")).toBe(true);
   });
 
   it("還沒有章節：照平常的分法，另外附上他的話", () => {
     const p = outlinePrompt(T, "", [], { note: "來賓叫小明", parts: [] });
-    expect(p).toContain("個大段，每個大段再分成");
+    expect(p).toContain("把整集從頭到尾照話題分成幾個大段");
     expect(p).toContain("<<<\n來賓叫小明\n>>>");
     expect(p).not.toContain("已經分好大段了");
   });
@@ -164,5 +164,41 @@ describe("交代 AI 的話", () => {
     expect(outlinePrompt(T, "", [sec("a", 0, 60)], { note: "   ", parts: now })).toBe(outlinePrompt(T, "", [sec("a", 0, 60)]));
     const long = outlinePrompt(T, "", [], { note: "啊".repeat(5000), parts: now });
     expect(long.split("啊").length - 1).toBe(1000);
+  });
+});
+
+describe("最多 8 段", () => {
+  const made = (froms: number[], t = T) => normalizeOutline({ parts: froms.map((f) => part(f, [point(f)])) }, t)!;
+  const spans = (o: ReturnType<typeof made>) => o.parts.map((p) => [p.title, p.from, p.to]);
+
+  it("8 段以內原樣，不會硬湊", () => {
+    for (const froms of [[0], [0, 5, 9], [0, 2, 4, 6, 8, 10, 12, 14]]) expect(spans(capParts(made(froms), T))).toEqual(spans(made(froms)));
+  });
+
+  it("多的從最短的併起：併進旁邊比較短的，名字用比較長的，小重點都留著", () => {
+    const o = capParts(made([0, 5, 6, 9, 15]), T, 3);
+    // 5（1 句）併進右邊的 6，再跟左邊的 0 併成一段
+    expect(spans(o)).toEqual([["段0", 0, 8], ["段9", 9, 14], ["段15", 15, 19]]);
+    expect(o.parts[0].points.map((x) => [x.title, x.from, x.to])).toEqual([["點0", 0, 4], ["點5", 5, 5], ["點6", 6, 8]]);
+  });
+
+  it("AI 分得再碎也只剩 8 段，還是蓋滿整集、互不重疊", () => {
+    const o = capParts(made(Array.from({ length: 20 }, (_, i) => i)), T);
+    expect(o.parts).toHaveLength(PARTS_MAX);
+    expect(o.parts[0].from).toBe(0);
+    expect(o.parts[7].to).toBe(19);
+    o.parts.slice(1).forEach((p, i) => expect(p.from).toBe(o.parts[i].to + 1));
+    expect(o.parts.flatMap((p) => p.points)).toHaveLength(20);
+  });
+
+  it("提示詞：再長也說最多 8 個；已經塗好幾段的，只剩下的額度", () => {
+    expect(outlinePrompt(tr(900))).toContain("最多 8 個。話題沒有那麼多就少分");
+    expect(outlinePrompt(T)).toContain("最多 4 個。");
+    expect(outlinePrompt(T, "", [sec("a", 0, 60), sec("b", 60, 120)])).toContain("加起來最多 6 個；");
+  });
+
+  it("交代裡講了要幾段才聽他的", () => {
+    for (const s of ["分成 12 段", "拆十章", "要 10 個大段"]) expect(saysHowMany(s)).toBe(true);
+    for (const s of ["", "來賓叫小明", "標題輕鬆一點"]) expect(saysHowMany(s)).toBe(false);
   });
 });
