@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 15:59（台北時間）
+// 最後更新：2027-01-02 17:18（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：常用指令多一個「自己修 Bug」，清單搬到 starters.ts
+// 修改摘要：麥克風移到送出的左邊、選 AI 的右邊
 // AI 對話窗格：跟自己接的 AI（Claude、ChatGPT、Gemini、API 金鑰）聊這一集，也能請它動手剪。
 // 預設開在最右邊，跟其他面板一樣可以拖走或浮著。右上角的機器人就是它的開關。
 //
@@ -300,8 +300,8 @@ export default function AiPanel() {
                     data-testid="ai-input"
                   />
                   <div ref={controls} className="ml-auto flex shrink-0 items-end gap-1">
-                    <MicButton dictation={mic} disabled={!ready} />
                     <AiPicker />
+                    <MicButton dictation={mic} disabled={!ready} />
                     {/* 還在回：空著，送出的位置就是停止；打了下一句，兩顆都在 */}
                     {busy && (
                       <button type="button" onClick={() => useChat.getState().stop()} title={t("停止")} aria-label={t("停止")} className={draft.trim() ? `${ROUND} bg-fg/10 text-fg/80 transition-colors hover:bg-fg/15 hover:text-fg` : ROUND_SEND} data-testid="ai-stop">
