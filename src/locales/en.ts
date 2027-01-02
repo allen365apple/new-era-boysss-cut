@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:22（台北時間）
+// 最後更新：2027-01-02 14:32（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新手教學改版的字：推薦練習、大鍵帽、小複習
+// 修改摘要：配樂那一課的說明
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -3433,6 +3433,8 @@ const en: Catalog = {
   "小複習": "Quick review",
   "切錯了，復原": "Wrong cut. Undo it",
   "快轉到兩倍": "Speed up to 2x",
+  "播放線在哪就放哪；停在最前面會自己找位置。": "It goes where the playhead is. At the very start, it finds a spot for you.",
+  "一樣，會幫你找換話題的地方。": "Same here. It finds a change of topic for you.",
 };
 
 

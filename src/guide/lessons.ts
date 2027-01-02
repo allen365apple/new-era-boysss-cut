@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:21（台北時間）
+// 最後更新：2027-01-02 14:32（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：練快捷鍵改成大鍵帽、每個鍵按兩次，最後小複習
+// 修改摘要：配樂那一課：播放線先回最前面，文字跟著「播放線在哪就放哪」改
 import { AudioLines, Bot, Captions, Keyboard, ListChecks, ListOrdered, Mic, Music, PanelsTopLeft, Scissors, SlidersHorizontal, TextSelect, type LucideIcon } from "lucide-react";
 import { command, runCommand } from "../commands/registry";
 import { formatShortcut } from "../commands/shortcut";
@@ -323,8 +323,8 @@ const FIRST: Lesson[] = [
     live: true,
     can: () => !!command("music.opening"),
     steps: () => [
-      placing("opening") ?? { id: "music.opening", title: t("按「開頭」，加片頭音樂"), text: t("會放在正片前面，音量也調好了。"), at: () => cueButton("opening"), side: "top", skip: true, done: () => cue("opening") },
-      placing("break") ?? { id: "music.break", title: t("按「中場」，加中間的音樂"), text: t("換話題的地方，用音樂隔開。"), at: () => cueButton("break"), side: "top", skip: true, done: () => cue("break") },
+      placing("opening") ?? { id: "music.opening", title: t("按「開頭」，加片頭音樂"), text: t("播放線在哪就放哪；停在最前面會自己找位置。"), at: () => cueButton("opening"), side: "top", skip: true, enter: toFront, done: () => cue("opening") },
+      placing("break") ?? { id: "music.break", title: t("按「中場」，加中間的音樂"), text: t("一樣，會幫你找換話題的地方。"), at: () => cueButton("break"), side: "top", skip: true, enter: toFront, done: () => cue("break") },
     ],
   },
   {
@@ -372,6 +372,8 @@ const struck = (): Element | null => {
   return marks.filter((x) => (words[Number(x.dataset.cut)]?.startMs ?? 0) <= (picked ?? Infinity)).pop() ?? marks[0] ?? null;
 };
 
+/** 配樂放在播放線那裡：前面幾課播放線早就移走了，先回最前面，讓它自己找位置。 */
+const toFront = () => seek(0);
 /** 配樂的按鈕；時間軸太窄的時候收在「更多」裡。 */
 const cueButton = (kind: CueKind) => el(`[data-testid=transport] [data-cmd="music.${kind}"]`) ?? el("[data-testid=transport-more]");
 /** 音樂先畫在時間軸上讓他看：等他換位置、放下。 */
