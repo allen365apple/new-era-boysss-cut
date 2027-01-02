@@ -1,6 +1,6 @@
-// 最後更新：2026-12-30 14:11（台北時間）
+// 最後更新：2027-01-02 14:50（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：兩區中間只有一道縫；拖素材時每一區多一格，新的軌長在格子裡，畫面不跳
+// 修改摘要：分軌最矮的高度改了，測試跟著同一個數字
 import { describe, expect, it } from "vitest";
 import type { Clip, Timeline } from "../tracks/model";
 import { clipsIn, dividerAt, fadeDots, hitAt, joinNear, LANE_MIN_H, layoutRows, mainMinH, MIN_ROW_H, pullDivider, rowAt, seamBand, seamBox, snapBy, snapPoints, laneAt, laneBands, laneSizes, pullLane, seamYields, ZONE_GAP } from "./geometry";
@@ -54,7 +54,7 @@ describe("layoutRows", () => {
     expect(zones).toEqual({ voice: { top: 0, h: 124 }, audio: { top: 130, h: 76 } });
     expect(hitAt(tl, rows, 600, 127, PX, null)).toMatchObject({ row: -1, track: null, clip: null, gap: null });
   });
-  it("音軌全刪掉，音效配樂那一塊還在，放得下名字和「＋」", () => {
+  it("音軌全刪掉，音效那一塊還在，放得下名字和「＋」", () => {
     const only = layoutRows([tl.tracks[0]], 300, {});
     expect(only.zones.audio).toEqual({ top: only.rows[0].h + ZONE_GAP, h: MIN_ROW_H + 18 });
     expect(only.height).toBe(300);
@@ -258,7 +258,7 @@ describe("分軌每一條的高度可以不一樣、麥克風可以整組收起�
     expect(bands[0].y).toBe(1);
   });
   it("分到比最矮還矮的補到最矮，其餘的分剩下的；列太矮就平分", () => {
-    expect(hs([100, 1, 1])).toEqual([148, LANE_MIN_H, LANE_MIN_H]);
+    expect(hs([100, 1, 1])).toEqual([200 - 2 * LANE_MIN_H, LANE_MIN_H, LANE_MIN_H]);
     expect(hs([100, 1, 1, 1], 43)).toEqual([10, 10, 10, 10]);
   });
   it("收起來：只剩混音一條，佔滿整個高度；滑鼠在哪裡都是混音", () => {
@@ -276,7 +276,7 @@ describe("分軌每一條的高度可以不一樣、麥克風可以整組收起�
     expect(pullLane(203, even(4), 0, 500)).toEqual([200 - 3 * LANE_MIN_H, LANE_MIN_H, LANE_MIN_H, LANE_MIN_H]);
     const small = pullLane(203, even(4), 0, -500);
     expect(small[0]).toBe(LANE_MIN_H);
-    expect(small[1]).toBeCloseTo(58);
+    expect(small[1]).toBeCloseTo((200 - LANE_MIN_H) / 3);
     expect(hs(small).reduce((s, v) => s + v, 0)).toBeCloseTo(200);
   });
   it("拉中間的線：上面的不動，下面的照原本的比例讓", () => {

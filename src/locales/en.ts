@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:20（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：補上語音模型選單、配樂按鈕的說明
+// 修改摘要：「音效配樂」改叫「音效」；標題列的「已儲存」
 import type { Catalog } from "../i18n";
 
 // 英文譯文表：key 為繁中原文。缺項自動退回中文（identity fallback）。
@@ -2879,19 +2879,18 @@ const en: Catalog = {
   "拉動改變寬度": "Drag to change the width",
   "主軌自動接合開著，整群搬不動": "Auto-join is on for the main track, so the group can't move",
   "關掉再搬": "Turn off and move",
-  "加進媒體清單了，拖到時間軸的「錄音」或「音效配樂」": "Added to the media list. Drag it to Recordings or Music & effects on the timeline",
   "{name} 沒開成：{why}": "Couldn’t open {name}: {why}",
   "新增錄音軌": "Add recording track",
   "主要錄音": "Main recording",
-  "拖到時間軸的「錄音」或「音效配樂」": "Drag to Recordings or Music & effects on the timeline",
   "當成主要錄音": "Make this the main recording",
   "加入錄音": "Add a recording",
-  "加入音效配樂": "Add music or effects",
   "「{name}」跟主要錄音一樣長，應該是同一場的另一支麥克風。\n一起剪的話，主要錄音剪哪裡，它就跟著剪哪裡。": "\"{name}\" is as long as the main recording, so it is probably another mic from the same session.\nIf you cut them together, every cut on the main recording also applies to it.",
   "一起剪嗎？": "Cut them together?",
   "一起剪": "Cut together",
   "分開放": "Keep separate",
-  "音效配樂": "Music & effects",
+  "加進媒體清單了，拖到時間軸的「錄音」或「音效」": "Added to the media list. Drag it to Recordings or SFX on the timeline",
+  "拖到時間軸的「錄音」或「音效」": "Drag to Recordings or SFX on the timeline",
+  "放到播放線：音效": "Place at playhead: SFX",
   "錄音 {n}": "Recording {n}",
   "整集都剪掉了，沒有東西可以輸出": "Everything has been cut, so there is nothing to export",
   "先把要留的地方放回來。": "Put back the parts you want to keep first.",
@@ -3131,7 +3130,6 @@ const en: Catalog = {
   "時間軸的片段上": "a clip on the timeline",
   "從頭播放": "Play from the start",
   "放到播放線：錄音": "Place at playhead: recording",
-  "放到播放線：音效配樂": "Place at playhead: music & effects",
   "從專案移除": "Remove from project",
   "檔案還在電腦上": "The file stays on your computer",
   "媒體清單的檔案上": "a file in the media list",

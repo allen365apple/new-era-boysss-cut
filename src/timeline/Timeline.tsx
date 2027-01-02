@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:25（台北時間）
+// 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：拖著交叉淡化的圖示時標出接點、放近一點就吸上去、沒放準會說
+// 修改摘要：時間軸下面那一區改叫「音效」
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Mic, Music } from "lucide-react";
 import type { CutRange } from "../analysis/cuts";
@@ -116,7 +116,7 @@ const seconds = (ms: number) => `${ms > 0 ? "+" : "−"}${(Math.abs(ms) / 1000).
 /**
  * 時間軸：每條軌上面放片段。
  *
- * 上面是錄音區、下面是音效配樂區，名字在左邊的直欄。
+ * 上面是錄音區、下面是音效區，名字在左邊的直欄。
  * 點片段 = 選起來並把播放線移過去；點兩段的接點 = 選那個接點（T 或工具列的交叉淡化就加在那裡）；按住拖曳 = 換位置、換軌（⌥ 複製一份），疊到隔壁就交叉淡化；
  * ⇧⌘ 點片段 = 從這一段往後全選，⌥⌘ 點 = 往前全選，按著拖 = 整群左右搬；片段邊緣 = 修剪；兩條軌中間的分隔線 = 改高度；兩段的接縫 = 一起移；選著的片段上面的圓點 = 淡入淡出；空的地方拖曳 = 框選。
  * 時間尺按住拖曳 = 找位置。滾輪左右捲，⌘ 或 ⌥ 加滾輪、觸控板兩指開合縮放：播放線留在原位，跟按鈕、快捷鍵一樣。
@@ -170,7 +170,7 @@ export default function Timeline(props: TimelineProps) {
     if (s.viewTop > maxTop) s.setViewTop(maxTop);
   }, [maxTop]);
 
-  /** 音效配樂區還沒有東西：在第一條空的軌上放一顆「加入音效配樂」。 */
+  /** 音效區還沒有東西：在第一條空的軌上放一顆「加入音效」。 */
   const viewTop = useTimeline((s) => s.viewTop);
   const bare = !extra && !fresh && shown.tracks.every((x) => x.kind !== "audio" || !x.clips.length) ? (rows.find((_, i) => shown.tracks[i]?.kind === "audio") ?? { top: zones.audio.top, h: MIN_ROW_H }) : undefined;
 
@@ -930,7 +930,7 @@ export default function Timeline(props: TimelineProps) {
               style={{ top: top - viewTop + bare.top + bare.h / 2 }}
             >
               <Icon icon={Music} size={13} />
-              {t("加入音效配樂")}
+              {t("加入音效")}
             </button>
           )}
           {gone && (
