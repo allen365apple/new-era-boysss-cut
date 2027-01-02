@@ -1,20 +1,20 @@
-// 最後更新：2027-01-02 13:50（台北時間）
+// 最後更新：2027-01-02 14:27（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：註解：中場配樂不再墊在講話下面
+// 修改摘要：一鍵放的音量改成跟人聲差不多大；照成品的聲道數量
 import { api, type SoundJob } from "../api";
 import { AUDIO_EXTENSIONS } from "../brand";
 import { t } from "../i18n";
 import { useEdits } from "../store/edits";
 import { useProject } from "../store/project";
 import { useSound } from "../store/sound";
-import { targetOf } from "../sound/live";
+import { channelsOf, targetOf } from "../sound/live";
 import type { CueMusic } from "../tracks/cues";
 import type { CueKind } from "../tracks/model";
 import { ensureLocalAnalysis } from "./waveform";
 import { pickOpenFile, toast } from "../ui";
 
-/** 音樂比人聲小這麼多：單獨放的時候夠明顯，接到講話也不會突然變大聲。 */
-const UNDER_VOICE_DB = 5;
+/** 比人聲小這麼多：照節目自己調過的那一集量的，音樂自己播的時候跟講話差不多大聲。 */
+const UNDER_VOICE_DB: Record<CueKind, number> = { opening: 1.2, break: 0.3 };
 const GAIN = { min: -30, max: 9 };
 /** 量不到的時候當作一般成品音樂的大小。 */
 const USUAL_LUFS = -15;
@@ -58,17 +58,19 @@ async function pathOf(kind: CueKind, ask: boolean): Promise<string | null> {
 }
 
 const loud = new Map<string, number>();
-async function loudness(id: string, path: string, ms: number): Promise<number> {
-  const known = loud.get(id);
+/** 成品是單聲道的話，立體聲音樂混下來會小 3 dB 以上：要照成品的聲道數量，跟人聲比才準。 */
+async function loudness(id: string, path: string, ms: number, channels: number): Promise<number> {
+  const key = `${id}:${channels}`;
+  const known = loud.get(key);
   if (known !== undefined) return known;
   const job: SoundJob = {
     clips: [{ path, src: 0, out: 0, len: Math.round(ms * 48), gain_db: 0, fade_in: 0, fade_out: 0, linear_in: true, linear_out: true, points: [], bed: false }],
-    channels: 2,
+    channels,
     sound: { params: [], level: [] },
   };
   const lufs = await api.soundMeasure(job, -16, 0, 0).then((f) => f.lufs, () => NaN);
   if (!Number.isFinite(lufs)) return USUAL_LUFS;
-  loud.set(id, lufs);
+  loud.set(key, lufs);
   return lufs;
 }
 
@@ -81,7 +83,7 @@ function voiceLufs(mediaId: string): number {
   return voice + spec.gainDb - fit.gain_db;
 }
 
-export const musicGain = (voice: number, music: number): number => Math.round(Math.max(GAIN.min, Math.min(GAIN.max, voice - UNDER_VOICE_DB - music)) * 10) / 10;
+export const musicGain = (kind: CueKind, voice: number, music: number): number => Math.round(Math.max(GAIN.min, Math.min(GAIN.max, voice - UNDER_VOICE_DB[kind] - music)) * 10) / 10;
 
 export interface Loaded {
   music: CueMusic;
@@ -99,12 +101,12 @@ export async function loadMusic(mediaId: string, kind: CueKind, ask = true): Pro
   const ms = Math.round(now().media.find((m) => m.id === id)?.probe?.duration_ms ?? 0);
   if (ms < 1000) throw new Error(t("這首太短了，換一首"));
   void ensureLocalAnalysis(id).catch(() => {}); // 挑位置的時候就看得到波形
-  const lufs = await loudness(id, path, ms);
+  const lufs = await loudness(id, path, ms, channelsOf(mediaId));
   if (now().activeMediaId !== mediaId) return null;
   // 量音量的這段時間，另一個預覽取消會把同一首收掉
   if (!now().media.some((m) => m.id === id)) {
     await now().openMedia(path, { activate: false });
     if (now().activeMediaId !== mediaId) return null;
   }
-  return { music: { mediaId: id, inMs: 0, outMs: ms, gainDb: musicGain(voiceLufs(mediaId), lufs), name: cueName(kind) }, fresh: !had.has(id) };
+  return { music: { mediaId: id, inMs: 0, outMs: ms, gainDb: musicGain(kind, voiceLufs(mediaId), lufs), name: cueName(kind) }, fresh: !had.has(id) };
 }
