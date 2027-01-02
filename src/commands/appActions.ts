@@ -1,7 +1,7 @@
 // 最後更新：2027-01-02 14:49（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
 // 修改摘要：時間軸下面那一區改叫「音效」
-import { api, errMessage } from "../api";
+import { api, errKind, errMessage } from "../api";
 import { ScanText } from "lucide-react";
 import { missingWords } from "../analysis/preflight";
 import { MEDIA_EXTENSIONS } from "../brand";
@@ -28,6 +28,7 @@ import { fillTranscript } from "../takes/fill";
 import { pendingOf } from "../takes/join";
 import { useTakes } from "../takes/status";
 import { attachStems, byName, MULTI, openMulti, outPaths } from "../stems/import";
+import { intake, sayFailed, useIntake } from "../store/intake";
 import { useWaiting } from "../store/waiting";
 import { derivedOf, editTimeline, timelineOf } from "../tracks/current";
 import { moveClips } from "../tracks/ops";
@@ -80,7 +81,7 @@ let ahead = 0;
  */
 function inTurn<T>(run: () => Promise<T>): Promise<T> {
   if (ahead++) toast.info(t("前一個好了就接著加"));
-  const mine = line.then(run).finally(() => ahead--);
+  const mine = line.then(() => intake(run)).finally(() => ahead--);
   line = mine.catch(() => {});
   return mine;
 }
@@ -90,8 +91,10 @@ export async function openMedia(path?: string): Promise<void> {
   await openPaths(path ? [path] : await pickAudio().catch((e) => (toast.error(errMessage(e)), [])));
 }
 
+/** 他自己按的取消：不是失敗，不用講。 */
+const canceled = (e: unknown) => errKind(e) === "canceled";
 /** 好幾個檔裡有一個開不了：寫出是哪一個，其他的照樣開。 */
-const notOpened = (p: string, e: unknown) => toast.error(t("{name} 沒開成：{why}", { name: p.split(/[\\/]/).pop() ?? p, why: errMessage(e) }));
+const notOpened = (p: string, e: unknown) => void (canceled(e) || sayFailed(t("{name} 沒開成：{why}", { name: p.split(/[\\/]/).pop() ?? p, why: errMessage(e) })));
 
 /** how：已經有主要錄音時，先看是不是同一場的另一段；null = 剛問過了，直接放清單。 */
 async function openOne(p: string, how: Mode | null = "open"): Promise<void> {
@@ -124,7 +127,7 @@ async function opening(run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (e) {
-    toast.error(errMessage(e));
+    if (!canceled(e)) sayFailed(errMessage(e));
   }
   const s = useProject.getState();
   if (main && s.activeMediaId === main && listed() > had) toast.info(t("加進媒體清單了，拖到時間軸的「錄音」或「音效」"));
@@ -259,7 +262,7 @@ async function openStems(paths: string[]): Promise<boolean> {
   } catch (e) {
     const why = errMessage(e);
     // 舊版後端沒有這個指令：不吵，照舊開
-    if (!/not found|stems_/i.test(why)) toast.error(why);
+    if (!/not found|stems_/i.test(why)) sayFailed(why, "split");
     return false;
   }
 }
@@ -312,7 +315,7 @@ async function openSeveral(paths: string[], how: Mode = "open"): Promise<void> {
   if (good.length < 2) return good.length ? openOne(good[0], how) : undefined;
   const main = mainId();
   const each = async (list: readonly string[], ask: Mode | null) => {
-    for (const p of list) await openOne(p, ask).catch((e) => notOpened(p, e));
+    for (const p of list) if (!useIntake.getState().stopped) await openOne(p, ask).catch((e) => notOpened(p, e));
   };
   if (good.some(isProject)) return each([...good].sort((a, b) => long.get(b)! - long.get(a)!), how);
   const batch = await batchOf(good).catch(() => null);
@@ -348,7 +351,7 @@ export async function addStems(): Promise<void> {
     await attachStems(id);
   } catch (e) {
     const why = errMessage(e);
-    toast.error(/not found|stems_/i.test(why) ? t("這個功能要先換上新版的程式") : why);
+    sayFailed(/not found|stems_/i.test(why) ? t("這個功能要先換上新版的程式") : why);
   }
 }
 

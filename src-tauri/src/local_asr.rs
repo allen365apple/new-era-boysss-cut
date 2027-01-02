@@ -1,6 +1,6 @@
-//! 最後更新：2027-01-02 14:19（台北時間）
+//! 最後更新：2027-01-02 14:40（台北時間）
 //! 誰幫忙的：Claude Code（Claude Opus 5.6）
-//! 修改摘要：辨識完記下這台電腦的實際速度，下次照它估時間
+//! 修改摘要：可以直接用 Memo AI 等程式裝過的模型；「幫我找」列出電腦裡全部的模型
 //!
 //! 本機語音辨識（faster-whisper）：不上傳、不需要金鑰。
 //!
@@ -34,6 +34,8 @@ use crate::proc;
 use crate::store::AppSettings;
 
 const COMMON: &str = include_str!("asr_common.py");
+/// 別的程式的 ggml 模型，載入時換成這裡的排法。
+const ADOPT: &str = include_str!("adopt_ggml.py");
 const TRANSCRIBE: &str = include_str!("local_asr.py");
 /// 匯入現成的 SRT / VTT：文字照用，只算每個字的時間。
 const ALIGN: &str = include_str!("align_transcript.py");
@@ -290,14 +292,34 @@ pub async fn list_models(app: &AppHandle, s: &AppSettings) -> AppResult<models::
     let vram = vram_mb();
     let w = models::choose(&s.asr_model, s.asr_model_dir.as_deref().map(Path::new), &have, ram_gb(), vram);
     let paces: Paces = crate::store::read_json(app, PACE_FILE).await.unwrap_or_default();
-    Ok(models::list(have, w, &p.own, models::foreign(&p), &paces, device(vram), models::suggested(vram)))
+    Ok(models::list(have, w, &p.own, models::free_bytes(p.own.parent().unwrap_or(&p.own)).await, &paces, device(vram), models::suggested(vram)))
 }
 
-/// 沒有就下載，回傳（名字, 資料夾）。
-async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> AppResult<(String, PathBuf)> {
+/// 把電腦裡的語音模型都找出來（`dir` = 只看這個資料夾），用不到的也說原因。
+pub async fn find_models(app: &AppHandle, dir: Option<&Path>) -> AppResult<Vec<models::Seen>> {
+    let p = models::Places::on_this_computer(models_dir(app)?, None);
+    Ok(models::find(&p, dir, &proc::home_dir().unwrap_or_default()).await)
+}
+
+/// 準備好可以載入的模型。
+struct Loadable {
+    name: String,
+    path: PathBuf,
+    /// ggml 檔要配的設定檔放在哪。
+    parts: Option<PathBuf>,
+}
+
+/// 沒有就下載。
+async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> AppResult<Loadable> {
     let (p, have) = scan(&job.app, &job.settings).await?;
     match pick(&have) {
-        Want::Ready(f) => Ok((f.name, f.path)),
+        Want::Ready(f) => {
+            let parts = match f.needs_parts() {
+                Some(m) => Some(models::fetch_parts(m, &p.own, &models::hub_url(), job.cancel).await?),
+                None => None,
+            };
+            Ok(Loadable { name: f.name, path: f.path, parts })
+        }
         Want::Download(name) => {
             let spec = models::spec(name).ok_or_else(|| AppError::Invalid(format!("不認得的模型：{name}")))?;
             let on = |done: u64, total: u64| {
@@ -308,8 +330,8 @@ async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> Ap
                 })
             };
             on(0, spec.bytes());
-            let dir = models::fetch(spec, &p.own, &models::hub_url(), job.cancel, on).await?;
-            Ok((name.to_string(), dir))
+            let path = models::fetch(spec, &p.own, &models::hub_url(), job.cancel, on).await?;
+            Ok(Loadable { name: name.to_string(), path, parts: None })
         }
     }
 }
@@ -319,25 +341,25 @@ async fn model(job: &Job<'_>, pick: impl FnOnce(&[models::Found]) -> Want) -> Ap
 /// 匯入現成的逐字稿：不重新辨識，回傳與 `transcribe` 同一個形狀。
 pub async fn align(job: Job<'_>, audio_path: String, subtitle_path: String) -> AppResult<serde_json::Value> {
     let py = engine(&job).await?;
-    let (_, dir) = model(&job, models::choose_for_align).await?;
+    let m = model(&job, models::choose_for_align).await?;
     let script = write_scripts(&job.app, "align_transcript.py", ALIGN).await?;
-    run_sidecar(&job, &py, script, vec![audio_path, subtitle_path, dir.to_string_lossy().into_owned()]).await
+    run_sidecar(&job, &py, script, &m, vec![audio_path, subtitle_path, m.path.to_string_lossy().into_owned()]).await
 }
 
 /// 跑一次本機轉寫。
 pub async fn transcribe(job: Job<'_>, audio_path: String) -> AppResult<serde_json::Value> {
     let py = engine(&job).await?;
-    let (name, dir) = model(&job, |have| want(&job.settings, have)).await?;
+    let m = model(&job, |have| want(&job.settings, have)).await?;
     let script = write_scripts(&job.app, "local_asr.py", TRANSCRIBE).await?;
     let args = serde_json::json!({
         "audio": audio_path,
-        "model": dir,
-        "name": name,
+        "model": m.path,
+        "name": m.name,
         "language": job.settings.asr_language,
         "terms": terms(&job.settings.hotwords),
     });
-    let mut doc = run_sidecar(&job, &py, script, vec![args.to_string()]).await?;
-    remember_pace(&job.app, &name, &mut doc).await;
+    let mut doc = run_sidecar(&job, &py, script, &m, vec![args.to_string()]).await?;
+    remember_pace(&job.app, &m.name, &mut doc).await;
     Ok(doc)
 }
 
@@ -351,6 +373,7 @@ async fn write_scripts(app: &AppHandle, name: &str, body: &str) -> AppResult<Pat
     let fail = |e: std::io::Error| AppError::Io(format!("寫入語音辨識腳本失敗：{e}"));
     tokio::fs::create_dir_all(&dir).await.map_err(fail)?;
     tokio::fs::write(dir.join("asr_common.py"), COMMON).await.map_err(fail)?;
+    tokio::fs::write(dir.join("adopt_ggml.py"), ADOPT).await.map_err(fail)?;
     let p = dir.join(name);
     tokio::fs::write(&p, body).await.map_err(fail)?;
     Ok(p)
@@ -370,10 +393,13 @@ async fn each_line(r: impl AsyncBufRead + Unpin, mut f: impl FnMut(String)) {
 }
 
 /// 跑 sidecar：`python 腳本 參數… 輸出檔`，把進度事件轉給前端，回傳輸出的 JSON。
-async fn run_sidecar(job: &Job<'_>, py: &str, script: PathBuf, args: Vec<String>) -> AppResult<serde_json::Value> {
+async fn run_sidecar(job: &Job<'_>, py: &str, script: PathBuf, m: &Loadable, args: Vec<String>) -> AppResult<serde_json::Value> {
     let out = std::env::temp_dir().join(format!("aicut-asr-{}.json", uuid::Uuid::new_v4()));
     let mut cmd = proc::cmd(py);
     cmd.arg("-B").arg(&script).args(&args).arg(&out).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    if let Some(dir) = &m.parts {
+        cmd.env("AICUT_MODEL_PARTS", dir);
+    }
     let r = watch(cmd, job.cancel, |v| {
         let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
         job.tell(&text("event").unwrap_or_default(), |e| {

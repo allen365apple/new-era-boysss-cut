@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 07:01（台北時間）
+// 最後更新：2027-01-02 14:07（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：切回來時，把在上架工作台改的名字帶回來
+// 修改摘要：掛上放錄音時的進度視窗
 import { askStudio } from "./web/studioBack";
 import { lookAtLink } from "./web/studioLink";
 import { useEffect } from "react";
@@ -32,6 +32,7 @@ import { installTabs } from "./web/tabs";
 import { loadTeamDefaults } from "./web/team";
 import { checkForUpdate } from "./web/update";
 import { installPlace, restorePlayhead, settled } from "./web/window";
+import IntakeProgress from "./shell/IntakeProgress";
 import AutoSteps from "./sound/panel/AutoSteps";
 import { loadGuide } from "./journal/guide";
 import WebStatus from "./web/WebStatus";
@@ -128,6 +129,7 @@ function Editor() {
       <ProShell />
       <DialogHost />
       <AutoSteps />
+      <IntakeProgress />
       <UiHost />
       <TooltipHost />
       <WebStatus />

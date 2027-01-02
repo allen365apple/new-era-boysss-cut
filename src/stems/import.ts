@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 04:50（台北時間）
+// 最後更新：2027-01-02 14:15（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：一次開好幾個檔照給的順序接，不再自己照檔名排
+// 修改摘要：進度改成白話；取消時把這次新寫的檔收掉，剛好做完才按的也算
 // 匯入分軌錄音：錄音機的 WAV 一個檔裡有很多聲道（前兩個是混好的，後面每支麥克風一個）。
 // 這裡把它拆成各自的音檔，空的聲道問一聲要不要拿掉。原本的錄音不動。
 import { listen } from "@tauri-apps/api/event";
@@ -58,18 +58,26 @@ interface Split {
 async function split(paths: string[], withMix: boolean, mainMs?: number): Promise<Split | null> {
   const jobs = useJobs.getState();
   const id = newJobId();
-  jobs.upsert({ id, kind: "stems", mediaId: "", step: t("檢查每個聲道有沒有聲音"), pct: 0, status: "running", cancel: () => void api.mediaCancel(id).catch(() => {}) });
+  // 剛好做完那一下才按的取消：後端已經沒東西可停，這裡也要認
+  let gone = false;
+  const cancel = () => {
+    gone = true;
+    void api.mediaCancel(id).catch(() => {});
+  };
+  jobs.upsert({ id, kind: "stems", mediaId: "", step: t("正在聽每支麥克風有沒有聲音"), pct: 0, status: "running", cancel });
   const unlisten = await listen<StemsProgress>("stems-progress", (ev) => {
     if (ev.payload.job_id === id) useJobs.getState().upsert({ id, pct: Math.round(ev.payload.pct) });
   });
   const stop = (status: "done" | "canceled" | "error") => {
     unlisten();
+    // 取消、沒拆成：這次新寫的檔收掉（跟接錄音同一套）
+    void api.jobSettle(id, status === "done").catch(() => {});
     useJobs.getState().remove(id);
     return status;
   };
   try {
     const scan = await api.stemsScan(id, paths);
-    if (!scan) return stop("canceled"), null;
+    if (!scan || gone) return stop("canceled"), null;
     const totalMs = (scan.files.reduce((s, f) => s + f.frames, 0) / scan.sample_rate) * 1000;
     if (mainMs !== undefined && !sameLength(totalMs, mainMs)) throw new Error(t("分軌錄音（{a}）跟主錄音（{b}）不一樣長，對不起來", { a: formatMs(totalMs), b: formatMs(mainMs) }));
     const all = micsOf(scan.peak_db);
@@ -81,8 +89,8 @@ async function split(paths: string[], withMix: boolean, mainMs?: number): Promis
     const out = outPaths(paths);
     const picks: StemPick[] = [...(withMix ? [{ channels: [0, 1], out: out.mix }] : []), ...kept.filter((m) => !m.empty).map((m) => ({ channels: [m.channel - 1], out: out.mic(m.channel) }))];
     if (picks.length) {
-      useJobs.getState().upsert({ id, step: t("把每個聲道拆開"), pct: 0 });
-      if (!(await api.stemsExtract(id, paths, picks))) return stop("canceled"), null;
+      useJobs.getState().upsert({ id, step: t("正在把每支麥克風分開"), pct: 0 });
+      if (!(await api.stemsExtract(id, paths, picks)) || gone) return stop("canceled"), null;
     }
     stop("done");
     return { mix: withMix ? out.mix : null, mics: kept.map((m) => ({ ...m, path: m.empty ? null : out.mic(m.channel) })) };

@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 14:19（台北時間）
+// 最後更新：2027-01-02 14:42（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：照開始時的模型估時間，還不知道模型就不估
+// 修改摘要：跟著語音模型清單的新欄位改
 import { afterEach, describe, expect, it } from "vitest";
 import type { SpeechModel } from "../api";
 import { useSpeech } from "../store/speech";
@@ -13,13 +13,13 @@ afterEach(() => useSpeech.setState({ models: null }));
 
 describe("辨識跑了多久", () => {
   it("寫跑了多久、大約要多久；跑到一半換別的模型，還是照開始時的那個", () => {
-    useSpeech.setState({ models: { rows: [row("large-v3"), row("small")], active: 0, foreign: [], device: "apple" } });
+    useSpeech.setState({ models: { rows: [row("large-v3"), row("small")], active: 0, device: "apple" } });
     expect(paceText(job, HOUR, 81_000)).toBe("已經跑 1:20，大約要 12 分鐘");
     expect(paceText({ ...job, model: "small" }, HOUR, 81_000)).toBe("已經跑 1:20，大約要 4 分鐘");
   });
   it("還不知道用哪個模型：只寫跑了多久", () => expect(paceText(job, HOUR, 81_000)).toBe("已經跑 1:20"));
   it("比預計久就說還在跑", () => {
-    useSpeech.setState({ models: { rows: [row("large-v3")], active: 0, foreign: [], device: "apple" } });
+    useSpeech.setState({ models: { rows: [row("large-v3")], active: 0, device: "apple" } });
     expect(paceText(job, HOUR, 1000 + 13 * 60_000)).toBe("已經跑 13:00，比預計久一點，還在跑");
   });
   it("匯入逐字稿、不知道音檔多長：只寫跑了多久", () => {

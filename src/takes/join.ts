@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:56（台北時間）
+// 最後更新：2027-01-02 14:07（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：合併接好的提示跟著 ⌘Z 收掉、取消會真的停
+// 修改摘要：接錄音的進度寫成白話，沒接成在同一個視窗講
 // 做法：主要錄音的代號不變，只把底下的檔案換成接好的那一份。逐字稿、剪輯、章節、復原紀錄、對話都認代號，
 // 所以都留著；復原就是把檔案換回原本那一份。接好的檔放在錄音旁邊，原本的檔都不動。
 import { undoToast } from "../commands/undoToast";
@@ -22,6 +22,7 @@ import { emptyReport, sanitizeEffects, sanitizeMarkers, sanitizeSections, saniti
 import { micsOf, MULTI, openMulti } from "../stems/import";
 import { writePatch, type Patch, type Stem, type Stems } from "../stems/model";
 import { keepable, useEdits, type Side as Extra } from "../store/edits";
+import { sayFailed } from "../store/intake";
 import { newJobId, useJobs } from "../store/jobs";
 import { useNoisePrint } from "../store/noisePrint";
 import { useOutline } from "../store/outline";
@@ -373,7 +374,7 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
   /** 開始寫檔了。之前在聽哪幾個聲道有聲音，那個進度不算，不然數字會走到一半又退回來。 */
   let writing = false;
   const canceled = () => stop;
-  jobs.upsert({ id: job, kind: "merge", mediaId: mainId, step: t("接錄音"), pct: null, status: "running", cancel: () => ((stop = true), void api.mediaCancel(job).catch(() => {})) });
+  jobs.upsert({ id: job, kind: "merge", mediaId: mainId, step: t("正在接上這段錄音"), pct: null, status: "running", cancel: () => ((stop = true), void api.mediaCancel(job).catch(() => {})) });
   const unlisten = await listen<StemsProgress>("stems-progress", (ev) => {
     if (ev.payload.job_id === job && writing) useJobs.getState().upsert({ id: job, pct: halfOf(ev.payload.pct) });
   });
@@ -388,6 +389,7 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
         const m = itemOf(mainId);
         if (!m) throw new Gone();
         if (m.analysis !== "analyzing" || stop) return m;
+        useJobs.getState().upsert({ id: job, step: t("等聽寫完就接上") });
         await wait(300);
       }
     };
@@ -402,12 +404,13 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
     }
     const plan = stop ? null : await planOf(a, b, side, job);
     writing = true;
+    useJobs.getState().upsert({ id: job, step: t("正在接上這段錄音") });
     const at = plan && !stop ? await write(plan, job, canceled) : null;
     if (!plan || at === null || stop) return false;
     const probes = await Promise.all(plan.lanes.map((l) => api.mediaProbe(l.out)));
     const mix = probes[0];
     const total = mix.duration_ms;
-    useJobs.getState().upsert({ id: job, step: t("計算波形 / 響度"), pct: 50 });
+    useJobs.getState().upsert({ id: job, step: t("正在畫出聲音的波形"), pct: 50 });
     // 波形先算好再換上，時間軸才不會先空一陣子
     const local = parseAnalysis(await api.mediaAnalyzeLocal(job, mix.path, mix.fingerprint, total));
     const own = await ownWork(b);
@@ -455,7 +458,7 @@ async function run(mainId: string, source: Source, side: Side, say: (n: number) 
     return true;
   } catch (err) {
     if (err instanceof Gone) toast.info(t("主要錄音換過了，這次先不接"));
-    else if (!stop) toast.error(t("沒接成：{why}", { why: errMessage(err) }));
+    else if (!stop) sayFailed(t("沒接成：{why}", { why: errMessage(err) }));
     return false;
   } finally {
     unlisten();
