@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 05:11（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「搬到…」：正在挑要搬到哪一句前面
+// 修改摘要：註解跟著改名「搬移」
 import { create } from "zustand";
 import type { CutRange } from "../analysis/cuts";
 import { derivedOf, timelineOf } from "../tracks/current";
@@ -59,7 +59,7 @@ const onMarks = (s: Marks & Pick<Selection, "range">) => !!s.range && s.range.st
 const NOTHING: Selection & Pick<TimelineStore, "moving"> = { clips: [], gap: null, range: null, words: null, seam: null, lane: null, moving: false };
 
 interface TimelineStore extends Selection {
-  /** 按了「搬到…」，正在挑要放到哪裡。選別的東西就不搬了。 */
+  /** 按了「搬移」，正在挑要放到哪裡。選別的東西就不搬了。 */
   moving: boolean;
   /** null = 看全長。 */
   pxPerSec: number | null;

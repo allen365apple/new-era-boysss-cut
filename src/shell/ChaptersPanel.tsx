@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 06:51（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：錯誤訊息的紅字讀得清楚
+// 修改摘要：右鍵的「整章搬到…」改成「整章搬移」
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, Bot, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ListOrdered, MessagesSquare, Paintbrush, Pencil, Play, RefreshCw, Scissors, WandSparkles } from "lucide-react";
 import { coverage, type Cut, type CutRange } from "../analysis/cuts";
@@ -154,7 +154,7 @@ function rowActions({ block, part, at, title, gone, head, mediaId, transcript, s
     return [
       { label: t("從這裡播放"), icon: Play, onClick: () => playFrom(at) },
       // 分成好幾段的一章：搬是整章一起，剪只剪這一段，兩個都寫清楚
-      ...menuOf("edit.moveTo").map((x) => ("label" in x && part ? { ...x, label: t("整章搬到…") } : x)),
+      ...menuOf("edit.moveTo").map((x) => ("label" in x && part ? { ...x, label: t("整章搬移") } : x)),
       { label: part ? t("剪掉這一段") : cutLabel, icon: Scissors, onClick: cut },
       ...(section ? [{ label: t("改名字、換顏色"), icon: Pencil, onClick: name }] : []),
     ];
@@ -521,7 +521,7 @@ function Row({
       data-now={now || undefined}
       onPointerDown={onPress}
       onContextMenu={(e) => {
-        // 選起整章（分成好幾段的也是全部）：看得到「搬到…」會搬哪些
+        // 選起整章（分成好幾段的也是全部）：看得到「搬移」會搬哪些
         act.pick();
         onMenu(e, act.items);
       }}

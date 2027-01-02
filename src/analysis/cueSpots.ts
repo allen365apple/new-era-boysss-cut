@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 13:54（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：中場配樂空出時間：音樂墊著前一句的尾巴進來、自己播一段、快播完新話題淡進來；以前墊著放的不動
+// 修改摘要：加「離播放線最近的停頓」
 // 純函式，不碰 store。「放」本身在 tracks/cues.ts。
 import { cueOf, cutAt, placeMusic, type CueMusic, type CueRoom } from "../tracks/cues";
 import type { Derived } from "../tracks/derive";
@@ -142,6 +142,26 @@ export function openingSpots(d: Derived, t: Transcript | undefined, parts: reado
 
 /** 指定的時間：挪到最近的停頓，不會切在字中間。 */
 export const spotHere = (d: Derived, t: Transcript | undefined, ms: number): CueSpot => spotAt(saidIn(d, t), ms, { title: "", score: 0, ...(ms < 1 ? { at: "start" as const } : {}) });
+
+/** 一句話講到一半停這麼久才算停頓，再短的只是換氣。 */
+const PAUSE_MS = 400;
+/** 停頓離播放線再遠就不算「這裡」了。 */
+const REACH_MS = 10_000;
+const farFrom = (r: CutRange, ms: number): number => Math.max(0, r.startMs - ms, ms - r.endMs);
+
+/**
+ * 播放線這裡：挪到最近的停頓（一句話的開頭，或講到一半停得夠久的地方），不把一句話切成兩半。
+ * quiet：還沒有逐字稿的時候，波形上安靜的地方。附近都沒有停頓，就放在兩個字中間。
+ */
+export function pauseSpot(d: Derived, t: Transcript | undefined, ms: number, quiet: readonly CutRange[] = []): CueSpot {
+  const said = saidIn(d, t);
+  const gaps = said.length ? said.flatMap((w, i): CutRange[] => (!i || w.first || w.startMs - said[i - 1].endMs >= PAUSE_MS ? [{ startMs: said[i - 1]?.endMs ?? 0, endMs: w.startMs }] : [])) : quiet;
+  const best = gaps.reduce<CutRange | null>((a, b) => (!a || farFrom(b, ms) < farFrom(a, ms) ? b : a), null);
+  const last = said[said.length - 1];
+  // 最後一個字之後：後面沒有講話了，就是播放線那裡
+  if (!best || farFrom(best, ms) > REACH_MS || (last && ms > last.endMs)) return { ...spotAt(said, ms, { title: "", score: 0 }), at: "playhead" };
+  return { atMs: Math.max(best.startMs, best.endMs), endMs: Math.min(best.startMs, best.endMs), title: "", at: best === gaps[0] && best.startMs <= 0 ? "start" : "playhead", score: 0 };
+}
 
 /** 離播放線最近的一句話開頭；沒有逐字稿就是播放線。 */
 function sentenceNear(said: readonly Said[], ms: number): number {

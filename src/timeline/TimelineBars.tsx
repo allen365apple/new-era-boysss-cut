@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 05:05（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：兩首配樂的鈕；挑位置時接在後面的那一小排自己看寬度收字
+// 修改摘要：剛放好配樂時，留一個「改放建議的位置」
 import { useLayoutEffect, useRef, useState } from "react";
 import { Ellipsis, FastForward, Rewind } from "lucide-react";
 import { commandToMenuItem } from "../commands/menuModel";
@@ -14,7 +14,7 @@ import { useCuePlace } from "../store/cuePlace";
 import { usePlayback } from "../store/playback";
 import { IconButton } from "../ui/index";
 import MenuPanel, { type MenuItem } from "../ui/MenuPanel";
-import { CueButtons, CuePicker } from "./CueTools";
+import { CueAfter, CueButtons, CuePicker } from "./CueTools";
 import SelectionBar, { Line } from "./SelectionBar";
 import { EditTools, ViewTools } from "./TimelineToolbar";
 
@@ -85,7 +85,14 @@ export default function TimelineBars() {
       {show.cue && <CueButtons icon={show.meter} />}
       {/* 寬度算 0、再撐滿剩下的：選了什麼都不會推到別的按鈕 */}
       <span ref={slot} className="flex w-0 min-w-0 flex-1 overflow-hidden">
-        {placing ? <CuePicker room={room} /> : <SelectionBar compact={room < SELECTION_ROOMY} />}
+        {placing ? (
+          <CuePicker room={room} />
+        ) : (
+          <>
+            <SelectionBar compact={room < SELECTION_ROOMY} />
+            <CueAfter room={room} />
+          </>
+        )}
       </span>
       <span className="flex shrink-0 items-center gap-1">
         <MonitorControls meter={show.meter} follow={show.toggles} />

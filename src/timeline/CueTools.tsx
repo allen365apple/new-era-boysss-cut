@@ -1,14 +1,15 @@
-// 最後更新：2027-01-02 13:50（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「中場」的說明改成後面自動往後讓
+// 修改摘要：「開頭」「中場」按一下就放在播放線那裡，再按一次是搬過去；停在最前面才自動找
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Music, Music4, RefreshCw, RotateCcw, MoveHorizontal, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, MoveHorizontal, Music, Music4, RefreshCw, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { commandLabel } from "../commands/menuModel";
 import { command, runCommand, useCommandTick } from "../commands/registry";
 import { useT } from "../i18n";
 import { cueName, ownMusic } from "../pipeline/showMusic";
 import { useCuePlace } from "../store/cuePlace";
 import { useProject } from "../store/project";
+import { useTimeline } from "../store/timeline";
 import { formatDuration } from "../time";
 import { useDerived } from "../tracks/current";
 import { cueOf } from "../tracks/cues";
@@ -19,7 +20,7 @@ import { useRightClick } from "../ui/rightClick";
 import { cancelPlace, confirmPlace, dropCue, moveCue, spotName, stepPlace, swapMusic } from "./cueActions";
 import { Line } from "./SelectionBar";
 
-/** 沒放過：按一下就放。放過了：打開小選單換位置、換音樂、拿掉。還沒放也可以按右鍵先換音樂。 */
+/** 按一下放在播放線那裡；放過了再按是搬過去。換位置、換音樂、拿掉在旁邊的小箭頭，或按右鍵。 */
 function CueButton({ kind, icon }: { kind: CueKind; icon: boolean }) {
   const t = useT();
   useCommandTick();
@@ -39,7 +40,7 @@ function CueButton({ kind, icon }: { kind: CueKind; icon: boolean }) {
   const c = command(`music.${kind}`);
   if (!c) return null;
   const en = c.enabled();
-  const how = on ? t("換位置、換音樂、拿掉") : kind === "opening" ? t("放在精華和正片中間，後面自動往後讓") : t("放在換話題的地方，後面自動往後讓");
+  const how = on ? t("再按一次：搬到播放線那裡") : `${t("放在播放線那裡，後面自動往後讓")}\n${t("播放線在最前面：自動找位置")}`;
   return (
     <span ref={ref} className="flex shrink-0">
       <Button
@@ -48,13 +49,11 @@ function CueButton({ kind, icon }: { kind: CueKind; icon: boolean }) {
         loading={busy}
         aria-label={commandLabel(c)}
         aria-disabled={!en.ok || undefined}
-        aria-haspopup={on ? "menu" : undefined}
-        aria-expanded={on ? open : undefined}
         title={`${commandLabel(c)}\n${en.ok ? how : t(en.why)}`}
         data-cmd={c.id}
         data-on={on || undefined}
-        className={`!px-2 !text-xs ${en.ok ? "" : "opacity-40"} ${on || placing ? "!bg-accent/15 !text-accent" : ""}`}
-        onClick={() => (on && en.ok && !placing ? setOpen((v) => !v) : void runCommand(c.id, "toolbar"))}
+        className={`!px-2 !text-xs ${on ? "!rounded-r-none !pr-1" : ""} ${en.ok ? "" : "opacity-40"} ${on || placing ? "!bg-accent/15 !text-accent" : ""}`}
+        onClick={() => void runCommand(c.id, "toolbar")}
         onContextMenu={(e) => {
           e.preventDefault();
           if (en.ok) setOpen(true);
@@ -62,6 +61,21 @@ function CueButton({ kind, icon }: { kind: CueKind; icon: boolean }) {
       >
         {kind === "opening" ? t("開頭") : t("中場")}
       </Button>
+      {on && (
+        <IconButton
+          icon={ChevronDown}
+          iconSize={12}
+          box="h-7 w-4"
+          label={`${cueName(kind)}\n${t("換位置、換音樂、拿掉")}`}
+          aria-label={`${cueName(kind)}：${t("換位置、換音樂、拿掉")}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          disabled={!en.ok}
+          onClick={() => setOpen((v) => !v)}
+          className="!rounded-l-none !bg-accent/15 !text-accent"
+          data-testid={`cue-more-${kind}`}
+        />
+      )}
       {open && ref.current && <MenuPanel anchor={{ rect: ref.current.getBoundingClientRect(), side: "bottom" }} items={items} onClose={() => setOpen(false)} minWidthClass="min-w-[132px]" />}
     </span>
   );
@@ -74,6 +88,26 @@ export function CueButtons({ icon }: { icon: boolean }) {
       <CueButton kind="opening" icon={icon} />
       <CueButton kind="break" icon={icon} />
     </>
+  );
+}
+
+/** 剛放在播放線那裡：不合意就改放自動找的位置。不擋路，做了別的事、選了別的東西就收起來。 */
+export function CueAfter({ room }: { room: number }) {
+  const t = useT();
+  const mediaId = useProject((s) => s.activeMediaId);
+  const d = useDerived(mediaId);
+  const just = useCuePlace((s) => s.just);
+  const picked = useTimeline((s) => !!(s.clips.length || s.range || s.words || s.gap || s.lane));
+  if (!just || just.mediaId !== mediaId || just.tl !== d.tl || picked) return null;
+  const word = t("改放建議的位置");
+  return (
+    <div className="flex min-w-0 items-center gap-0.5 overflow-hidden text-xs whitespace-nowrap" data-testid="cue-after">
+      <Line />
+      <Button variant="ghost" icon={Sparkles} className="!h-7 min-w-0 !px-2 !text-xs !text-fg/85" aria-label={word} title={`${word}\n${t("自動找，左右可以換")}`} onClick={() => moveCue(just.kind, true)} data-testid="cue-suggest">
+        {room >= 170 && word}
+      </Button>
+      <IconButton icon={X} iconSize={14} label={t("就放這裡")} onClick={() => useCuePlace.setState({ just: null })} />
+    </div>
   );
 }
 

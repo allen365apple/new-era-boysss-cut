@@ -1,6 +1,6 @@
-// 最後更新：2027-01-02 07:00（台北時間）
+// 最後更新：2027-01-02 14:07（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：問工作台那邊改了哪些集數、章節名字（只問，不叫起來）
+// 修改摘要：文案也可以由工作台指定用 Claude 或 ChatGPT 的哪個模型；沒指定照剪輯台的設定
 //! 連接網頁版的上架工作台。
 //!
 //! 工作台自己沒有 AI。使用者在網頁上按了「產文案」，題目由這裡領回來，
@@ -23,8 +23,9 @@
 //! - 只用訂閱：環境裡的 API 金鑰一律不帶，不會默默變成按次計費。訂閱的登入資料不讀也不傳。
 //! - 剪輯台在輸出、分析、錄音的時候不領新工作；領到之後才開始忙的，文案等一下再做，其他的不做。AI 程式用低優先權跑。
 //! - 停止、中斷、逾時、剪輯台結束時，AI 程式和它開的程式一起結束（見 `leash`）。
-//! - 對話（`chat`）可以指定用哪一家、哪個模型、多用力想，但只收這台電腦列得出來的那幾個；
-//!   邊寫邊把寫到一半的送過去，網頁按了停止就停。
+//! - 工作台可以指定用哪一家、哪個模型、多用力想，但只收這台電腦列得出來的那幾個。
+//!   對話一定要指定；文案可以不指定（照剪輯台的設定），而且只能是 `WRITERS` 那幾家。
+//! - 對話邊寫邊把寫到一半的送過去，網頁按了停止就停。
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
@@ -114,7 +115,10 @@ const PURPOSES: [(&str, Lane, bool); 8] = [
     ("chat", Lane::Chat, true),
 ];
 
-/// 對話要用哪一家、哪個模型、多用力想。
+/// 能寫文案、切標題的。Gemini 只能對話。
+const WRITERS: [&str; 2] = ["claude", "codex"];
+
+/// 要用哪一家、哪個模型、多用力想。
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Default)]
 struct Pick {
     engine: String,
@@ -142,7 +146,7 @@ struct Task {
     schema: Option<Value>,
     #[serde(default)]
     web: bool,
-    /// 只有對話能指定；其他的照剪輯台的設定。
+    /// 對話一定有；文案沒有的話照剪輯台的設定。
     #[serde(default)]
     pick: Option<Pick>,
 }
@@ -165,7 +169,7 @@ impl Task {
     fn check(&self) -> bool {
         let known = PURPOSES.iter().any(|(p, lane, web)| *p == self.purpose && *lane == self.lane && (*web || !self.web));
         known
-            && self.pick.is_some() == (self.lane == Lane::Chat)
+            && (self.pick.is_some() || self.lane != Lane::Chat)
             && key_ok(&self.key)
             && !self.prompt.trim().is_empty()
             && self.prompt.len() + self.system.len() <= MAX_TEXT
@@ -217,16 +221,24 @@ struct Fail {
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     resets_at: Option<f64>,
+    /// 額度用完的是哪一家。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine: Option<String>,
 }
 
 impl Fail {
     fn new(kind: FailKind, message: impl Into<String>) -> Fail {
-        Fail { kind, message: message.into(), resets_at: None }
+        Fail { kind, message: message.into(), resets_at: None, engine: None }
     }
 
     /// 網頁會認這一句（工作台的 `BUSY_REPLY`），要改兩邊一起改。
     fn busy() -> Fail {
         Fail::new(FailKind::Failed, "剪輯台正在忙")
+    }
+
+    /// 額度用完的話，記下是哪一家：工作台才知道可以換另一家寫。
+    fn by(self, engine: &str) -> Fail {
+        if self.kind == FailKind::Limit { Fail { engine: Some(engine.into()), ..self } } else { self }
     }
 
     fn unlocked() -> Fail {
@@ -321,6 +333,22 @@ impl ChatMenu {
     fn allows(&self, p: &Pick) -> bool {
         let Some(e) = self.engines.iter().find(|e| e.id == p.engine && e.problem.is_none()) else { return false };
         e.models.iter().any(|m| m.id == p.model && (m.efforts.contains(&p.effort) || (m.efforts.is_empty() && p.effort.is_empty())))
+    }
+
+    /// 現在有沒有哪一家能寫文案。
+    fn can_write(&self) -> bool {
+        self.engines.iter().any(|e| WRITERS.contains(&e.id) && e.problem.is_none())
+    }
+
+    /// 這件工作指定的能不能用；不能的話回原因。
+    fn refuse(&self, lane: Lane, p: &Pick) -> Option<Fail> {
+        let writer = lane == Lane::Chat || WRITERS.contains(&p.engine.as_str());
+        if writer && self.allows(p) {
+            return None;
+        }
+        // 寫文案的：那一家剛好登出了，跟沒指定的時候回一樣的原因
+        let out = writer && lane != Lane::Chat && self.engines.iter().any(|e| e.id == p.engine && e.problem.is_some());
+        Some(if out { Fail::new(FailKind::Login, "這個 AI 現在不能用") } else { Fail::new(FailKind::Failed, "這台電腦現在不能用這個模型，換一個再試") })
     }
 }
 
@@ -527,11 +555,13 @@ async fn serve<D: Desk>(api: Arc<Api>, desk: Arc<D>, view: Arc<Mutex<View>>, bre
         let mut health = desk.health().await;
         let chats = taken.iter().filter(|(_, chat)| *chat).count();
         let hold = |used: usize, cap: usize| if desk.busy() { Some(Problem::Busy) } else { (used >= cap).then_some(Problem::Cap) };
-        health.problem = health.problem.or_else(|| hold(taken.len() - chats, DAILY_CAP));
+        // 網頁可以改選別家，所以設定的那一家不能用，不代表不能寫；在忙、件數到了才是真的都不行，先講
+        let write_problem = hold(taken.len() - chats, DAILY_CAP);
+        health.problem = write_problem.or(health.problem);
         let chat_problem = hold(chats, CHAT_CAP);
         let (keys, lanes) = {
             let r = running.lock();
-            let open = |l: Lane| if l == Lane::Chat { chat_problem.is_none() && menu.engines.iter().any(|e| e.problem.is_none()) } else { health.problem.is_none() };
+            let open = |l: Lane| if l == Lane::Chat { chat_problem.is_none() && menu.engines.iter().any(|e| e.problem.is_none()) } else { write_problem.is_none() && menu.can_write() };
             let free: Vec<Lane> = LANES.into_iter().filter(|l| !hello && open(*l) && r.values().filter(|h| h.lane == *l).count() < l.room()).collect();
             (r.keys().cloned().collect::<Vec<_>>(), free)
         };
@@ -539,7 +569,7 @@ async fn serve<D: Desk>(api: Arc<Api>, desk: Arc<D>, view: Arc<Mutex<View>>, bre
         let body = json!({
             "status": {
                 "ready": health.problem.is_none(), "problem": health.problem, "engine": health.engine, "account": health.account, "limits": desk.quotas(),
-                "chat": { "problem": chat_problem, "engines": menu.engines, "now": menu.now },
+                "chat": { "problem": chat_problem, "engines": menu.engines, "now": menu.now, "writes": WRITERS },
             },
             "lanes": lanes,
             "running": keys,
@@ -1433,8 +1463,11 @@ impl Desk for ThisMac {
 
     async fn answer(&self, task: Task, tell: Tell) -> Result<Answer, Fail> {
         let (backend, model, effort) = match &task.pick {
-            Some(p) if self.menu(false).await.allows(p) => (p.engine.clone(), p.model.clone(), p.effort.clone()),
-            Some(_) => return Err(Fail::new(FailKind::Failed, "這台電腦現在不能用這個模型，換一個再試")),
+            // 寫文案的不用等 Gemini 的清單
+            Some(p) => match self.menu(task.lane != Lane::Chat).await.refuse(task.lane, p) {
+                None => (p.engine.clone(), p.model.clone(), p.effort.clone()),
+                Some(f) => return Err(f),
+            },
             None => self.choice(),
         };
         // 人在畫面上等的那種不用想太久
@@ -1460,7 +1493,7 @@ impl Desk for ThisMac {
         if matches!(&r, Err(f) if f.kind == FailKind::Login) {
             self.checked.lock().remove(&backend);
         }
-        r
+        r.map_err(|f| f.by(&backend))
     }
 }
 

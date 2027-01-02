@@ -188,7 +188,7 @@ export const CORE_COMMANDS: Command[] = [
   { id: "edit.duplicate", title: "再放一份", group: "edit", section: "剪輯", icon: CopyPlus, shortcuts: ["Ctrl+D"], surfaces: ["menu", "palette", "context"], enabled: needsClipsOrRange, run: () => void T.duplicateSelected() },
   {
     id: "edit.moveTo",
-    title: "搬到…",
+    title: "搬移",
     group: "edit",
     section: "剪輯",
     icon: MoveVertical,
@@ -200,8 +200,11 @@ export const CORE_COMMANDS: Command[] = [
       return typeof runs === "string" ? { ok: false, why: runs } : s;
     },
     run: () => {
+      const s = useTimeline.getState();
+      // 正在挑位置的時候再按一次：不搬了
+      if (s.moving) return s.setMoving(false);
       useDock.getState().raise("transcript");
-      useTimeline.getState().setMoving(true);
+      s.setMoving(true);
     },
   },
   { id: "edit.trackUp", title: "移到上一條軌", group: "edit", section: "軌道", icon: ArrowUpToLine, shortcuts: ["Alt+Up"], enabled: needsClips, run: () => void T.moveToTrack(-1) },
