@@ -1,6 +1,6 @@
-/* 最後更新：2027-01-02 14:11（台北時間） */
+/* 最後更新：2027-01-02 14:22（台北時間） */
 /* 誰幫忙的：Claude Code（Claude Opus 5.6） */
-/* 修改摘要：拖著搬的時候，要搬的那幾個字變淡 */
+/* 修改摘要：大鍵帽、最後推薦練習的視窗、練完的總整理 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -619,24 +619,66 @@ svg.lucide {
 }
 .guide-sheet h2 { font-size: 22px; font-weight: 600; }
 .guide-sheet > button { display: flex; }
-.guide-way {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px;
-  border: 1px solid rgb(var(--c-fg) / 0.12);
-  border-radius: 14px;
-  background: rgb(var(--c-fg) / 0.05);
-  text-align: left;
-  transition: background-color 0.12s, border-color 0.12s;
+/* 像真的鍵帽：有厚度，壓下去會陷 */
+.key-caps { display: inline-flex; gap: 6px; }
+.key-caps[data-size="lg"] { gap: 10px; }
+.key-caps .key-cap {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid rgb(var(--c-fg) / 0.28);
+  border-radius: 9px;
+  background: linear-gradient(rgb(var(--c-fg) / 0.2), rgb(var(--c-fg) / 0.11)), rgb(var(--c-elevated));
+  box-shadow: 0 4px 0 rgb(var(--c-fg) / 0.2), 0 6px 10px rgb(0 0 0 / 0.25);
+  color: rgb(var(--c-fg));
+  font: 600 18px / 1 inherit;
+  font-family: inherit;
+  transition: transform 0.08s, box-shadow 0.08s, background-color 0.15s, border-color 0.15s;
 }
-.guide-way:hover { background: rgb(var(--c-fg) / 0.1); border-color: rgb(var(--c-fg) / 0.3); }
-.guide-way.main { background: rgb(var(--c-fg) / 0.12); border-color: rgb(var(--c-fg) / 0.32); }
-.guide-way.main:hover { background: rgb(var(--c-fg) / 0.17); border-color: rgb(var(--c-fg) / 0.5); }
-.guide-way b { font-size: 16px; font-weight: 600; }
-.guide-way span { font-size: 13px; line-height: 1.55; color: rgb(var(--c-fg) / 0.7); }
-.guide-way em { display: flex; gap: 9px; margin-top: auto; padding-top: 12px; color: rgb(var(--c-fg) / 0.55); }
+.key-caps .key-cap.wide { font-size: 14px; padding: 0 12px; }
+.key-caps[data-size="lg"] .key-cap { min-width: 76px; height: 76px; border-radius: 16px; font-size: 36px; box-shadow: 0 8px 0 rgb(var(--c-fg) / 0.2), 0 14px 22px rgb(0 0 0 / 0.3); }
+.key-caps[data-size="lg"] .key-cap.wide { padding: 0 26px; font-size: 24px; }
+.key-caps .key-cap.down { transform: translateY(3px); box-shadow: 0 1px 0 rgb(var(--c-fg) / 0.2); background: rgb(var(--c-fg) / 0.42); }
+.key-caps[data-size="lg"] .key-cap.down { transform: translateY(7px); }
+.key-caps[data-ok] .key-cap { border-color: rgb(var(--c-success)); background: rgb(var(--c-success) / 0.28); box-shadow: 0 8px 0 rgb(var(--c-success) / 0.45), 0 0 26px rgb(var(--c-success) / 0.45); animation: key-good 0.34s; }
+@keyframes key-good {
+  0% { transform: translateY(7px); }
+  55% { transform: translateY(-5px) scale(1.05); }
+  100% { transform: none; }
+}
+.key-wall {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px 10px;
+  margin: 4px 0 18px;
+}
+.key-wall li { display: flex; flex-direction: column; align-items: center; gap: 11px; font-size: 13px; color: rgb(var(--c-fg) / 0.75); text-align: center; }
+.guide-card.big { width: 348px; padding: 22px 18px 12px; }
+.guide-card.big .guide-title { justify-content: center; padding: 0; font-size: 18px; text-align: center; }
+.guide-card.big .guide-text { text-align: center; font-size: 12px; color: rgb(var(--c-fg) / 0.62); }
+.guide-keys { display: flex; justify-content: center; margin-bottom: 24px; }
+.guide-reps { display: flex; min-height: 26px; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; font-size: 13px; font-weight: 500; }
+.guide-rep { width: 9px; height: 9px; border-radius: 9px; box-shadow: inset 0 0 0 1.5px rgb(var(--c-fg) / 0.4); transition: background-color 0.15s; }
+.guide-rep.ok { background: rgb(var(--c-success)); box-shadow: none; }
+.guide-miss { color: rgb(var(--c-warning)); }
+.guide-eyebrow { margin-bottom: 5px; font-size: 12px; color: rgb(var(--c-fg) / 0.6); }
+.guide-quiet { display: block; width: 100%; margin-top: 8px; padding: 7px 0 2px; border-top: 1px solid rgb(var(--c-fg) / 0.1); font-size: 12px; color: rgb(var(--c-fg) / 0.55); }
+.guide-quiet:hover { color: rgb(var(--c-fg)); }
+.guide-sheet.wide { display: flex; flex-direction: column; width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 38px 40px 20px; }
+.guide-sheet.wide h2 { font-size: 30px; }
+.guide-lead { margin: 10px 0 26px; font-size: 16px; line-height: 1.6; color: rgb(var(--c-fg) / 0.82); text-wrap: balance; word-break: auto-phrase; }
+.guide-note { margin: 10px 0 6px; font-size: 12px; color: rgb(var(--c-fg) / 0.6); }
+.guide-big { height: 56px !important; min-width: 300px; margin: 10px auto 0; justify-content: center; border-radius: 16px !important; font-size: 18px !important; font-weight: 600; }
+.guide-scroll { min-height: 0; margin-top: 24px; overflow-y: auto; }
+@media (max-width: 620px) {
+  .key-wall { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .key-caps .key-cap { transform: none !important; animation: none !important; transition: none !important; }
+}
 .guide-key {
   position: fixed;
   z-index: 205;

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-28 14:54（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：補上軌道選單的整條選取、收掉空白、刪除空的音軌，? 開快捷鍵說明
+// 修改摘要：加上一顆一顆鍵帽要印的字
 /**
  * 快捷鍵的解析 / 比對 / 顯示。純函式，沒有 DOM 相依（KeyboardEvent 只用到幾個欄位）。
  *
@@ -163,6 +163,14 @@ const DISPLAY: Record<string, string> = {
 };
 
 const IS_MAC = typeof window !== "undefined" && /Mac/.test(window.navigator?.platform ?? "");
+
+/** 一顆一顆鍵帽上印的字：Mac ["⌘", "B"]，Windows ["Ctrl", "B"]。Delete 照鍵盤上印的寫，不用 ⌦。 */
+export function capsOf(s: string | Chord, mac = IS_MAC): string[] {
+  const c = typeof s === "string" ? parseShortcut(s) : s;
+  const key = DISPLAY[c.key] ?? (c.key.length === 1 ? c.key.toUpperCase() : c.key);
+  const mods = mac ? [c.alt && "⌥", c.shift && "⇧", c.ctrl && "⌘"] : [c.ctrl && "Ctrl", c.alt && "Alt", c.shift && "Shift"];
+  return [...mods.filter((x): x is string => !!x), key];
+}
 
 /** 顯示用："ctrl+shift+z" → "Ctrl+Shift+Z"（Mac 是 "⇧⌘Z"）。 */
 export function formatShortcut(s: string, mac = IS_MAC): string {

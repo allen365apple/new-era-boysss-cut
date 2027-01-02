@@ -1,12 +1,13 @@
-// 最後更新：2026-12-29 21:34（台北時間）
+// 最後更新：2027-01-02 14:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：往後／往前全選那一列：按著就能整群拖
+// 修改摘要：最上面多一排最常用的八個大鍵帽；表格跟練習場的總整理共用
 import { Keyboard } from "lucide-react";
 import { GROUP_LABEL, commandLabel } from "../commands/menuModel";
 import { commandsWithShortcuts, useCommandTick } from "../commands/registry";
 import { formatShortcut, keysInText } from "../commands/shortcut";
 import type { CommandGroup } from "../commands/types";
 import { Button, Modal, Hint } from "../ui/index";
+import { KeyWall } from "../ui/KeyCaps";
 import { useT } from "../i18n";
 
 /**
@@ -29,7 +30,8 @@ const MANUAL_ROWS: [string, string][] = [
 
 const GROUP_ORDER: CommandGroup[] = ["playback", "edit", "select", "view", "effect", "repair", "file", "tool", "ai", "help"];
 
-export default function ShortcutsHelp({ onClose }: { onClose: () => void }) {
+/** 全部的快捷鍵。練習場練完也用這一張。 */
+export function ShortcutTable() {
   const t = useT();
   useCommandTick();
   const byGroup = new Map<CommandGroup, ReturnType<typeof commandsWithShortcuts>>();
@@ -40,9 +42,7 @@ export default function ShortcutsHelp({ onClose }: { onClose: () => void }) {
     byGroup.set(c.group, arr);
   }
   return (
-    <Modal open onClose={onClose} title={t("快捷鍵")} icon={Keyboard} size="md" footer={<Button variant="primary" onClick={onClose}>{t("關閉")}</Button>}>
-      <Hint inTitle text={keysInText(t("找不到功能在哪？按 Ctrl+K 直接搜。"))} />
-      <table className="w-full text-sm">
+    <table className="w-full text-left text-sm">
         <tbody>
           {GROUP_ORDER.map((g) => {
             const cmds = byGroup.get(g);
@@ -74,6 +74,16 @@ export default function ShortcutsHelp({ onClose }: { onClose: () => void }) {
           ))}
         </tbody>
       </table>
+  );
+}
+
+export default function ShortcutsHelp({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  return (
+    <Modal open onClose={onClose} title={t("快捷鍵")} icon={Keyboard} size="md" footer={<Button variant="primary" onClick={onClose}>{t("關閉")}</Button>}>
+      <Hint inTitle text={keysInText(t("找不到功能在哪？按 Ctrl+K 直接搜。"))} />
+      <KeyWall />
+      <ShortcutTable />
     </Modal>
   );
 }

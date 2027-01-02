@@ -1,6 +1,6 @@
-// 最後更新：2026-12-31 03:16（台北時間）
+// 最後更新：2027-01-02 14:11（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：用按鈕加的音檔：講放在哪，按一下移到開頭
+// 修改摘要：假的 api 補上分辨「取消」的那一支
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const LEN: Record<string, number> = { "/talk.wav": 60_000, "/mic.wav": 60_050, "/bgm.mp3": 30_000, "/ding.wav": 2000, "/long.wav": 90_000 };
@@ -9,6 +9,7 @@ const info = vi.hoisted(() => vi.fn());
 const error = vi.hoisted(() => vi.fn());
 vi.mock("../api", () => ({
   errMessage: String,
+  errKind: () => null,
   api: {
     mediaProbe: async (path: string) => {
       if (!LEN[path]) throw new Error("讀不到");

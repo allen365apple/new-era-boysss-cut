@@ -1,7 +1,7 @@
-// 最後更新：2027-01-02 14:11（台北時間）
+// 最後更新：2027-01-02 14:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：「搬到…」改成「搬移」圖示：點一下挑位置，按住拖可以放到句子中間
-import { ArrowLeftFromLine, ArrowRightFromLine, Unlink2, ArchiveRestore, PanelBottom, ArrowLeftToLine, BookMarked, Bot, Bug, ListChecks, ArrowRightToLine, AppWindow, PanelTop, Captions, ChevronsLeft, ChevronsRight, Cog, Crop, FileInput, FileMusic, FilePlus, FileText, Flag, GraduationCap, FolderOpen, History, Info, Keyboard, Languages, Layers, LayoutPanelTop, ListOrdered, MoveHorizontal, MoveVertical, Mic, Music, Palette, Play, Redo2, Save, Scissors, Search, Copy, CopyPlus, ClipboardPaste, ArrowUpToLine, ArrowDownToLine, ListPlus, SkipBack, SkipForward, Slice, SquareDashed, Undo2, Volume2, ScanText, ZoomIn, ZoomOut, AudioLines, Music4 } from "lucide-react";
+// 修改摘要：說明選單多一個「練習快捷鍵」
+import { ArrowLeftFromLine, ArrowRightFromLine, Unlink2, ArchiveRestore, PanelBottom, ArrowLeftToLine, BookMarked, Bot, Bug, ListChecks, ArrowRightToLine, AppWindow, PanelTop, Captions, ChevronsLeft, ChevronsRight, Cog, Crop, FileInput, FileMusic, FilePlus, FileText, Flag, Dumbbell, GraduationCap, FolderOpen, History, Info, Keyboard, Languages, Layers, LayoutPanelTop, ListOrdered, MoveHorizontal, MoveVertical, Mic, Music, Palette, Play, Redo2, Save, Scissors, Search, Copy, CopyPlus, ClipboardPaste, ArrowUpToLine, ArrowDownToLine, ListPlus, SkipBack, SkipForward, Slice, SquareDashed, Undo2, Volume2, ScanText, ZoomIn, ZoomOut, AudioLines, Music4 } from "lucide-react";
 import { ExportIcon, PublishIcon } from "../ui/actionIcons";
 import { LANGUAGES, useLang } from "../i18n";
 import { importTimeline } from "../interchange/import";
@@ -26,7 +26,7 @@ import { isWeb } from "../web/env";
 import { canSwitchWindow, isAppWindow } from "../web/window";
 import { t } from "../i18n";
 import * as A from "./appActions";
-import { openGuide } from "../guide/progress";
+import { openGuide, openPractice } from "../guide/progress";
 import { withUndoToast } from "./undoToast";
 import { needsAnalysis, needsClips, needsHistory, needsIdle, needsMedia, needsNotAnalyzing, needsAnyPick, needsClipsOrRange, needsSelection, needsStems } from "./guards";
 import { OK } from "./registry";
@@ -422,7 +422,8 @@ export const CORE_COMMANDS: Command[] = [
       else d.open("palette");
     },
   },
-  { id: "help.guide", title: "新手教學", group: "help", section: "說明", icon: GraduationCap, keywords: ["tutorial", "guide", "onboarding", "教學", "練習"], enabled: () => OK, run: () => openGuide() },
+  { id: "help.guide", title: "新手教學", group: "help", section: "說明", icon: GraduationCap, keywords: ["tutorial", "guide", "onboarding", "教學"], enabled: () => OK, run: () => openGuide() },
+  { id: "help.practice", title: "練習快捷鍵", group: "help", section: "說明", icon: Dumbbell, keywords: ["practice", "shortcuts", "練習", "練習場"], enabled: () => OK, run: () => openPractice() },
   { id: "help.shortcuts", title: "快捷鍵", group: "help", section: "說明", icon: Keyboard, shortcuts: ["F1", "Shift+/"], global: true, enabled: () => OK, run: () => openDialog("shortcuts") },
   { id: "help.report", title: "回報問題…", group: "help", section: "說明", icon: Bug, keywords: ["bug", "issue", "report", "feedback"], enabled: () => OK, run: () => openDialog("report") },
   { id: "help.about", title: "關於", group: "help", section: "說明", icon: Info, enabled: () => OK, run: () => openDialog("about") },

@@ -1,14 +1,16 @@
-// 最後更新：2027-01-02 04:46（台北時間）
+// 最後更新：2027-01-02 14:19（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：新檔：教學怎麼開始、換課、跳過、收起來、結束
+// 修改摘要：一進來直接從第一步帶；第一集教完推薦練快捷鍵
 import { api } from "../api";
+import { t } from "../i18n";
 import { useProject } from "../store/project";
 import { useSettings } from "../store/settings";
+import { toast } from "../ui";
 import { isWeb } from "../web/env";
 import { onLeave, practicing } from "./flag";
 import { lessonOf, lessonsOf } from "./lessons";
 import { bringHabits, enterPractice, leavePractice, resetPractice } from "./practice";
-import { ack, mark, openGuide, useGuide, type Road } from "./progress";
+import { ack, mark, onBegin, openGuide, useGuide, type Road } from "./progress";
 
 const g = () => useGuide.getState();
 
@@ -26,6 +28,16 @@ export async function start(road: Road): Promise<void> {
   for (const l of list) if (l.already?.()) mark(l.id, "done");
   const first = list.find((l) => !l.already?.());
   if (first) await go(first.id);
+  if (road === "first") g().patch({ fresh: true });
+}
+onBegin(start);
+
+/** 第一集教完了（跳過最後幾步也算）：推薦他練快捷鍵。練過、或說過之後再說的就不再問。 */
+function firstDone(): void {
+  const { marks, later } = g();
+  const due = !later && marks.review !== "done";
+  g().patch({ road: null, lesson: null, folded: false, screen: null, due });
+  if (!due) toast.success(t("第一集剪好了"));
 }
 
 export async function go(id: string): Promise<void> {
@@ -49,6 +61,8 @@ export async function finishLesson(how: "done" | "skip"): Promise<void> {
   if (!lesson || !road) return;
   mark(lesson, how);
   const list = lessonsOf(road);
+  // 鍵練完、複習完：先給總整理，其他的想練再練
+  if (lessonOf(lesson)?.end) return g().patch({ road: null, lesson: null, screen: "practice-end" });
   const rest = list.slice(list.findIndex((l) => l.id === lesson) + 1);
   for (const l of rest) {
     if (g().marks[l.id]) continue;
@@ -58,7 +72,8 @@ export async function finishLesson(how: "done" | "skip"): Promise<void> {
     }
     return go(l.id);
   }
-  g().patch({ road: null, lesson: null, screen: road === "first" ? "first-end" : "practice-end" });
+  if (road === "first") return firstDone();
+  g().patch({ road: null, lesson: null, screen: "practice-end" });
 }
 
 /** 跳過：練習場和標了 skip 的只跳這一步，其他的跳整課。 */
@@ -72,6 +87,11 @@ export function skip(step: { id: string; skip?: boolean }, last: boolean): void 
 
 /** 不做了。上面那顆膠囊也收掉，要再看從 ☰ 打開。 */
 export async function endGuide(say = false): Promise<void> {
+  // 已經帶到最後一課才說不學了：等於做完
+  if (g().lesson === "export") {
+    mark("export", "skip");
+    return firstDone();
+  }
   await leavePractice();
   g().patch({ seen: true, road: null, lesson: null, folded: false, screen: say ? "where" : null });
 }
@@ -84,5 +104,5 @@ export async function welcomeFirstTime(last: string | null): Promise<void> {
   if (useSettings.getState().s.recent_projects.length || useProject.getState().media.length) return;
   const dir = (await api.appPaths()).config_dir;
   const [drafts] = await api.pathsExist([`${dir}/web-drafts`]);
-  if (!drafts && !useProject.getState().media.length) openGuide();
+  if (!drafts && !useProject.getState().media.length) await openGuide();
 }

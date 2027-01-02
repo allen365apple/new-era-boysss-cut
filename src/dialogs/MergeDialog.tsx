@@ -1,13 +1,14 @@
-// 最後更新：2026-12-31 03:23（台北時間）
+// 最後更新：2027-01-02 14:07（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：可以帶著先設好的選項和檔案打開
+// 修改摘要：合併時看得到進度、可以取消
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Layers, Plus, X } from "lucide-react";
-import { api, errMessage } from "../api";
+import { api, errKind, errMessage } from "../api";
 import { AUDIO_EXTENSIONS } from "../brand";
 import { effectiveJoinMs, mergeChannels, mergeOutPath, mergeTotalMs, moveItem, normalizeGains, type MergeChannelChoice, type MergeItem, type MergeJoin } from "../analysis/mergePlan";
 import { loudnessProfile } from "../analysis/profile";
 import { useT } from "../i18n";
+import { useIntake } from "../store/intake";
 import { newJobId, useJobs } from "../store/jobs";
 import type { MergeDraft } from "../store/dialogs";
 import { useProject, type MediaItem } from "../store/project";
@@ -77,17 +78,19 @@ export default function MergeDialog({ draft, onClose }: { draft?: MergeDraft; on
     setBusy(true);
     const jobs = useJobs.getState();
     const jobId = newJobId();
-    jobs.upsert({ id: jobId, kind: "merge", step: t("合併"), pct: null, status: "running", message: outPath });
+    jobs.upsert({ id: jobId, kind: "merge", step: t("正在把檔案接成一個"), pct: null, status: "running", message: outPath, cancel: () => void api.mediaCancel(jobId).catch(() => {}) });
     try {
-      const r = await api.mergeFiles({ inputs: items.map((i, k) => ({ path: i.path, gain_db: gains[k] })), join, join_ms: effJoinMs, channels, out_path: outPath });
+      const r = await api.mergeFiles({ inputs: items.map((i, k) => ({ path: i.path, gain_db: gains[k] })), join, join_ms: effJoinMs, channels, out_path: outPath }, jobId);
       jobs.upsert({ id: jobId, status: "done", step: t("完成"), pct: 100, endedAt: Date.now() });
       // 產物加進媒體清單（不動來源）
       await useProject.getState().openMedia(r.out_path);
       toast.success(t("合併完成：{name}", { name: r.out_path.split(/[\\/]/).pop() ?? r.out_path }));
       onClose();
     } catch (e) {
+      if (errKind(e) === "canceled") return;
       jobs.upsert({ id: jobId, status: "error", step: t("失敗"), error: errMessage(e), endedAt: Date.now() });
-      toast.error(errMessage(e));
+      // 進度視窗開著的話它會講
+      if (!useIntake.getState().open) toast.error(errMessage(e));
     } finally {
       setBusy(false);
     }

@@ -1,6 +1,8 @@
-// 最後更新：2027-01-02 06:07（台北時間）
+// 最後更新：2027-01-02 14:21（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.6）
-// 修改摘要：離開練習場或換課時，示範到一半的就停下來，不會剪到真正的專案
+// 修改摘要：示範的時候按卡片上的大鍵帽
+import { capsOf } from "../commands/shortcut";
+import { useDrill } from "./drill";
 import type { Box } from "./place";
 
 /** 示範到一半被叫停。 */
@@ -34,6 +36,18 @@ export async function wait(ms: number): Promise<void> {
 
 /** 畫面中間跳出一顆鍵，像有人按下去。 */
 export async function press(label: string): Promise<void> {
+  // 卡片上已經有大鍵帽：按那幾顆就好，不用另外跳一顆
+  const { on } = useDrill.getState();
+  if (on) {
+    await wait(500);
+    useDrill.setState({ down: capsOf(on.key) });
+    try {
+      await wait(260);
+    } finally {
+      useDrill.setState({ down: [] });
+    }
+    return wait(160);
+  }
   const k = document.createElement("div");
   k.className = "guide-key";
   k.textContent = label;
